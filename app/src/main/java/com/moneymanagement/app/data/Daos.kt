@@ -212,6 +212,9 @@ interface SmsInboxDao {
 
     @Query("SELECT * FROM sms_inbox WHERE smsHash = :hash LIMIT 1")
     suspend fun findByHash(hash: String): SmsInbox?
+
+    @Query("DELETE FROM sms_inbox")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -265,6 +268,9 @@ interface CreditCardDao {
 
     @Query("SELECT * FROM credit_cards WHERE isPaid = 0 AND totalDue > 0 AND dueDate IS NOT NULL ORDER BY dueDate ASC")
     suspend fun getPendingBills(): List<CreditCard>
+
+    @Query("DELETE FROM credit_cards")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -318,6 +324,56 @@ interface EmergencyFundDao {
     suspend fun deleteAll()
 
     @Query("SELECT COUNT(*) FROM emergency_funds")
+    suspend fun count(): Int
+}
+
+@Dao
+interface DebtDao {
+    @Insert
+    suspend fun insert(debt: Debt): Long
+
+    @Insert
+    suspend fun insertAll(list: List<Debt>)
+
+    @Query(
+        """
+        UPDATE debts
+        SET name=:name, debtType=:debtType, balance=:balance, interestRateApr=:interestRateApr,
+            minPayment=:minPayment, linkedCreditCardId=:linkedCreditCardId, colorHex=:colorHex, updatedAt=:updatedAt
+        WHERE id=:id
+        """
+    )
+    suspend fun update(
+        id: Long,
+        name: String,
+        debtType: String,
+        balance: Double,
+        interestRateApr: Double,
+        minPayment: Double,
+        linkedCreditCardId: Long?,
+        colorHex: String,
+        updatedAt: String,
+    )
+
+    @Query("UPDATE debts SET balance=:balance, updatedAt=:updatedAt WHERE id=:id")
+    suspend fun updateBalance(id: Long, balance: Double, updatedAt: String)
+
+    @Query("DELETE FROM debts WHERE id=:id")
+    suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM debts ORDER BY balance DESC, id ASC")
+    fun observeAll(): Flow<List<Debt>>
+
+    @Query("SELECT * FROM debts ORDER BY id ASC")
+    suspend fun getAll(): List<Debt>
+
+    @Query("SELECT * FROM debts WHERE linkedCreditCardId = :cardId LIMIT 1")
+    suspend fun findByLinkedCard(cardId: Long): Debt?
+
+    @Query("DELETE FROM debts")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM debts")
     suspend fun count(): Int
 }
 

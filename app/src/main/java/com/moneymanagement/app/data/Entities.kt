@@ -135,5 +135,31 @@ data class EmergencyFundAllocation(
     val updatedAt: String,
 )
 
+@Entity(
+    tableName = "debts",
+    foreignKeys = [
+        ForeignKey(
+            entity = CreditCard::class,
+            parentColumns = ["id"],
+            childColumns = ["linkedCreditCardId"],
+            onDelete = ForeignKey.SET_NULL,
+        )
+    ],
+    indices = [Index("linkedCreditCardId")],
+)
+data class Debt(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val debtType: String, // "credit_card", "personal_loan", "auto_loan", "student_loan", "mortgage", "other"
+    val balance: Double,
+    val interestRateApr: Double = 42.0, // Annual Percentage Rate (default 42% for credit cards)
+    val minPayment: Double = 0.0,
+    val linkedCreditCardId: Long? = null,
+    val colorHex: String = "#EF4444",
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+
 
 

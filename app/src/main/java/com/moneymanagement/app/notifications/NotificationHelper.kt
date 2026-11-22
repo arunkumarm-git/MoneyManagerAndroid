@@ -121,7 +121,7 @@ object NotificationHelper {
         )
     }
 
-    fun showCreditCardNotification(context: Context, title: String, message: String) {
+    fun showCreditCardNotification(context: Context, title: String, message: String, notificationId: Int? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -133,9 +133,10 @@ object NotificationHelper {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("navigate_to", "cards")
         }
+        val targetId = notificationId ?: (CC_NOTIFICATION_BASE_ID + (System.currentTimeMillis() % 1000).toInt())
         val pendingIntent = PendingIntent.getActivity(
             context,
-            System.currentTimeMillis().toInt(),
+            targetId,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -151,7 +152,7 @@ object NotificationHelper {
             .build()
 
         NotificationManagerCompat.from(context).notify(
-            CC_NOTIFICATION_BASE_ID + (System.currentTimeMillis() % 1000).toInt(),
+            targetId,
             notification,
         )
     }

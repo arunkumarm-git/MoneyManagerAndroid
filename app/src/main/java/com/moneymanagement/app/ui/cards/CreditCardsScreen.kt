@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
@@ -67,8 +68,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 import com.moneymanagement.app.data.Account
+import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
@@ -95,6 +98,7 @@ private val CARD_COLORS = listOf(
 fun CreditCardsScreen(
     repository: MoneyRepository,
     onBack: () -> Unit,
+    onNavigateToDebtPayoff: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val viewModel: CreditCardsViewModel = viewModel(
@@ -103,6 +107,7 @@ fun CreditCardsScreen(
 
     val cards by viewModel.cards.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
+    val transactions by viewModel.transactions.collectAsState()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showHowAlertsWorkDialog by remember { mutableStateOf(false) }
@@ -120,6 +125,9 @@ fun CreditCardsScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = soundClick(onNavigateToDebtPayoff)) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = "Debt Payoff Planner")
+                    }
                     IconButton(onClick = soundClick { showHowAlertsWorkDialog = true }) {
                         Icon(Icons.Filled.Info, contentDescription = "How Alerts Work")
                     }
@@ -195,9 +203,69 @@ fun CreditCardsScreen(
                     }
                 }
 
+                // Debt Payoff Planner Banner
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = soundClick(onNavigateToDebtPayoff)),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Debt Payoff Planner",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                )
+                                Text(
+                                    "Snowball vs. Avalanche engine. Calculate debt-free dates and interest savings.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = soundClick(onNavigateToDebtPayoff),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.tertiary,
+                                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text("Plan", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
                 items(cards, key = { it.id }) { card ->
                     CreditCardItem(
                         card = card,
+                        accounts = accounts,
+                        transactions = transactions,
                         onEdit = { editingCard = card },
                         onDelete = { deletingCard = card },
                         onPay = { payingCard = card },
@@ -253,6 +321,7 @@ fun CreditCardsScreen(
         PayBillDialog(
             card = card,
             accounts = accounts,
+            transactions = transactions,
             onDismiss = { payingCard = null },
             onConfirmPay = { fromAccountId, amount ->
                 viewModel.markBillPaid(card.id, true, fromAccountId, amount)
@@ -373,6 +442,8 @@ fun CreditCardsScreen(
 @Composable
 private fun CreditCardItem(
     card: CreditCard,
+    accounts: List<Account>,
+    transactions: List<TransactionRow>,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onPay: () -> Unit,
@@ -380,11 +451,7 @@ private fun CreditCardItem(
 ) {
     val currencySymbol by AppSettings.currencySymbol.collectAsState()
     val cardColor = parseHexColor(card.colorHex)
-
-    val utilizationPct = if (card.creditLimit > 0) (card.currentBalance / card.creditLimit).coerceIn(0.0, 1.0) else 0.0
-    val isHighUtilization = utilizationPct >= 0.70
-    val isModerateUtilization = utilizationPct >= 0.30
-
+    val risk = Calculations.evaluateCreditCardRisk(card, accounts, transactions)
     val daysUntilDue = calculateDaysUntil(card.dueDate)
 
     Card(
@@ -404,6 +471,52 @@ private fun CreditCardItem(
                 )
                 .padding(20.dp),
         ) {
+            // Over-limit alert banner
+            if (risk.isOverLimit) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF7F1D1D).copy(alpha = 0.90f),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "🚨 OVER LIMIT by $currencySymbol ${formatMoney(risk.overLimitAmount, 0)} (${(risk.utilizationPct * 100).toInt()}% used). Pay down to avoid penalty fees.",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                        )
+                    }
+                }
+            }
+
+            // Linked bank account deficit alert banner
+            if (risk.isBankDeficit) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF78350F).copy(alpha = 0.90f),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Info, contentDescription = null, tint = Color(0xFFFDE68A), modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "⚠️ Low Bank Balance: ${risk.linkedAccountName ?: "Linked account"} has $currencySymbol ${formatMoney(risk.linkedAccountBalance ?: 0.0, 0)} (Short of bill by $currencySymbol ${formatMoney(risk.deficitAmount, 0)}).",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                    }
+                }
+            }
+
             // Top Row: Bank Name, Last 4 digits & Actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -468,28 +581,42 @@ private fun CreditCardItem(
                 }
 
                 LinearProgressIndicator(
-                    progress = { utilizationPct.toFloat() },
+                    progress = { risk.utilizationPct.coerceIn(0.0, 1.0).toFloat() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 6.dp)
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp)),
                     color = when {
-                        isHighUtilization -> ExpenseRed
-                        isModerateUtilization -> Color(0xFFF59E0B)
+                        risk.isOverLimit -> Color(0xFFEF4444)
+                        risk.isHighUtilization -> ExpenseRed
+                        risk.utilizationPct >= 0.30 -> Color(0xFFF59E0B)
                         else -> IncomeGreen
                     },
                     trackColor = Color.White.copy(alpha = 0.2f),
                 )
 
-                if (isHighUtilization) {
+                if (risk.isOverLimit) {
+                    Row(
+                        modifier = Modifier.padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(14.dp))
+                        Text(
+                            " Over Limit (${(risk.utilizationPct * 100).toInt()}%). Reduce balance below limit immediately.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFFF8A80),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                } else if (risk.isHighUtilization) {
                     Row(
                         modifier = Modifier.padding(top = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Filled.Warning, contentDescription = null, tint = ExpenseRed, modifier = Modifier.size(14.dp))
                         Text(
-                            " High Utilization (${(utilizationPct * 100).toInt()}%). Pay down to boost credit score.",
+                            " High Utilization (${(risk.utilizationPct * 100).toInt()}%). Pay down to boost credit score.",
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFFF8A80),
                         )
@@ -624,20 +751,30 @@ private fun CreditCardItem(
 private fun PayBillDialog(
     card: CreditCard,
     accounts: List<Account>,
+    transactions: List<TransactionRow>,
     onDismiss: () -> Unit,
     onConfirmPay: (fromAccountId: Long?, amount: Double) -> Unit,
 ) {
+    val currencySymbol by AppSettings.currencySymbol.collectAsState()
     var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id) }
     var payAmountText by remember { mutableStateOf(card.totalDue.toString()) }
+    var showDeficitConfirmDialog by remember { mutableStateOf(false) }
+
+    val selectedAccount = accounts.find { it.id == selectedAccountId }
+    val availableBalance = selectedAccount?.let { Calculations.accountBalance(it, transactions) } ?: 0.0
+    val enteredAmt = payAmountText.toDoubleOrNull() ?: card.totalDue
+    val balanceCheck = selectedAccount?.let {
+        Calculations.checkPaymentVersusAccountBalance(it, transactions, enteredAmt)
+    }
+    val hasDeficit = balanceCheck != null && !balanceCheck.isSufficient
 
     AlertDialog(
-
         onDismissRequest = onDismiss,
         title = { Text("Pay ${card.cardName} Bill") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Total Due: ₹${formatMoney(card.totalDue, 2)}",
+                    "Total Due: $currencySymbol ${formatMoney(card.totalDue, 2)}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -657,10 +794,41 @@ private fun PayBillDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         accounts.forEach { acc ->
+                            val accBal = Calculations.accountBalance(acc, transactions)
                             FilterChip(
                                 selected = selectedAccountId == acc.id,
                                 onClick = soundClick { selectedAccountId = acc.id },
-                                label = { Text(acc.name, style = MaterialTheme.typography.labelSmall) },
+                                label = { Text("${acc.name} ($currencySymbol ${formatMoney(accBal, 0)})", style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                }
+
+                if (selectedAccount != null) {
+                    Text(
+                        "Selected Account Balance: $currencySymbol ${formatMoney(availableBalance, 2)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (hasDeficit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (hasDeficit) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
+
+                if (hasDeficit) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "⚠️ Warning: Account balance ($currencySymbol ${formatMoney(availableBalance, 2)}) is lower than payment ($currencySymbol ${formatMoney(enteredAmt, 2)}). Short by $currencySymbol ${formatMoney(balanceCheck?.deficit ?: 0.0, 2)}. Paying will overdraft this account.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
                             )
                         }
                     }
@@ -671,7 +839,11 @@ private fun PayBillDialog(
             Button(
                 onClick = {
                     val amt = payAmountText.toDoubleOrNull() ?: card.totalDue
-                    onConfirmPay(selectedAccountId, amt)
+                    if (hasDeficit) {
+                        showDeficitConfirmDialog = true
+                    } else {
+                        onConfirmPay(selectedAccountId, amt)
+                    }
                 }
             ) {
                 Text("Confirm Payment")
@@ -683,6 +855,35 @@ private fun PayBillDialog(
             }
         },
     )
+
+    if (showDeficitConfirmDialog) {
+        val deficit = balanceCheck?.deficit ?: 0.0
+        val accName = selectedAccount?.name ?: "bank account"
+        AlertDialog(
+            onDismissRequest = { showDeficitConfirmDialog = false },
+            icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Overdraft Warning") },
+            text = {
+                Text("Your $accName only has $currencySymbol ${formatMoney(availableBalance, 2)}, but you are paying $currencySymbol ${formatMoney(enteredAmt, 2)}.\n\nThis will overdraft your account by $currencySymbol ${formatMoney(deficit, 2)}. Do you still want to proceed?")
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        showDeficitConfirmDialog = false
+                        onConfirmPay(selectedAccountId, enteredAmt)
+                    }
+                ) {
+                    Text("Proceed Anyway")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeficitConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable

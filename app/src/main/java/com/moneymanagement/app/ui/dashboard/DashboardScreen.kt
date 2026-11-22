@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
@@ -89,6 +91,7 @@ import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.sms.SmsSyncManager
+import com.moneymanagement.app.ui.common.BadgedSmsIconButton
 import com.moneymanagement.app.ui.common.CategoryAvatar
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
@@ -117,6 +120,7 @@ fun DashboardScreen(
     onNavigateToCards: () -> Unit = {},
     onNavigateToCategories: () -> Unit = {},
     onNavigateToEmergencyFund: () -> Unit = {},
+    onNavigateToDebtPayoff: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -223,22 +227,17 @@ fun DashboardScreen(
                             tint = Color(0xFF06B6D4),
                         )
                     }
-                    IconButton(onClick = soundClick(onNavigateToSms)) {
-                        BadgedBox(
-                            badge = {
-                                if (pendingSmsCount > 0) {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    ) {
-                                        Text("$pendingSmsCount")
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Filled.Sms, contentDescription = "SMS Transactions")
-                        }
+                    IconButton(onClick = soundClick(onNavigateToDebtPayoff)) {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = "Debt Payoff Planner",
+                            tint = Color(0xFF8B5CF6),
+                        )
                     }
+                    BadgedSmsIconButton(
+                        count = pendingSmsCount,
+                        onClick = onNavigateToSms,
+                    )
                     IconButton(onClick = soundClick(onNavigateToCards)) {
                         Icon(Icons.Filled.CreditCard, contentDescription = "Credit Cards")
                     }
@@ -272,19 +271,11 @@ fun DashboardScreen(
                 )
             }
 
-            state.emergencyAnalysis?.let { ef ->
+            val hasCardAlerts = state.creditCards.any { it.creditLimit > 0.0 && it.currentBalance > it.creditLimit } || upcomingBills.isNotEmpty()
+            if (hasCardAlerts) {
                 item {
-                    EmergencyFundDashboardCard(
-                        analysis = ef,
-                        onClick = soundClick(onNavigateToEmergencyFund),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            }
-
-            if (upcomingBills.isNotEmpty()) {
-                item {
-                    CreditCardDueBanner(
+                    CreditCardAlertBanner(
+                        allCards = state.creditCards,
                         bills = upcomingBills,
                         onClick = soundClick(onNavigateToCards),
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -944,19 +935,25 @@ private fun PendingSmsBanner(
 }
 
 @Composable
-private fun CreditCardDueBanner(
+private fun CreditCardAlertBanner(
+    allCards: List<CreditCard>,
     bills: List<CreditCard>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val firstBill = bills.firstOrNull() ?: return
     val currencySymbol by AppSettings.currencySymbol.collectAsState()
-    val daysUntil = firstBill.dueDate?.let {
+    val overLimitCard = allCards.firstOrNull { it.creditLimit > 0.0 && it.currentBalance > it.creditLimit }
+    val firstBill = bills.firstOrNull()
+
+    if (overLimitCard == null && firstBill == null) return
+
+    val daysUntil = firstBill?.dueDate?.let {
         val target = runCatching { java.time.LocalDate.parse(it) }.getOrNull()
         if (target != null) java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), target) else null
     }
 
-    val isUrgent = daysUntil != null && daysUntil <= 3
+    val isOverLimit = overLimitCard != null
+    val isUrgent = isOverLimit || (daysUntil != null && daysUntil <= 3)
     val containerColor = if (isUrgent) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
     val onContainerColor = if (isUrgent) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
 
@@ -985,35 +982,51 @@ private fun CreditCardDueBanner(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Filled.CreditCard,
+                        if (isOverLimit) Icons.Filled.Warning else Icons.Filled.CreditCard,
                         contentDescription = null,
                         tint = if (isUrgent) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSecondary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
                 Column(modifier = Modifier.padding(start = 12.dp)) {
-                    Text(
-                        text = "${firstBill.cardName}: $currencySymbol ${formatMoney(firstBill.totalDue, 0)} due",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = onContainerColor,
-                    )
-                    Text(
-                        text = when {
-                            daysUntil == null -> "Due: ${firstBill.dueDate}"
-                            daysUntil < 0 -> "Overdue by ${-daysUntil} days! Pay now"
-                            daysUntil == 0L -> "🚨 Payment due today!"
-                            daysUntil == 1L -> "⚠️ Payment due tomorrow!"
-                            else -> "Due in $daysUntil days (${firstBill.dueDate})"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = if (isUrgent) FontWeight.SemiBold else FontWeight.Normal,
-                        color = onContainerColor.copy(alpha = 0.85f),
-                    )
+                    if (overLimitCard != null) {
+                        val excess = overLimitCard.currentBalance - overLimitCard.creditLimit
+                        Text(
+                            text = "🚨 ${overLimitCard.cardName}: Over Limit!",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = onContainerColor,
+                        )
+                        Text(
+                            text = "Exceeded by $currencySymbol ${formatMoney(excess, 0)} (${formatMoney(overLimitCard.currentBalance, 0)} / ${formatMoney(overLimitCard.creditLimit, 0)}). Pay now.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = onContainerColor.copy(alpha = 0.90f),
+                        )
+                    } else if (firstBill != null) {
+                        Text(
+                            text = "${firstBill.cardName}: $currencySymbol ${formatMoney(firstBill.totalDue, 0)} due",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = onContainerColor,
+                        )
+                        Text(
+                            text = when {
+                                daysUntil == null -> "Due: ${firstBill.dueDate}"
+                                daysUntil < 0 -> "Overdue by ${-daysUntil} days! Pay now"
+                                daysUntil == 0L -> "🚨 Payment due today!"
+                                daysUntil == 1L -> "⚠️ Payment due tomorrow!"
+                                else -> "Due in $daysUntil days (${firstBill.dueDate})"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (isUrgent) FontWeight.SemiBold else FontWeight.Normal,
+                            color = onContainerColor.copy(alpha = 0.85f),
+                        )
+                    }
                 }
             }
             Text(
-                text = "Pay →",
+                text = if (isOverLimit) "Fix →" else "Pay →",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = onContainerColor,

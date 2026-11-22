@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import com.moneymanagement.app.MoneyManagerApplication
+import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.SmsInbox
 import com.moneymanagement.app.data.nowIso
 import com.moneymanagement.app.notifications.NotificationHelper
@@ -43,6 +44,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                     if (!isDuplicate) {
                         val accounts = repository.getAllAccounts()
                         val categories = repository.getAllCategories()
+                        val existingCards = repository.getAllCreditCards()
 
                         // Match suggested account or fallback to bank account (or first account)
                         val matchedAccount = accounts.find { acc ->
@@ -50,6 +52,11 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                         } ?: accounts.find { acc ->
                             acc.type.equals("bank", ignoreCase = true) || acc.name.contains("bank", ignoreCase = true)
                         } ?: accounts.firstOrNull()
+
+                        // Match credit card if account reference matches card last 4
+                        val matchedCard = if (parsed.accountReference != null) {
+                            existingCards.find { it.lastFourDigits == parsed.accountReference.replace("XX", "") }
+                        } else null
 
                         // Match suggested category or fallback to Other
                         val matchedCategory = categories.find { cat ->
@@ -115,11 +122,23 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                             repository.addSmsInbox(smsInbox)
 
                             val currency = AppSettings.currencySymbol.value
-                            NotificationHelper.showSmsNotification(
-                                context,
-                                "New Transaction Detected",
-                                "Detected $currency ${parsed.amount} at ${parsed.merchantOrNote ?: "merchant"}. Tap to review.",
-                            )
+                            val isCardOverLimit = matchedCard != null && parsed.type == "expense" && matchedCard.creditLimit > 0.0 &&
+                                (matchedCard.currentBalance + parsed.amount) > matchedCard.creditLimit
+
+                            if (isCardOverLimit && matchedCard != null) {
+                                val excess = (matchedCard.currentBalance + parsed.amount) - matchedCard.creditLimit
+                                NotificationHelper.showCreditCardNotification(
+                                    context,
+                                    "🚨 Over-Limit Alert: ${matchedCard.cardName}",
+                                    "Detected $currency ${parsed.amount} at ${parsed.merchantOrNote ?: "merchant"} which exceeds your limit by $currency $excess!",
+                                )
+                            } else {
+                                NotificationHelper.showSmsNotification(
+                                    context,
+                                    "New Transaction Detected",
+                                    "Detected $currency ${parsed.amount} at ${parsed.merchantOrNote ?: "merchant"}. Tap to review.",
+                                )
+                            }
                         }
                     }
                 } else {
@@ -146,6 +165,24 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                                 "Credit Card Bill Alert",
                                 "${matchedCard.cardName}: $currency ${bill.totalDue} due on ${bill.dueDate ?: "upcoming due date"}.",
                             )
+
+                            // Check linked bank balance deficit
+                            if (matchedCard.linkedAccountId != null) {
+                                val accounts = repository.getAllAccounts()
+                                val linkedAcc = accounts.find { it.id == matchedCard.linkedAccountId }
+                                if (linkedAcc != null) {
+                                    val txns = repository.getAllTransactions()
+                                    val bankBal = Calculations.calculateAccountBalance(linkedAcc, txns)
+                                    if (bankBal < bill.totalDue) {
+                                        val deficit = bill.totalDue - bankBal
+                                        NotificationHelper.showCreditCardNotification(
+                                            context,
+                                            "⚠️ Low Bank Balance Alert",
+                                            "${matchedCard.cardName} bill is $currency ${bill.totalDue}, but ${linkedAcc.name} only has $currency $bankBal (Short by $currency $deficit).",
+                                        )
+                                    }
+                                }
+                            }
                         } else {
                             val cardName = if (bill.cardLast4 != null) "${bill.bankName} Card (..${bill.cardLast4})" else "${bill.bankName} Card"
                             repository.addCreditCard(

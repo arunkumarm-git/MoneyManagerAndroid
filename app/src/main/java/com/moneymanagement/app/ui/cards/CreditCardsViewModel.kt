@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.data.TransactionRow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -19,6 +20,9 @@ class CreditCardsViewModel(private val repository: MoneyRepository) : ViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val upcomingBills: StateFlow<List<CreditCard>> = repository.upcomingCreditCardBills
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val transactions: StateFlow<List<TransactionRow>> = repository.transactions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun addCreditCard(

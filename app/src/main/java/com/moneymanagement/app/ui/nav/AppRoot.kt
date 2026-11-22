@@ -58,6 +58,7 @@ import com.moneymanagement.app.ui.goals.SavingsGoalsScreen
 import com.moneymanagement.app.ui.emergency.EmergencyFundScreen
 import com.moneymanagement.app.ui.recurring.RecurringScreen
 import com.moneymanagement.app.ui.sms.SmsInboxScreen
+import com.moneymanagement.app.ui.debts.DebtPayoffScreen
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 
@@ -131,6 +132,9 @@ fun AppRoot(
                     onNavigateToEmergencyFund = {
                         navController.navigate("emergency_fund")
                     },
+                    onNavigateToDebtPayoff = {
+                        navController.navigate("debt_payoff")
+                    },
                     onCheckForUpdates = onCheckForUpdates,
                 )
             }
@@ -169,6 +173,13 @@ fun AppRoot(
             }
             composable("cards") {
                 CreditCardsScreen(
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                    onNavigateToDebtPayoff = { navController.navigate("debt_payoff") },
+                )
+            }
+            composable("debt_payoff") {
+                DebtPayoffScreen(
                     repository = repository,
                     onBack = { navController.popBackStack() },
                 )

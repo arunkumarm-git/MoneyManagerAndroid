@@ -311,4 +311,112 @@ class CalculationsAnalyticsTest {
         assertEquals(90000.0, liquidFundGroup!!.amount, 0.001)
         assertEquals(50.0, liquidFundGroup.percentage, 0.001) // 90k / 180k = 50%
     }
+
+    @Test
+    fun testCreditCardAvailableLimit() {
+        val cardWithLimit = CreditCard(
+            id = 1,
+            cardName = "HDFC Millennia",
+            bankName = "HDFC",
+            creditLimit = 100000.0,
+            currentBalance = 35000.0,
+            createdAt = "2026-08-01T00:00:00Z",
+        )
+        val available = Calculations.getCreditCardAvailableLimit(cardWithLimit)
+        assertEquals(65000.0, available, 0.001)
+
+        val cardOverLimit = CreditCard(
+            id = 2,
+            cardName = "SBI SimplyClick",
+            bankName = "SBI",
+            creditLimit = 50000.0,
+            currentBalance = 55000.0,
+            createdAt = "2026-08-01T00:00:00Z",
+        )
+        val availableOver = Calculations.getCreditCardAvailableLimit(cardOverLimit)
+        assertEquals(0.0, availableOver, 0.001)
+    }
+
+    @Test
+    fun testCheckDebitVersusCardLimit_Safe_HighUtil_And_ExceedsLimit() {
+        val card = CreditCard(
+            id = 1,
+            cardName = "ICICI Amazon Pay",
+            bankName = "ICICI",
+            creditLimit = 50000.0,
+            currentBalance = 20000.0,
+            createdAt = "2026-08-01T00:00:00Z",
+        )
+
+        // 1. Safe debit: 10,000 -> resulting balance 30k (60% util)
+        val safeResult = Calculations.checkDebitVersusCardLimit(card, 10000.0)
+        assertEquals(CreditLimitCheckStatus.SAFE, safeResult.status)
+        assertEquals(30000.0, safeResult.availableLimit, 0.001)
+        assertEquals(30000.0, safeResult.resultingBalance, 0.001)
+        assertEquals(0.60, safeResult.resultingUtilization, 0.001)
+        assertEquals(0.0, safeResult.excessAmount, 0.001)
+
+        // 2. High utilization debit: 22,000 -> resulting balance 42k (84% util >= 80%)
+        val highUtilResult = Calculations.checkDebitVersusCardLimit(card, 22000.0)
+        assertEquals(CreditLimitCheckStatus.HIGH_UTILIZATION, highUtilResult.status)
+        assertEquals(42000.0, highUtilResult.resultingBalance, 0.001)
+        assertEquals(0.84, highUtilResult.resultingUtilization, 0.001)
+        assertNotNull(highUtilResult.warningMessage)
+
+        // 3. Exceeds available limit: 35,000 -> resulting balance 55k (excess 5k)
+        val overLimitResult = Calculations.checkDebitVersusCardLimit(card, 35000.0)
+        assertEquals(CreditLimitCheckStatus.EXCEEDS_AVAILABLE_LIMIT, overLimitResult.status)
+        assertEquals(55000.0, overLimitResult.resultingBalance, 0.001)
+        assertEquals(5000.0, overLimitResult.excessAmount, 0.001)
+        assertNotNull(overLimitResult.warningMessage)
+        assertTrue(overLimitResult.warningMessage!!.contains("exceeds credit limit"))
+    }
+
+    @Test
+    fun testCheckPaymentVersusAccountBalance() {
+        val account = Account(id = 1, name = "Salary Bank", type = "bank", initialBalance = 20000.0, createdAt = "2026-08-01T00:00:00Z")
+        val txns = emptyList<TransactionRow>()
+
+        // 1. Sufficient funds: Paying 15,000 with 20,000 balance
+        val sufficientCheck = Calculations.checkPaymentVersusAccountBalance(account, txns, 15000.0)
+        assertTrue(sufficientCheck.isSufficient)
+        assertEquals(0.0, sufficientCheck.deficit, 0.001)
+
+        // 2. Insufficient funds / Deficit: Paying 30,000 with 20,000 balance
+        val deficitCheck = Calculations.checkPaymentVersusAccountBalance(account, txns, 30000.0)
+        assertTrue(!deficitCheck.isSufficient)
+        assertEquals(10000.0, deficitCheck.deficit, 0.001)
+        assertNotNull(deficitCheck.warningMessage)
+        assertTrue(deficitCheck.warningMessage!!.contains("Short by"))
+    }
+
+    @Test
+    fun testEvaluateCreditCardRisk_OverLimit_And_BankDeficit() {
+        val bankAccount = Account(id = 10, name = "HDFC Savings", type = "bank", initialBalance = 8000.0, createdAt = "2026-08-01T00:00:00Z")
+        val accounts = listOf(bankAccount)
+        val txns = emptyList<TransactionRow>()
+
+        val riskyCard = CreditCard(
+            id = 5,
+            cardName = "Axis Magnus",
+            bankName = "Axis",
+            creditLimit = 100000.0,
+            currentBalance = 110000.0, // Over limit by 10,000
+            totalDue = 25000.0,       // Total due 25,000, but bank only has 8,000
+            dueDate = "2026-08-25",
+            isPaid = false,
+            linkedAccountId = 10,
+            createdAt = "2026-08-01T00:00:00Z",
+        )
+
+        val risk = Calculations.evaluateCreditCardRisk(riskyCard, accounts, txns)
+        assertTrue(risk.isOverLimit)
+        assertEquals(10000.0, risk.overLimitAmount, 0.001)
+        assertEquals(1.10, risk.utilizationPct, 0.001)
+
+        // Check linked bank deficit
+        assertTrue(risk.isBankDeficit)
+        assertEquals(17000.0, risk.deficitAmount, 0.001) // 25,000 - 8,000 = 17,000
+        assertEquals("HDFC Savings", risk.linkedAccountName)
+    }
 }

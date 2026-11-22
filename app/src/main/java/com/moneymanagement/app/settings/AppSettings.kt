@@ -21,6 +21,9 @@ object AppSettings {
     private const val KEY_EMERGENCY_TARGET_MONTHS = "emergency_target_months"
     private const val KEY_EMERGENCY_CUSTOM_TARGET = "emergency_custom_target"
     private const val KEY_EMERGENCY_EXPENSE_OVERRIDE = "emergency_expense_override"
+    private const val KEY_CREDIT_CARD_ALERTS_ENABLED = "credit_card_alerts_enabled"
+    private const val KEY_CC_DEFICIT_ALERTS_ENABLED = "cc_deficit_alerts_enabled"
+    private const val KEY_CC_UTILIZATION_THRESHOLD = "cc_utilization_threshold"
 
     private lateinit var prefs: SharedPreferences
 
@@ -62,6 +65,16 @@ object AppSettings {
     private val _emergencyExpenseOverride = MutableStateFlow(0.0)
     val emergencyExpenseOverride: StateFlow<Double> = _emergencyExpenseOverride
 
+    // Credit Card Alerts
+    private val _creditCardAlertsEnabled = MutableStateFlow(true)
+    val creditCardAlertsEnabled: StateFlow<Boolean> = _creditCardAlertsEnabled
+
+    private val _ccDeficitAlertsEnabled = MutableStateFlow(true)
+    val ccDeficitAlertsEnabled: StateFlow<Boolean> = _ccDeficitAlertsEnabled
+
+    private val _ccUtilizationThreshold = MutableStateFlow(70)
+    val ccUtilizationThreshold: StateFlow<Int> = _ccUtilizationThreshold
+
     val supportedCurrencies = listOf("₹", "$", "€", "£", "¥")
 
     fun init(context: Context) {
@@ -76,6 +89,9 @@ object AppSettings {
         _emergencyTargetMonths.value = prefs.getInt(KEY_EMERGENCY_TARGET_MONTHS, 6)
         _emergencyCustomTarget.value = prefs.getFloat(KEY_EMERGENCY_CUSTOM_TARGET, 0.0f).toDouble()
         _emergencyExpenseOverride.value = prefs.getFloat(KEY_EMERGENCY_EXPENSE_OVERRIDE, 0.0f).toDouble()
+        _creditCardAlertsEnabled.value = prefs.getBoolean(KEY_CREDIT_CARD_ALERTS_ENABLED, true)
+        _ccDeficitAlertsEnabled.value = prefs.getBoolean(KEY_CC_DEFICIT_ALERTS_ENABLED, true)
+        _ccUtilizationThreshold.value = prefs.getInt(KEY_CC_UTILIZATION_THRESHOLD, 70)
     }
 
     fun setSoundEnabled(value: Boolean) {
@@ -126,6 +142,21 @@ object AppSettings {
     fun setEmergencyExpenseOverride(expense: Double) {
         _emergencyExpenseOverride.value = expense
         prefs.edit().putFloat(KEY_EMERGENCY_EXPENSE_OVERRIDE, expense.toFloat()).apply()
+    }
+
+    fun setCreditCardAlertsEnabled(enabled: Boolean) {
+        _creditCardAlertsEnabled.value = enabled
+        prefs.edit().putBoolean(KEY_CREDIT_CARD_ALERTS_ENABLED, enabled).apply()
+    }
+
+    fun setCcDeficitAlertsEnabled(enabled: Boolean) {
+        _ccDeficitAlertsEnabled.value = enabled
+        prefs.edit().putBoolean(KEY_CC_DEFICIT_ALERTS_ENABLED, enabled).apply()
+    }
+
+    fun setCcUtilizationThreshold(threshold: Int) {
+        _ccUtilizationThreshold.value = threshold
+        prefs.edit().putInt(KEY_CC_UTILIZATION_THRESHOLD, threshold).apply()
     }
 }
 

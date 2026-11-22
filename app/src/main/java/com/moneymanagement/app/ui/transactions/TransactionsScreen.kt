@@ -69,11 +69,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.ui.common.BadgedSmsIconButton
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
 import com.moneymanagement.app.ui.common.amountColor
+import com.moneymanagement.app.ui.common.formatTransactionItemDate
 import com.moneymanagement.app.ui.common.relativeDateLabel
 import com.moneymanagement.app.ui.common.signedAmountText
 import com.moneymanagement.app.ui.common.soundClick
@@ -109,22 +111,10 @@ fun TransactionsScreen(
                 },
                 actions = {
                     if (onNavigateToSms != null) {
-                        IconButton(onClick = soundClick(onNavigateToSms)) {
-                            BadgedBox(
-                                badge = {
-                                    if (pendingSmsCount > 0) {
-                                        Badge(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                                        ) {
-                                            Text("$pendingSmsCount")
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(Icons.Filled.Sms, contentDescription = "SMS Transactions")
-                            }
-                        }
+                        BadgedSmsIconButton(
+                            count = pendingSmsCount,
+                            onClick = onNavigateToSms,
+                        )
                     }
                 },
             )
@@ -353,7 +343,7 @@ private fun TransactionCard(row: TransactionRow, onEdit: () -> Unit, onDelete: (
                         )
                     }
                     Text(
-                        txn.txnDate,
+                        formatTransactionItemDate(txn.txnDate),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     )

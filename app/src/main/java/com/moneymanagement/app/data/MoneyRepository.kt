@@ -14,6 +14,7 @@ class MoneyRepository(private val db: AppDatabase) {
     private val smsInboxDao = db.smsInboxDao()
     private val creditCardDao = db.creditCardDao()
     private val emergencyFundDao = db.emergencyFundDao()
+    private val debtDao = db.debtDao()
 
     val accounts: Flow<List<Account>> = accountDao.observeAll()
     val categories: Flow<List<Category>> = categoryDao.observeAll()
@@ -26,6 +27,7 @@ class MoneyRepository(private val db: AppDatabase) {
     val upcomingCreditCardBills: Flow<List<CreditCard>> = creditCardDao.observeUpcomingBills()
     val emergencyFunds: Flow<List<EmergencyFundAllocation>> = emergencyFundDao.observeAll()
     val totalEmergencyFundSaved: Flow<Double?> = emergencyFundDao.observeTotalSaved()
+    val debts: Flow<List<Debt>> = debtDao.observeAll()
 
 
     suspend fun seedDefaultsIfNeeded() {
@@ -531,6 +533,100 @@ class MoneyRepository(private val db: AppDatabase) {
                 notes = "Home safe for network/banking outages",
             )
         }
+    }
+
+    // --- Debts & Loans ---
+    suspend fun addDebt(
+        name: String,
+        debtType: String,
+        balance: Double,
+        interestRateApr: Double,
+        minPayment: Double,
+        linkedCreditCardId: Long? = null,
+        colorHex: String = "#EF4444",
+    ): Long = debtDao.insert(
+        Debt(
+            name = name,
+            debtType = debtType,
+            balance = balance,
+            interestRateApr = interestRateApr,
+            minPayment = minPayment,
+            linkedCreditCardId = linkedCreditCardId,
+            colorHex = colorHex,
+            createdAt = nowIso(),
+            updatedAt = nowIso(),
+        )
+    )
+
+    suspend fun updateDebt(
+        id: Long,
+        name: String,
+        debtType: String,
+        balance: Double,
+        interestRateApr: Double,
+        minPayment: Double,
+        linkedCreditCardId: Long? = null,
+        colorHex: String = "#EF4444",
+    ) = debtDao.update(
+        id = id,
+        name = name,
+        debtType = debtType,
+        balance = balance,
+        interestRateApr = interestRateApr,
+        minPayment = minPayment,
+        linkedCreditCardId = linkedCreditCardId,
+        colorHex = colorHex,
+        updatedAt = nowIso(),
+    )
+
+    suspend fun updateDebtBalance(id: Long, balance: Double) =
+        debtDao.updateBalance(id, balance, nowIso())
+
+    suspend fun deleteDebt(id: Long) = debtDao.delete(id)
+
+    suspend fun getAllDebts(): List<Debt> = debtDao.getAll()
+
+    suspend fun syncDebtsFromCreditCards(): Int {
+        val cards = creditCardDao.getAll()
+        var syncedCount = 0
+        for (card in cards) {
+            if (card.currentBalance > 0.0) {
+                val existing = debtDao.findByLinkedCard(card.id)
+                val defaultMinPay = if (card.minDue > 0.0) card.minDue else (card.currentBalance * 0.05).coerceAtLeast(500.0)
+                if (existing == null) {
+                    addDebt(
+                        name = card.cardName,
+                        debtType = "credit_card",
+                        balance = card.currentBalance,
+                        interestRateApr = 42.0,
+                        minPayment = defaultMinPay,
+                        linkedCreditCardId = card.id,
+                        colorHex = card.colorHex,
+                    )
+                    syncedCount++
+                } else if (kotlin.math.abs(existing.balance - card.currentBalance) > 0.01) {
+                    debtDao.updateBalance(existing.id, card.currentBalance, nowIso())
+                    syncedCount++
+                }
+            }
+        }
+        return syncedCount
+    }
+
+    suspend fun resetAllData() {
+        // Clear all tables in dependency-safe order
+        transactionDao.deleteAll()
+        recurringDao.deleteAll()
+        savingsGoalDao.deleteAll()
+        emergencyFundDao.deleteAll()
+        debtDao.deleteAll()
+        creditCardDao.deleteAll()
+        smsInboxDao.deleteAll()
+        accountDao.deleteAll()
+        categoryDao.deleteAll()
+
+        // Restore clean baseline defaults
+        seedDefaultsIfNeeded()
     }
 }
 

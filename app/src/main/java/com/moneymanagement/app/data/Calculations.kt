@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -114,10 +115,9 @@ data class AccountSpendShare(
  */
 object Calculations {
 
-    fun accountBalance(account: Account, txns: List<TransactionRow>): Double {
+    fun calculateAccountBalance(account: Account, txns: List<Transaction>): Double {
         var balance = account.initialBalance
-        for (row in txns) {
-            val t = row.txn
+        for (t in txns) {
             val absAmount = kotlin.math.abs(t.amount)
             when {
                 t.accountId == account.id && t.type == "income" -> balance += absAmount
@@ -127,6 +127,10 @@ object Calculations {
             }
         }
         return balance
+    }
+
+    fun accountBalance(account: Account, txns: List<TransactionRow>): Double {
+        return calculateAccountBalance(account, txns.map { it.txn })
     }
 
     fun totalBalance(accounts: List<Account>, txns: List<TransactionRow>): Double =
@@ -823,7 +827,195 @@ object Calculations {
             recommendation = recommendation,
         )
     }
+
+    // --- Credit Card & Balance Safety Checks ---
+
+    fun getCreditCardAvailableLimit(card: CreditCard): Double {
+        if (card.creditLimit <= 0.0) return 0.0
+        return (card.creditLimit - card.currentBalance).coerceAtLeast(0.0)
+    }
+
+    fun checkDebitVersusCardLimit(card: CreditCard, debitAmount: Double): CreditDebitCheckResult {
+        if (card.creditLimit <= 0.0) {
+            return CreditDebitCheckResult(
+                status = CreditLimitCheckStatus.NO_LIMIT_SET,
+                availableLimit = 0.0,
+                resultingBalance = card.currentBalance + debitAmount,
+                resultingUtilization = 0.0,
+                excessAmount = 0.0,
+                warningMessage = null,
+            )
+        }
+        val available = (card.creditLimit - card.currentBalance).coerceAtLeast(0.0)
+        val resultingBalance = card.currentBalance + debitAmount
+        val resultingUtil = resultingBalance / card.creditLimit
+
+        return when {
+            resultingBalance > card.creditLimit -> {
+                val excess = resultingBalance - card.creditLimit
+                CreditDebitCheckResult(
+                    status = CreditLimitCheckStatus.EXCEEDS_AVAILABLE_LIMIT,
+                    availableLimit = available,
+                    resultingBalance = resultingBalance,
+                    resultingUtilization = resultingUtil,
+                    excessAmount = excess,
+                    warningMessage = "Debit exceeds credit limit by %,.2f. Remaining available limit was %,.2f.".format(Locale.US, excess, available),
+                )
+            }
+            resultingUtil >= 0.80 -> {
+                val pct = (resultingUtil * 100).toInt()
+                CreditDebitCheckResult(
+                    status = CreditLimitCheckStatus.HIGH_UTILIZATION,
+                    availableLimit = available,
+                    resultingBalance = resultingBalance,
+                    resultingUtilization = resultingUtil,
+                    excessAmount = 0.0,
+                    warningMessage = "High utilization alert: This transaction pushes card usage to $pct% of your limit.",
+                )
+            }
+            else -> {
+                CreditDebitCheckResult(
+                    status = CreditLimitCheckStatus.SAFE,
+                    availableLimit = available,
+                    resultingBalance = resultingBalance,
+                    resultingUtilization = resultingUtil,
+                    excessAmount = 0.0,
+                    warningMessage = null,
+                )
+            }
+        }
+    }
+
+    fun checkPaymentVersusAccountBalance(
+        account: Account,
+        txns: List<TransactionRow>,
+        paymentAmount: Double,
+    ): AccountPaymentCheckResult {
+        val balance = accountBalance(account, txns)
+        val isSufficient = balance >= paymentAmount
+        val deficit = if (!isSufficient) paymentAmount - balance else 0.0
+        val warning = if (!isSufficient) {
+            "Account balance (%,.2f) is lower than payment (%,.2f). Short by %,.2f.".format(Locale.US, balance, paymentAmount, deficit)
+        } else null
+
+        return AccountPaymentCheckResult(
+            isSufficient = isSufficient,
+            availableBalance = balance,
+            paymentAmount = paymentAmount,
+            deficit = deficit,
+            warningMessage = warning,
+        )
+    }
+
+    fun evaluateCreditCardRisk(
+        card: CreditCard,
+        accounts: List<Account>,
+        txns: List<TransactionRow>,
+    ): CreditCardRiskSummary {
+        val available = getCreditCardAvailableLimit(card)
+        val util = if (card.creditLimit > 0.0) card.currentBalance / card.creditLimit else 0.0
+        val isOverLimit = card.creditLimit > 0.0 && card.currentBalance > card.creditLimit
+        val overLimitAmt = if (isOverLimit) card.currentBalance - card.creditLimit else 0.0
+
+        val daysUntil = card.dueDate?.let {
+            runCatching {
+                val target = LocalDate.parse(it)
+                ChronoUnit.DAYS.between(LocalDate.now(), target)
+            }.getOrNull()
+        }
+        val isOverdue = daysUntil != null && daysUntil < 0L && !card.isPaid
+        val isDueSoon = daysUntil != null && daysUntil in 0L..3L && !card.isPaid
+
+        val linkedAccount = card.linkedAccountId?.let { accId -> accounts.find { it.id == accId } }
+        val linkedBalance = linkedAccount?.let { accountBalance(it, txns) }
+        val isBankDeficit = linkedBalance != null && !card.isPaid && card.totalDue > 0.0 && linkedBalance < card.totalDue
+        val deficitAmt = if (isBankDeficit && linkedBalance != null) card.totalDue - linkedBalance else 0.0
+
+        return CreditCardRiskSummary(
+            cardId = card.id,
+            cardName = card.cardName,
+            bankName = card.bankName,
+            creditLimit = card.creditLimit,
+            currentBalance = card.currentBalance,
+            availableLimit = available,
+            utilizationPct = util,
+            isOverLimit = isOverLimit,
+            overLimitAmount = overLimitAmt,
+            isHighUtilization = util >= 0.70 && !isOverLimit,
+            isCriticalUtilization = util >= 0.90 && !isOverLimit,
+            daysUntilDue = daysUntil,
+            isOverdue = isOverdue,
+            isDueSoon = isDueSoon,
+            linkedAccountId = linkedAccount?.id,
+            linkedAccountName = linkedAccount?.name,
+            linkedAccountBalance = linkedBalance,
+            isBankDeficit = isBankDeficit,
+            deficitAmount = deficitAmt,
+        )
+    }
+
+    // --- Debt Payoff Simulation Delegates ---
+
+    fun simulateDebtPayoff(
+        debts: List<DebtSimulationInput>,
+        monthlyBudget: Double,
+        strategy: DebtPayoffStrategy,
+        startDate: LocalDate = LocalDate.now(),
+        maxMonths: Int = 360,
+    ): DebtPayoffSimulationResult = DebtPayoffEngine.simulate(debts, monthlyBudget, strategy, startDate, maxMonths)
+
+    fun compareDebtPayoffStrategies(
+        debts: List<DebtSimulationInput>,
+        monthlyBudget: Double,
+        startDate: LocalDate = LocalDate.now(),
+    ): StrategyComparison = DebtPayoffEngine.compare(debts, monthlyBudget, startDate)
 }
+
+enum class CreditLimitCheckStatus {
+    SAFE,
+    HIGH_UTILIZATION,
+    EXCEEDS_AVAILABLE_LIMIT,
+    NO_LIMIT_SET,
+}
+
+data class CreditDebitCheckResult(
+    val status: CreditLimitCheckStatus,
+    val availableLimit: Double,
+    val resultingBalance: Double,
+    val resultingUtilization: Double,
+    val excessAmount: Double,
+    val warningMessage: String?,
+)
+
+data class AccountPaymentCheckResult(
+    val isSufficient: Boolean,
+    val availableBalance: Double,
+    val paymentAmount: Double,
+    val deficit: Double,
+    val warningMessage: String?,
+)
+
+data class CreditCardRiskSummary(
+    val cardId: Long,
+    val cardName: String,
+    val bankName: String,
+    val creditLimit: Double,
+    val currentBalance: Double,
+    val availableLimit: Double,
+    val utilizationPct: Double,
+    val isOverLimit: Boolean,
+    val overLimitAmount: Double,
+    val isHighUtilization: Boolean,
+    val isCriticalUtilization: Boolean,
+    val daysUntilDue: Long?,
+    val isOverdue: Boolean,
+    val isDueSoon: Boolean,
+    val linkedAccountId: Long?,
+    val linkedAccountName: String?,
+    val linkedAccountBalance: Double?,
+    val isBankDeficit: Boolean,
+    val deficitAmount: Double,
+)
 
 data class StorageTypeMeta(val type: String, val displayName: String, val icon: String, val colorHex: String)
 
@@ -854,5 +1046,259 @@ data class EmergencyFundAnalysis(
     val storageBreakdown: List<StorageTypeBreakdown>,
     val recommendation: String,
 )
+
+// --- Debt Payoff Planner Models & Engine ---
+
+enum class DebtPayoffStrategy(val label: String, val tagline: String) {
+    AVALANCHE("Debt Avalanche", "Highest Interest Rate First (Maximizes Interest Saved)"),
+    SNOWBALL("Debt Snowball", "Smallest Balance First (Quick Wins & Momentum)"),
+}
+
+data class DebtSimulationInput(
+    val id: Long,
+    val name: String,
+    val debtType: String,
+    val balance: Double,
+    val interestRateApr: Double,
+    val minPayment: Double,
+    val colorHex: String = "#EF4444",
+)
+
+data class DebtPaymentDetail(
+    val debtId: Long,
+    val debtName: String,
+    val amountPaid: Double,
+    val principalPaid: Double,
+    val interestCharged: Double,
+    val remainingBalance: Double,
+    val isPaidOffThisMonth: Boolean,
+)
+
+data class MonthlyPayoffStep(
+    val monthNumber: Int,
+    val dateLabel: String,
+    val totalPaid: Double,
+    val totalInterestCharged: Double,
+    val totalRemainingBalance: Double,
+    val payments: List<DebtPaymentDetail>,
+)
+
+data class DebtPayoffSimulationResult(
+    val strategy: DebtPayoffStrategy,
+    val totalMonths: Int,
+    val debtFreeDate: String,
+    val totalInterestPaid: Double,
+    val totalPrincipalPaid: Double,
+    val totalPaid: Double,
+    val interestSavedVsMinimumOnly: Double,
+    val monthlySchedule: List<MonthlyPayoffStep>,
+    val firstMonthPayments: List<DebtPaymentDetail>,
+)
+
+data class StrategyComparison(
+    val totalDebt: Double,
+    val totalMinPaymentRequired: Double,
+    val monthlyBudget: Double,
+    val avalanche: DebtPayoffSimulationResult,
+    val snowball: DebtPayoffSimulationResult,
+    val interestSavingsDifference: Double, // Avalanche savings - Snowball savings
+    val monthsDifference: Int,            // Snowball months - Avalanche months
+    val recommendedStrategy: DebtPayoffStrategy,
+)
+
+object DebtPayoffEngine {
+
+    fun simulate(
+        debts: List<DebtSimulationInput>,
+        monthlyBudget: Double,
+        strategy: DebtPayoffStrategy,
+        startDate: LocalDate = LocalDate.now(),
+        maxMonths: Int = 360,
+    ): DebtPayoffSimulationResult {
+        val validDebts = debts.filter { it.balance > 0.0 }
+        if (validDebts.isEmpty()) {
+            return DebtPayoffSimulationResult(
+                strategy = strategy,
+                totalMonths = 0,
+                debtFreeDate = "Debt Free!",
+                totalInterestPaid = 0.0,
+                totalPrincipalPaid = 0.0,
+                totalPaid = 0.0,
+                interestSavedVsMinimumOnly = 0.0,
+                monthlySchedule = emptyList(),
+                firstMonthPayments = emptyList(),
+            )
+        }
+
+        class ActiveDebt(
+            val id: Long,
+            val name: String,
+            val apr: Double,
+            val minPayment: Double,
+            var balance: Double,
+        )
+
+        val activeDebts = validDebts.map {
+            ActiveDebt(it.id, it.name, it.interestRateApr, it.minPayment, it.balance)
+        }.toMutableList()
+
+        val totalPrincipal = validDebts.sumOf { it.balance }
+        var totalInterestPaid = 0.0
+        var totalAmountPaid = 0.0
+        val schedule = mutableListOf<MonthlyPayoffStep>()
+
+        var monthIndex = 0
+        while (activeDebts.isNotEmpty() && monthIndex < maxMonths) {
+            monthIndex++
+            val monthDate = startDate.plusMonths(monthIndex.toLong())
+            val dateLabel = monthDate.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.US))
+
+            var availableBudget = monthlyBudget
+            val payments = mutableListOf<DebtPaymentDetail>()
+            var monthInterest = 0.0
+            var monthPaid = 0.0
+
+            // 1. Accrue monthly interest for each active debt
+            val interestMap = mutableMapOf<Long, Double>()
+            for (debt in activeDebts) {
+                val monthlyRate = (debt.apr / 100.0) / 12.0
+                val interest = debt.balance * monthlyRate
+                interestMap[debt.id] = interest
+                debt.balance += interest
+                monthInterest += interest
+            }
+
+            // 2. First pass: Pay minimums on all active debts
+            val paidMap = mutableMapOf<Long, Double>()
+            val principalMap = mutableMapOf<Long, Double>()
+
+            for (debt in activeDebts) {
+                val interest = interestMap[debt.id] ?: 0.0
+                val minPay = debt.minPayment.coerceAtLeast(10.0)
+                val payment = minPay.coerceAtMost(debt.balance).coerceAtMost(availableBudget)
+                debt.balance -= payment
+                availableBudget -= payment
+                paidMap[debt.id] = payment
+                val princ = (payment - interest).coerceAtLeast(0.0)
+                principalMap[debt.id] = princ
+            }
+
+            // 3. Second pass: Allocate excess accelerator budget according to strategy
+            if (availableBudget > 0.01) {
+                val prioritizedDebts = when (strategy) {
+                    DebtPayoffStrategy.AVALANCHE -> activeDebts.sortedWith(
+                        compareByDescending<ActiveDebt> { it.apr }.thenBy { it.balance }
+                    )
+                    DebtPayoffStrategy.SNOWBALL -> activeDebts.sortedWith(
+                        compareBy<ActiveDebt> { it.balance }.thenByDescending { it.apr }
+                    )
+                }
+
+                for (targetDebt in prioritizedDebts) {
+                    if (availableBudget <= 0.01) break
+                    if (targetDebt.balance > 0.0) {
+                        val extraPay = availableBudget.coerceAtMost(targetDebt.balance)
+                        targetDebt.balance -= extraPay
+                        availableBudget -= extraPay
+                        paidMap[targetDebt.id] = (paidMap[targetDebt.id] ?: 0.0) + extraPay
+                        principalMap[targetDebt.id] = (principalMap[targetDebt.id] ?: 0.0) + extraPay
+                    }
+                }
+            }
+
+            // Record step details
+            val debtsFinishedThisMonth = mutableListOf<ActiveDebt>()
+            for (debt in activeDebts) {
+                val paid = paidMap[debt.id] ?: 0.0
+                val interest = interestMap[debt.id] ?: 0.0
+                val princ = principalMap[debt.id] ?: 0.0
+                val isPaidOff = debt.balance <= 0.001
+                if (isPaidOff) {
+                    debtsFinishedThisMonth.add(debt)
+                }
+                payments.add(
+                    DebtPaymentDetail(
+                        debtId = debt.id,
+                        debtName = debt.name,
+                        amountPaid = paid,
+                        principalPaid = princ,
+                        interestCharged = interest,
+                        remainingBalance = debt.balance.coerceAtLeast(0.0),
+                        isPaidOffThisMonth = isPaidOff,
+                    )
+                )
+                monthPaid += paid
+            }
+
+            activeDebts.removeAll(debtsFinishedThisMonth)
+            totalInterestPaid += monthInterest
+            totalAmountPaid += monthPaid
+
+            val remainingBal = activeDebts.sumOf { it.balance }
+            schedule.add(
+                MonthlyPayoffStep(
+                    monthNumber = monthIndex,
+                    dateLabel = dateLabel,
+                    totalPaid = monthPaid,
+                    totalInterestCharged = monthInterest,
+                    totalRemainingBalance = remainingBal,
+                    payments = payments,
+                )
+            )
+        }
+
+        val debtFreeMonthDate = startDate.plusMonths(monthIndex.toLong())
+        val debtFreeStr = debtFreeMonthDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+
+        return DebtPayoffSimulationResult(
+            strategy = strategy,
+            totalMonths = monthIndex,
+            debtFreeDate = debtFreeStr,
+            totalInterestPaid = totalInterestPaid,
+            totalPrincipalPaid = totalPrincipal,
+            totalPaid = totalAmountPaid,
+            interestSavedVsMinimumOnly = 0.0,
+            monthlySchedule = schedule,
+            firstMonthPayments = schedule.firstOrNull()?.payments ?: emptyList(),
+        )
+    }
+
+    fun compare(
+        debts: List<DebtSimulationInput>,
+        monthlyBudget: Double,
+        startDate: LocalDate = LocalDate.now(),
+    ): StrategyComparison {
+        val totalDebt = debts.sumOf { it.balance }
+        val totalMinPayment = debts.sumOf { it.minPayment }
+        val budget = monthlyBudget.coerceAtLeast(totalMinPayment)
+
+        val minOnly = simulate(debts, totalMinPayment, DebtPayoffStrategy.AVALANCHE, startDate)
+        val avalancheRaw = simulate(debts, budget, DebtPayoffStrategy.AVALANCHE, startDate)
+        val snowballRaw = simulate(debts, budget, DebtPayoffStrategy.SNOWBALL, startDate)
+
+        val avalanche = avalancheRaw.copy(
+            interestSavedVsMinimumOnly = (minOnly.totalInterestPaid - avalancheRaw.totalInterestPaid).coerceAtLeast(0.0)
+        )
+        val snowball = snowballRaw.copy(
+            interestSavedVsMinimumOnly = (minOnly.totalInterestPaid - snowballRaw.totalInterestPaid).coerceAtLeast(0.0)
+        )
+
+        val savingsDiff = snowball.totalInterestPaid - avalanche.totalInterestPaid
+        val monthsDiff = snowball.totalMonths - avalanche.totalMonths
+        val recommended = if (savingsDiff > 500.0) DebtPayoffStrategy.AVALANCHE else DebtPayoffStrategy.SNOWBALL
+
+        return StrategyComparison(
+            totalDebt = totalDebt,
+            totalMinPaymentRequired = totalMinPayment,
+            monthlyBudget = budget,
+            avalanche = avalanche,
+            snowball = snowball,
+            interestSavingsDifference = savingsDiff,
+            monthsDifference = monthsDiff,
+            recommendedStrategy = recommended,
+        )
+    }
+}
+
 
 

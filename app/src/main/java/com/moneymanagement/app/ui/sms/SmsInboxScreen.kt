@@ -116,6 +116,7 @@ fun SmsInboxScreen(
     val scanMessage by viewModel.scanMessage.collectAsState()
 
     var editingSms by remember { mutableStateOf<SmsInbox?>(null) }
+    var showApproveAllConfirmDialog by remember { mutableStateOf(false) }
 
     val scanDurationOptions = listOf(7, 30, 60, 90)
 
@@ -199,8 +200,7 @@ fun SmsInboxScreen(
                     if (pendingList.size > 1 && accounts.isNotEmpty()) {
                         IconButton(
                             onClick = soundClick {
-                                viewModel.approveAll(accounts.first().id)
-                                Toast.makeText(context, "Approved all pending transactions!", Toast.LENGTH_SHORT).show()
+                                showApproveAllConfirmDialog = true
                             }
                         ) {
                             Icon(Icons.Filled.DoneAll, contentDescription = "Approve All")
@@ -434,6 +434,33 @@ fun SmsInboxScreen(
                 editingSms = null
                 Toast.makeText(context, "Transaction logged!", Toast.LENGTH_SHORT).show()
             },
+        )
+    }
+
+    if (showApproveAllConfirmDialog && pendingList.isNotEmpty() && accounts.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showApproveAllConfirmDialog = false },
+            icon = { Icon(Icons.Filled.DoneAll, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("Approve All Transactions?") },
+            text = {
+                Text("Are you sure you want to approve all ${pendingList.size} pending SMS transactions? They will be saved to your accounts.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = soundClick {
+                        showApproveAllConfirmDialog = false
+                        viewModel.approveAll(accounts.first().id)
+                        Toast.makeText(context, "Approved all pending transactions!", Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    Text("Confirm Approve")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showApproveAllConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 }

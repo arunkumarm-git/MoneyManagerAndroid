@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileDownload
@@ -99,6 +100,7 @@ fun SettingsSheet(
     var showCsvGuideDialog by remember { mutableStateOf(false) }
     var pendingCsvPreview by remember { mutableStateOf<CsvHelper.CsvImportPreview?>(null) }
     var fileSizeError by remember { mutableStateOf<String?>(null) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
 
 
     // Export CSV Launcher
@@ -503,6 +505,66 @@ fun SettingsSheet(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
+            // --- Section: Credit Card Alerts ---
+            Text("Credit Card Alerts & Health", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+
+            val ccAlertsEnabled by AppSettings.creditCardAlertsEnabled.collectAsState()
+            val ccDeficitAlertsEnabled by AppSettings.ccDeficitAlertsEnabled.collectAsState()
+            val ccUtilThreshold by AppSettings.ccUtilizationThreshold.collectAsState()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.CreditCard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text("Credit Card Alerts", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Due date, over-limit, & high utilization warnings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Switch(
+                    checked = ccAlertsEnabled,
+                    onCheckedChange = { AppSettings.setCreditCardAlertsEnabled(it) },
+                )
+            }
+
+            if (ccAlertsEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 36.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Bank Deficit Warning", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text("Warn when bank balance is lower than upcoming card bill", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(
+                        checked = ccDeficitAlertsEnabled,
+                        onCheckedChange = { AppSettings.setCcDeficitAlertsEnabled(it) },
+                    )
+                }
+
+                Column(modifier = Modifier.fillMaxWidth().padding(start = 36.dp, top = 4.dp)) {
+                    Text("Utilization Warning Threshold", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text("Alert when card balance exceeds this % of limit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(50, 70, 80).forEach { threshold ->
+                            FilterChip(
+                                selected = ccUtilThreshold == threshold,
+                                onClick = soundClick { AppSettings.setCcUtilizationThreshold(threshold) },
+                                label = { Text("$threshold%") },
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
             // --- Section: Manage ---
             Text("Manage", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 
@@ -576,6 +638,57 @@ fun SettingsSheet(
                 ) {
                     Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                     Text("Import CSV")
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+            // --- Section: Danger Zone (Reset App) ---
+            Text("Danger Zone", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp).padding(end = 4.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        "Fully Reset Application",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                Text(
+                    "Permanently delete all transactions, accounts, categories, credit cards, emergency funds, and SMS history, restoring default settings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Button(
+                    onClick = soundClick { showResetConfirmDialog = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Fully Reset All Data")
                 }
             }
 
@@ -827,6 +940,88 @@ fun SettingsSheet(
             },
             dismissButton = {
                 TextButton(onClick = { pendingCsvPreview = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // High-caution confirmation dialog before fully resetting all data
+    if (showResetConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmDialog = false },
+            icon = {
+                Icon(
+                    Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(28.dp),
+                )
+            },
+            title = {
+                Text(
+                    "Reset All Data to Defaults?",
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "CAUTION: This action cannot be undone!",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Text("The following will be permanently erased:")
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text("• All transactions & transfer history", style = MaterialTheme.typography.bodySmall)
+                            Text("• All accounts & balance configurations", style = MaterialTheme.typography.bodySmall)
+                            Text("• All categories & custom budgets", style = MaterialTheme.typography.bodySmall)
+                            Text("• All credit cards & upcoming bills", style = MaterialTheme.typography.bodySmall)
+                            Text("• All emergency funds & savings goals", style = MaterialTheme.typography.bodySmall)
+                            Text("• All pending & historical SMS records", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Text(
+                        "Fresh default Cash and Bank accounts will be created. We strongly recommend taking a JSON backup first.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    onClick = soundClick {
+                        showResetConfirmDialog = false
+                        scope.launch {
+                            try {
+                                repository.resetAllData()
+                                Toast.makeText(context, "All data has been reset to defaults!", Toast.LENGTH_LONG).show()
+                                onDismiss()
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "Reset failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                ) {
+                    Text("Yes, Reset Everything")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmDialog = false }) {
                     Text("Cancel")
                 }
             }
