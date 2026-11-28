@@ -109,6 +109,12 @@ interface TransactionDao {
 
     @Query("DELETE FROM transactions")
     suspend fun deleteAll()
+
+    @Query("SELECT MIN(createdAt) FROM transactions")
+    suspend fun getEarliestCreatedAt(): String?
+
+    @Query("SELECT MAX(createdAt) FROM transactions")
+    suspend fun getLatestCreatedAt(): String?
 }
 
 @Dao

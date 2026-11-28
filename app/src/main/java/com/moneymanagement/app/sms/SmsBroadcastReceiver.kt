@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import com.moneymanagement.app.MoneyManagerApplication
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.SmsInbox
 import com.moneymanagement.app.data.nowIso
@@ -19,9 +20,10 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
 
-        // Ensure AppSettings is initialized
+        // Ensure EntitlementManager & AppSettings are initialized
+        EntitlementManager.init(context)
         AppSettings.init(context)
-        if (!AppSettings.smsTrackingEnabled.value) return
+        if (!AppSettings.smsTrackingEnabled.value || !EntitlementManager.hasProAccess) return
 
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
         if (messages.isNullOrEmpty()) return

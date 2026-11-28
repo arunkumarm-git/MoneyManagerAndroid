@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.provider.Telephony
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.SmsInbox
 import com.moneymanagement.app.data.nowIso
@@ -29,6 +30,10 @@ object SmsSyncManager {
         repository: MoneyRepository,
         days: Int = 30,
     ): SmsScanStats = withContext(Dispatchers.IO) {
+        EntitlementManager.init(context)
+        if (!EntitlementManager.hasProAccess) {
+            return@withContext SmsScanStats(daysScanned = days)
+        }
         val uri: Uri = Telephony.Sms.Inbox.CONTENT_URI
         val projection = arrayOf(
             Telephony.Sms.Inbox.ADDRESS,

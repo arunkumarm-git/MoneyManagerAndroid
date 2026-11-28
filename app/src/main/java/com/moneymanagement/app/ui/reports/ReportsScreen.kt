@@ -67,6 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +84,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.CategoryTotal
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.PeriodMetrics
@@ -90,6 +92,9 @@ import com.moneymanagement.app.data.SmartInsight
 import com.moneymanagement.app.data.TimeRangePreset
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.CategoryAvatar
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
@@ -114,6 +119,14 @@ fun ReportsScreen(repository: MoneyRepository) {
     val viewModel: ReportsViewModel = viewModel(factory = GenericViewModelFactory { ReportsViewModel(repository) })
     val state by viewModel.uiState.collectAsState()
     val currencySymbol by AppSettings.currencySymbol.collectAsState()
+    val entitlement by EntitlementManager.status.collectAsState()
+    val launchPaywall = LocalPaywallLauncher.current
+
+    LaunchedEffect(entitlement.hasProAccess) {
+        if (!entitlement.hasProAccess && state.timeRangePreset != TimeRangePreset.THIS_MONTH) {
+            viewModel.setTimeRangePreset(TimeRangePreset.THIS_MONTH)
+        }
+    }
 
     var drilldownCategory by remember { mutableStateOf<String?>(null) }
     var showCustomDateDialog by remember { mutableStateOf(false) }
@@ -161,13 +174,23 @@ fun ReportsScreen(repository: MoneyRepository) {
                             FilterChip(
                                 selected = state.timeRangePreset == preset,
                                 onClick = soundClick {
-                                    if (preset == TimeRangePreset.CUSTOM) {
+                                    if (!entitlement.hasProAccess && preset != TimeRangePreset.THIS_MONTH) {
+                                        launchPaywall(ProFeatureHighlight.REPORTS)
+                                    } else if (preset == TimeRangePreset.CUSTOM) {
                                         showCustomDateDialog = true
                                     } else {
                                         viewModel.setTimeRangePreset(preset)
                                     }
                                 },
-                                label = { Text(preset.displayName) },
+                                label = {
+                                    Text(
+                                        if (!entitlement.hasProAccess && preset != TimeRangePreset.THIS_MONTH) {
+                                            "${preset.displayName} · Pro"
+                                        } else {
+                                            preset.displayName
+                                        }
+                                    )
+                                },
                             )
                         }
                     }
@@ -185,7 +208,15 @@ fun ReportsScreen(repository: MoneyRepository) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                IconButton(onClick = soundClick { viewModel.changeMonth(-1) }) {
+                                IconButton(
+                                    onClick = soundClick {
+                                        if (entitlement.hasProAccess) {
+                                            viewModel.changeMonth(-1)
+                                        } else {
+                                            launchPaywall(ProFeatureHighlight.REPORTS)
+                                        }
+                                    }
+                                ) {
                                     Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month")
                                 }
                                 Text(
@@ -193,7 +224,15 @@ fun ReportsScreen(repository: MoneyRepository) {
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                 )
-                                IconButton(onClick = soundClick { viewModel.changeMonth(1) }) {
+                                IconButton(
+                                    onClick = soundClick {
+                                        if (entitlement.hasProAccess) {
+                                            viewModel.changeMonth(1)
+                                        } else {
+                                            launchPaywall(ProFeatureHighlight.REPORTS)
+                                        }
+                                    }
+                                ) {
                                     Icon(Icons.Filled.ChevronRight, contentDescription = "Next month")
                                 }
                             }
@@ -420,47 +459,56 @@ fun ReportsScreen(repository: MoneyRepository) {
 
             // 5. Income vs Expense Trend Chart
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "Cash Flow Trend",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(8.dp).background(IncomeGreen, CircleShape))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Income", style = MaterialTheme.typography.labelSmall)
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(8.dp).background(ExpenseRed, CircleShape))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Expense", style = MaterialTheme.typography.labelSmall)
+                if (!entitlement.hasProAccess) {
+                    ProPausedBanner(
+                        title = "6-Month Cash Flow Trends · Pro",
+                        subtitle = "Current month reports stay free. Unlock Pro for 6-month trend charts & historical months.",
+                        onUnlockClick = { launchPaywall(ProFeatureHighlight.REPORTS) },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                } else {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Cash Flow Trend",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(modifier = Modifier.size(8.dp).background(IncomeGreen, CircleShape))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Income", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(modifier = Modifier.size(8.dp).background(ExpenseRed, CircleShape))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Expense", style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
-                        }
 
-                        if (state.trendData.isNotEmpty()) {
-                            TrendBarChart(
-                                data = state.trendData,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp),
-                            )
-                        } else {
-                            BarChart(state.trend, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                            if (state.trendData.isNotEmpty()) {
+                                TrendBarChart(
+                                    data = state.trendData,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp),
+                                )
+                            } else {
+                                BarChart(state.trend, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                            }
                         }
                     }
                 }

@@ -68,9 +68,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.SavingsGoal
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.AppDatePickerField
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
@@ -115,6 +119,8 @@ fun SavingsGoalsScreen(
 ) {
     val goals by repository.savingsGoals.collectAsState(initial = emptyList())
     val currencySymbol by AppSettings.currencySymbol.collectAsState()
+    val entitlement by EntitlementManager.status.collectAsState()
+    val launchPaywall = LocalPaywallLauncher.current
     val scope = rememberCoroutineScope()
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -136,7 +142,13 @@ fun SavingsGoalsScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = soundClick { showAddDialog = true },
+                onClick = soundClick {
+                    if (entitlement.hasProAccess || goals.size < 1) {
+                        showAddDialog = true
+                    } else {
+                        launchPaywall(ProFeatureHighlight.GOALS)
+                    }
+                },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("New Goal", fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -149,6 +161,15 @@ fun SavingsGoalsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         ) {
+            if (!entitlement.hasProAccess && goals.size >= 1) {
+                item {
+                    ProPausedBanner(
+                        title = "Free Plan: 1 Active Savings Goal",
+                        subtitle = "Existing goals stay active. Unlock Pro for unlimited goal buckets.",
+                        onUnlockClick = { launchPaywall(ProFeatureHighlight.GOALS) },
+                    )
+                }
+            }
             if (onNavigateToEmergencyFund != null) {
                 item {
                     EmergencyFundCalloutBanner(onClick = soundClick { onNavigateToEmergencyFund() })

@@ -66,11 +66,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Debt
 import com.moneymanagement.app.data.DebtPayoffStrategy
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.StrategyComparison
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.AmountField
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.DropdownField
@@ -116,10 +120,16 @@ fun DebtPayoffScreen(
     val strategy by viewModel.selectedStrategy.collectAsState()
     val comparison by viewModel.comparison.collectAsState()
     val currencySymbol by AppSettings.currencySymbol.collectAsState()
+    val entitlement by EntitlementManager.status.collectAsState()
+    val launchPaywall = LocalPaywallLauncher.current
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingDebt by remember { mutableStateOf<Debt?>(null) }
     var deletingDebt by remember { mutableStateOf<Debt?>(null) }
+
+    val gateDebtAction: (() -> Unit) -> Unit = { action ->
+        if (entitlement.hasProAccess) action() else launchPaywall(ProFeatureHighlight.DEBT_PAYOFF)
+    }
 
     Scaffold(
         topBar = {
@@ -133,9 +143,11 @@ fun DebtPayoffScreen(
                 actions = {
                     IconButton(
                         onClick = soundClick {
-                            viewModel.syncFromCreditCards { count ->
-                                val msg = if (count > 0) "Synced $count cards into debt planner!" else "Credit cards are already in sync."
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            gateDebtAction {
+                                viewModel.syncFromCreditCards { count ->
+                                    val msg = if (count > 0) "Synced $count cards into debt planner!" else "Credit cards are already in sync."
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     ) {
@@ -146,7 +158,7 @@ fun DebtPayoffScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = soundClick { showAddDialog = true },
+                onClick = soundClick { gateDebtAction { showAddDialog = true } },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Add Debt / Loan") },
             )
@@ -164,6 +176,13 @@ fun DebtPayoffScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    if (!entitlement.hasProAccess) {
+                        ProPausedBanner(
+                            title = "Debt Payoff Planner · Pro",
+                            subtitle = "Compare Avalanche vs. Snowball payoff timelines and sync credit cards with Aura Pro.",
+                            onUnlockClick = { launchPaywall(ProFeatureHighlight.DEBT_PAYOFF) },
+                        )
+                    }
                     EmptyState(
                         icon = Icons.Filled.MoneyOff,
                         title = "No Debts Tracked",
@@ -172,9 +191,11 @@ fun DebtPayoffScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(
                             onClick = soundClick {
-                                viewModel.syncFromCreditCards { count ->
-                                    val msg = if (count > 0) "Imported $count cards!" else "No credit cards with positive balance found."
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                gateDebtAction {
+                                    viewModel.syncFromCreditCards { count ->
+                                        val msg = if (count > 0) "Imported $count cards!" else "No credit cards with positive balance found."
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             }
                         ) {
@@ -193,13 +214,24 @@ fun DebtPayoffScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                if (!entitlement.hasProAccess) {
+                    item {
+                        ProPausedBanner(
+                            title = "Debt Payoff Planner Read-Only",
+                            subtitle = "Your tracked debts stay visible. Unlock Pro to edit debts, sync cards, or adjust payoff sliders.",
+                            onUnlockClick = { launchPaywall(ProFeatureHighlight.DEBT_PAYOFF) },
+                        )
+                    }
+                }
                 // Strategy Selector
                 item {
                     TypeSegmentedControl(
                         options = listOf("avalanche", "snowball"),
                         selected = if (strategy == DebtPayoffStrategy.AVALANCHE) "avalanche" else "snowball",
                         onSelect = {
-                            viewModel.setStrategy(if (it == "avalanche") DebtPayoffStrategy.AVALANCHE else DebtPayoffStrategy.SNOWBALL)
+                            gateDebtAction {
+                                viewModel.setStrategy(if (it == "avalanche") DebtPayoffStrategy.AVALANCHE else DebtPayoffStrategy.SNOWBALL)
+                            }
                         },
                         labels = mapOf(
                             "avalanche" to "⚡ Avalanche (Highest APR)",
@@ -224,7 +256,9 @@ fun DebtPayoffScreen(
                             totalMinPayment = comp.totalMinPaymentRequired,
                             currentBudget = comp.monthlyBudget,
                             currencySymbol = currencySymbol,
-                            onBudgetChange = { viewModel.setMonthlyBudget(it) },
+                            onBudgetChange = { newBudget ->
+                                gateDebtAction { viewModel.setMonthlyBudget(newBudget) }
+                            },
                         )
                     }
 
@@ -253,9 +287,11 @@ fun DebtPayoffScreen(
                         )
                         TextButton(
                             onClick = soundClick {
-                                viewModel.syncFromCreditCards { count ->
-                                    val msg = if (count > 0) "Synced $count cards!" else "All cards already up to date."
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                gateDebtAction {
+                                    viewModel.syncFromCreditCards { count ->
+                                        val msg = if (count > 0) "Synced $count cards!" else "All cards already up to date."
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                             }
                         ) {
@@ -270,7 +306,7 @@ fun DebtPayoffScreen(
                     DebtCardItem(
                         debt = debt,
                         currencySymbol = currencySymbol,
-                        onEdit = { editingDebt = debt },
+                        onEdit = { gateDebtAction { editingDebt = debt } },
                         onDelete = { deletingDebt = debt },
                     )
                 }

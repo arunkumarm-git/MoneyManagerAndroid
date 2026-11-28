@@ -80,11 +80,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.SmsInbox
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
 import com.moneymanagement.app.ui.common.amountColor
@@ -114,6 +118,8 @@ fun SmsInboxScreen(
     val isScanning by viewModel.isScanning.collectAsState()
     val scanDays by viewModel.selectedScanDays.collectAsState()
     val scanMessage by viewModel.scanMessage.collectAsState()
+    val entitlement by EntitlementManager.status.collectAsState()
+    val launchPaywall = LocalPaywallLauncher.current
 
     var editingSms by remember { mutableStateOf<SmsInbox?>(null) }
     var showApproveAllConfirmDialog by remember { mutableStateOf(false) }
@@ -130,6 +136,26 @@ fun SmsInboxScreen(
             viewModel.scanPastSms(context, days = scanDays)
         } else {
             Toast.makeText(context, "SMS permission is required to read bank SMS", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val triggerSmsScan = {
+        if (!entitlement.hasProAccess) {
+            launchPaywall(ProFeatureHighlight.SMS_TRACKING)
+        } else {
+            val hasReadSms = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.READ_SMS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasReadSms) {
+                viewModel.scanPastSms(context, days = scanDays)
+            } else {
+                smsPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.READ_SMS,
+                        Manifest.permission.RECEIVE_SMS,
+                    )
+                )
+            }
         }
     }
 
@@ -175,24 +201,7 @@ fun SmsInboxScreen(
                             strokeWidth = 2.5.dp,
                         )
                     } else {
-                        IconButton(
-                            onClick = soundClick {
-                                val hasReadSms = ContextCompat.checkSelfPermission(
-                                    context, Manifest.permission.READ_SMS
-                                ) == PackageManager.PERMISSION_GRANTED
-
-                                if (hasReadSms) {
-                                    viewModel.scanPastSms(context, days = scanDays)
-                                } else {
-                                    smsPermissionLauncher.launch(
-                                        arrayOf(
-                                            Manifest.permission.READ_SMS,
-                                            Manifest.permission.RECEIVE_SMS,
-                                        )
-                                    )
-                                }
-                            }
-                        ) {
+                        IconButton(onClick = soundClick { triggerSmsScan() }) {
                             Icon(Icons.Filled.Sync, contentDescription = "Scan SMS")
                         }
                     }
@@ -218,6 +227,15 @@ fun SmsInboxScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            if (!entitlement.hasProAccess) {
+                ProPausedBanner(
+                    title = "Auto SMS Tracking Paused",
+                    subtitle = "You can still review pending items above. Unlock Pro to resume live SMS detection & inbox scans.",
+                    onUnlockClick = { launchPaywall(ProFeatureHighlight.SMS_TRACKING) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+
             // Duration selector bar
             Row(
                 modifier = Modifier
@@ -280,28 +298,19 @@ fun SmsInboxScreen(
                         )
 
                         Button(
-                            onClick = soundClick {
-                                val hasReadSms = ContextCompat.checkSelfPermission(
-                                    context, Manifest.permission.READ_SMS
-                                ) == PackageManager.PERMISSION_GRANTED
-
-                                if (hasReadSms) {
-                                    viewModel.scanPastSms(context, days = scanDays)
-                                } else {
-                                    smsPermissionLauncher.launch(
-                                        arrayOf(
-                                            Manifest.permission.READ_SMS,
-                                            Manifest.permission.RECEIVE_SMS,
-                                        )
-                                    )
-                                }
-                            },
+                            onClick = soundClick { triggerSmsScan() },
                             enabled = !isScanning,
                             modifier = Modifier.padding(top = 8.dp),
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (isScanning) "Scanning SMS Inbox..." else "Scan Past $scanDays Days SMS")
+                            Text(
+                                when {
+                                    isScanning -> "Scanning SMS Inbox..."
+                                    !entitlement.hasProAccess -> "Unlock SMS Auto-Scan"
+                                    else -> "Scan Past $scanDays Days SMS"
+                                }
+                            )
                         }
                     }
                 }
@@ -326,26 +335,12 @@ fun SmsInboxScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         TextButton(
-                            onClick = soundClick {
-                                val hasReadSms = ContextCompat.checkSelfPermission(
-                                    context, Manifest.permission.READ_SMS
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (hasReadSms) {
-                                    viewModel.scanPastSms(context, days = scanDays)
-                                } else {
-                                    smsPermissionLauncher.launch(
-                                        arrayOf(
-                                            Manifest.permission.READ_SMS,
-                                            Manifest.permission.RECEIVE_SMS,
-                                        )
-                                    )
-                                }
-                            },
+                            onClick = soundClick { triggerSmsScan() },
                             enabled = !isScanning,
                         ) {
                             Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Re-scan ($scanDays d)")
+                            Text(if (entitlement.hasProAccess) "Re-scan ($scanDays d)" else "Unlock Scan")
                         }
                     }
                 }

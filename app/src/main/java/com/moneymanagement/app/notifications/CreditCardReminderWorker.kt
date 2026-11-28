@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.moneymanagement.app.MoneyManagerApplication
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.common.formatMoney
@@ -18,9 +19,10 @@ class CreditCardReminderWorker(
     override suspend fun doWork(): Result {
         val app = context.applicationContext as? MoneyManagerApplication ?: return Result.success()
         val repository = app.repository
+        EntitlementManager.init(context)
         AppSettings.init(context)
 
-        if (!AppSettings.creditCardAlertsEnabled.value) {
+        if (!AppSettings.creditCardAlertsEnabled.value || !EntitlementManager.hasProAccess) {
             return Result.success()
         }
 

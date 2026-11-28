@@ -45,6 +45,7 @@
 # Biometrics
 -keep class androidx.biometric.** { *; }
 
-# Google Play In-App Updates
+# Google Play In-App Updates & Billing
 -keep class com.google.android.play.core.appupdate.** { *; }
 -keep class com.google.android.play.core.install.** { *; }
+-keep class com.android.billingclient.api.** { *; }

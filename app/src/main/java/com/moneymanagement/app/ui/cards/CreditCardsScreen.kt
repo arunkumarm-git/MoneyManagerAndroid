@@ -67,12 +67,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
@@ -108,12 +112,18 @@ fun CreditCardsScreen(
     val cards by viewModel.cards.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
     val transactions by viewModel.transactions.collectAsState()
+    val entitlement by EntitlementManager.status.collectAsState()
+    val launchPaywall = LocalPaywallLauncher.current
 
     var showAddDialog by remember { mutableStateOf(false) }
     var showHowAlertsWorkDialog by remember { mutableStateOf(false) }
     var editingCard by remember { mutableStateOf<CreditCard?>(null) }
     var deletingCard by remember { mutableStateOf<CreditCard?>(null) }
     var payingCard by remember { mutableStateOf<CreditCard?>(null) }
+
+    val gateCardEdit: (() -> Unit) -> Unit = { action ->
+        if (entitlement.hasProAccess) action() else launchPaywall(ProFeatureHighlight.CREDIT_CARDS)
+    }
 
     Scaffold(
         topBar = {
@@ -136,19 +146,27 @@ fun CreditCardsScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = soundClick { showAddDialog = true },
+                onClick = soundClick { gateCardEdit { showAddDialog = true } },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Add Card") },
             )
         },
     ) { innerPadding ->
         if (cards.isEmpty()) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
                     .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (!entitlement.hasProAccess) {
+                    ProPausedBanner(
+                        title = "Credit Card Alerts · Pro",
+                        subtitle = "Unlock Pro to add credit cards and enable due date, utilization & low-balance alerts.",
+                        onUnlockClick = { launchPaywall(ProFeatureHighlight.CREDIT_CARDS) },
+                    )
+                }
                 EmptyState(
                     icon = Icons.Filled.CreditCard,
                     title = "No Credit Cards Tracked",
@@ -163,6 +181,15 @@ fun CreditCardsScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                if (!entitlement.hasProAccess) {
+                    item {
+                        ProPausedBanner(
+                            title = "Bill & Utilization Alerts Paused",
+                            subtitle = "Your saved cards remain readable. Unlock Pro to add/edit cards and resume background bill alerts.",
+                            onUnlockClick = { launchPaywall(ProFeatureHighlight.CREDIT_CARDS) },
+                        )
+                    }
+                }
                 // Informational banner explaining alerts and expense tracking
                 item {
                     Card(
@@ -266,7 +293,7 @@ fun CreditCardsScreen(
                         card = card,
                         accounts = accounts,
                         transactions = transactions,
-                        onEdit = { editingCard = card },
+                        onEdit = { gateCardEdit { editingCard = card } },
                         onDelete = { deletingCard = card },
                         onPay = { payingCard = card },
                         onTogglePaid = { isPaid ->

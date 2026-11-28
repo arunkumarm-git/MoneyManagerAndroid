@@ -58,11 +58,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.RecurringTransaction
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.AppDatePickerField
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
@@ -105,11 +109,17 @@ fun RecurringScreen(
     val accounts by repository.accounts.collectAsState(initial = emptyList())
     val categories by repository.categories.collectAsState(initial = emptyList())
     val currencySymbol by AppSettings.currencySymbol.collectAsState()
+    val entitlement by EntitlementManager.status.collectAsState()
+    val launchPaywall = LocalPaywallLauncher.current
     val scope = rememberCoroutineScope()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<RecurringTransaction?>(null) }
     var deletingItem by remember { mutableStateOf<RecurringTransaction?>(null) }
+
+    val gateRecurringEdit: (() -> Unit) -> Unit = { action ->
+        if (entitlement.hasProAccess) action() else launchPaywall(ProFeatureHighlight.RECURRING)
+    }
 
     Scaffold(
         topBar = {
@@ -125,7 +135,7 @@ fun RecurringScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = soundClick { showAddDialog = true },
+                onClick = soundClick { gateRecurringEdit { showAddDialog = true } },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Add Rule", fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -134,16 +144,27 @@ fun RecurringScreen(
         },
     ) { innerPadding ->
         if (items.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
-                contentAlignment = Alignment.Center,
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                EmptyState(
-                    icon = Icons.Filled.Autorenew,
-                    title = "No recurring transactions",
-                    subtitle = "Set up recurring rent, salary, Netflix, utility bills, or subscriptions!",
-                    modifier = Modifier.padding(16.dp),
-                )
+                if (!entitlement.hasProAccess) {
+                    ProPausedBanner(
+                        title = "Recurring Auto-Apply · Pro",
+                        subtitle = "Unlock Pro to schedule automated recurring bills, rent, and salary.",
+                        onUnlockClick = { launchPaywall(ProFeatureHighlight.RECURRING) },
+                    )
+                }
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EmptyState(
+                        icon = Icons.Filled.Autorenew,
+                        title = "No recurring transactions",
+                        subtitle = "Set up recurring rent, salary, Netflix, utility bills, or subscriptions!",
+                    )
+                }
             }
         } else {
             // Group by frequency in canonical order
@@ -156,6 +177,15 @@ fun RecurringScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (!entitlement.hasProAccess) {
+                    item(key = "pro-paused-banner") {
+                        ProPausedBanner(
+                            title = "Recurring Auto-Apply Paused",
+                            subtitle = "Saved rules are preserved. Unlock Pro to resume automatic logging and edit rules.",
+                            onUnlockClick = { launchPaywall(ProFeatureHighlight.RECURRING) },
+                        )
+                    }
+                }
                 grouped.forEach { (freq, freqItems) ->
                     item(key = "header-$freq") {
                         SectionHeader(
@@ -172,9 +202,11 @@ fun RecurringScreen(
                             categoryName = cat?.name ?: item.type.replaceFirstChar { it.uppercase() },
                             currencySymbol = currencySymbol,
                             onToggleActive = { active ->
-                                scope.launch { repository.toggleRecurringActive(item.id, active) }
+                                gateRecurringEdit {
+                                    scope.launch { repository.toggleRecurringActive(item.id, active) }
+                                }
                             },
-                            onEdit = { editingItem = item },
+                            onEdit = { gateRecurringEdit { editingItem = item } },
                             onDelete = { deletingItem = item },
                         )
                     }

@@ -85,12 +85,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.billing.EntitlementManager
+import com.moneymanagement.app.billing.EntitlementStatus
 import com.moneymanagement.app.data.BudgetStatusRow
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.sms.SmsSyncManager
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.TrialCountdownBanner
 import com.moneymanagement.app.ui.common.BadgedSmsIconButton
 import com.moneymanagement.app.ui.common.CategoryAvatar
 import com.moneymanagement.app.ui.common.EmptyState
@@ -103,6 +108,8 @@ import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
 import com.moneymanagement.app.ui.common.relativeDateLabel
 import com.moneymanagement.app.ui.common.signedAmountText
 import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.common.ReviewPromptDialog
+import com.moneymanagement.app.review.InAppReviewManager
 import com.moneymanagement.app.ui.settings.SettingsSheet
 import com.moneymanagement.app.ui.theme.AmberWarning
 import com.moneymanagement.app.ui.theme.ExpenseRed
@@ -121,6 +128,7 @@ fun DashboardScreen(
     onNavigateToCategories: () -> Unit = {},
     onNavigateToEmergencyFund: () -> Unit = {},
     onNavigateToDebtPayoff: () -> Unit = {},
+    onNavigateToTutorial: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -129,9 +137,19 @@ fun DashboardScreen(
     val state by viewModel.uiState.collectAsState()
     val pendingSmsCount by repository.pendingSmsCount.collectAsState(initial = 0)
     val upcomingBills by repository.upcomingCreditCardBills.collectAsState(initial = emptyList())
+    val entitlement by EntitlementManager.status.collectAsState()
+    val launchPaywall = LocalPaywallLauncher.current
     var pendingType by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showReviewDialog by remember { mutableStateOf(false) }
     var isQuickScanning by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (AppSettings.shouldShowReviewPrompt()) {
+            showReviewDialog = true
+            AppSettings.recordReviewPromptShown()
+        }
+    }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -161,31 +179,35 @@ fun DashboardScreen(
     }
 
     val triggerSmsScan = {
-        val hasReadSms = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.READ_SMS
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (hasReadSms) {
-            scope.launch {
-                isQuickScanning = true
-                try {
-                    val stats = SmsSyncManager.scanHistoricalSmsDetailed(context, repository, 30)
-                    val total = stats.transactionsFound + stats.billsFound
-                    val msg = if (total > 0) "Found $total new items from SMS!" else "No new transactions found in SMS."
-                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Scan failed: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-                } finally {
-                    isQuickScanning = false
-                }
-            }
+        if (!entitlement.hasProAccess) {
+            launchPaywall(ProFeatureHighlight.SMS_TRACKING)
         } else {
-            smsPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.READ_SMS,
-                    Manifest.permission.RECEIVE_SMS,
+            val hasReadSms = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.READ_SMS
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (hasReadSms) {
+                scope.launch {
+                    isQuickScanning = true
+                    try {
+                        val stats = SmsSyncManager.scanHistoricalSmsDetailed(context, repository, 30)
+                        val total = stats.transactionsFound + stats.billsFound
+                        val msg = if (total > 0) "Found $total new items from SMS!" else "No new transactions found in SMS."
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "Scan failed: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                    } finally {
+                        isQuickScanning = false
+                    }
+                }
+            } else {
+                smsPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.READ_SMS,
+                        Manifest.permission.RECEIVE_SMS,
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -271,6 +293,17 @@ fun DashboardScreen(
                 )
             }
 
+            val activeTrial = entitlement as? EntitlementStatus.TrialActive
+            if (activeTrial != null && activeTrial.isEndingSoon) {
+                item {
+                    TrialCountdownBanner(
+                        daysLeft = activeTrial.daysLeft,
+                        onUpgradeClick = { launchPaywall(ProFeatureHighlight.GENERAL) },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+
             val hasCardAlerts = state.creditCards.any { it.creditLimit > 0.0 && it.currentBalance > it.creditLimit } || upcomingBills.isNotEmpty()
             if (hasCardAlerts) {
                 item {
@@ -295,6 +328,7 @@ fun DashboardScreen(
                 item {
                     ScanSmsQuickCard(
                         isScanning = isQuickScanning,
+                        isProUnlocked = entitlement.hasProAccess,
                         onScanClick = soundClick { triggerSmsScan() },
                         onOpenInbox = soundClick(onNavigateToSms),
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -359,6 +393,33 @@ fun DashboardScreen(
             onDismiss = { pendingType = null },
             onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note ->
                 viewModel.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+                AppSettings.incrementTransactionCountForReview()
+                if (AppSettings.shouldShowReviewPrompt()) {
+                    showReviewDialog = true
+                    AppSettings.recordReviewPromptShown()
+                }
+            },
+        )
+    }
+
+    if (showReviewDialog) {
+        ReviewPromptDialog(
+            onRate = {
+                showReviewDialog = false
+                (context as? android.app.Activity)?.let { activity ->
+                    InAppReviewManager.launchReviewFlow(activity)
+                } ?: run {
+                    InAppReviewManager.openPlayStore(context)
+                }
+            },
+            onFeedback = {
+                showReviewDialog = false
+                InAppReviewManager.openFeedbackEmail(context)
+                AppSettings.markReviewCompleted()
+            },
+            onDismiss = {
+                showReviewDialog = false
+                AppSettings.recordReviewDismissed()
             },
         )
     }
@@ -368,6 +429,7 @@ fun DashboardScreen(
             repository = repository,
             onDismiss = { showSettings = false },
             onNavigateToCategories = onNavigateToCategories,
+            onNavigateToTutorial = onNavigateToTutorial,
             onCheckForUpdates = onCheckForUpdates,
         )
     }
@@ -1038,6 +1100,7 @@ private fun CreditCardAlertBanner(
 @Composable
 private fun ScanSmsQuickCard(
     isScanning: Boolean,
+    isProUnlocked: Boolean,
     onScanClick: () -> Unit,
     onOpenInbox: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1075,13 +1138,13 @@ private fun ScanSmsQuickCard(
                 }
                 Column(modifier = Modifier.padding(start = 12.dp, end = 8.dp)) {
                     Text(
-                        text = "Bank SMS Sync",
+                        text = if (isProUnlocked) "Bank SMS Sync" else "Bank SMS Sync · Pro",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Scan last 30 days bank SMS",
+                        text = if (isProUnlocked) "Scan last 30 days bank SMS" else "Unlock Pro to auto-track bank SMS",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1106,7 +1169,11 @@ private fun ScanSmsQuickCard(
                 } else {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Scan 30d", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (isProUnlocked) "Scan 30d" else "Unlock",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }

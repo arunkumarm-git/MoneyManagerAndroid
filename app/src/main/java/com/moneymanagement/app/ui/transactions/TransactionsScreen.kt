@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.common.BadgedSmsIconButton
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EmptyState
@@ -273,6 +274,7 @@ fun TransactionsScreen(
             onDismiss = { showAddDialog = false },
             onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note ->
                 viewModel.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+                AppSettings.incrementTransactionCountForReview()
             },
         )
     }

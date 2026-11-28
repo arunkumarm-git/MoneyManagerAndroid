@@ -121,12 +121,19 @@ class MoneyRepository(private val db: AppDatabase) {
     suspend fun getAllCategories(): List<Category> = categoryDao.getAll()
     suspend fun getAllTransactions(): List<Transaction> = transactionDao.getAll()
 
+    suspend fun getEarliestTransactionOrAccountCreatedAt(): String? =
+        transactionDao.getEarliestCreatedAt()
+
+    suspend fun getLatestTransactionCreatedAt(): String? =
+        transactionDao.getLatestCreatedAt()
+
     suspend fun exportBackupJson(): String {
         return com.moneymanagement.app.data.backup.JsonBackupHelper.exportToJson(
             accounts = accountDao.getAll(),
             categories = categoryDao.getAll(),
             transactions = transactionDao.getAll(),
             emergencyFunds = emergencyFundDao.getAll(),
+            trialStartedAtMs = com.moneymanagement.app.billing.EntitlementManager.trialStartedAtMs,
         )
     }
 
@@ -145,6 +152,21 @@ class MoneyRepository(private val db: AppDatabase) {
         if (backup.emergencyFunds.isNotEmpty()) {
             emergencyFundDao.insertAll(backup.emergencyFunds)
         }
+
+        val candidateTimestamps = buildList {
+            backup.transactions.forEach { t ->
+                com.moneymanagement.app.billing.EntitlementManager.parseIsoOrDateMillis(t.createdAt)?.let(::add)
+                com.moneymanagement.app.billing.EntitlementManager.parseIsoOrDateMillis(t.txnDate)?.let(::add)
+            }
+            backup.accounts.forEach { a ->
+                com.moneymanagement.app.billing.EntitlementManager.parseIsoOrDateMillis(a.createdAt)?.let(::add)
+            }
+        }
+        val earliestMs = candidateTimestamps.minOrNull()
+        com.moneymanagement.app.billing.EntitlementManager.onBackupRestored(
+            earliestRecordMs = earliestMs,
+            backupTrialStartMs = backup.trialStartedAtMs,
+        )
     }
 
     suspend fun importTransactionsCsv(csvContent: String): Int {
@@ -259,6 +281,7 @@ class MoneyRepository(private val db: AppDatabase) {
         recurringDao.delete(id)
 
     suspend fun processDueRecurringTransactions(): Int {
+        if (!com.moneymanagement.app.billing.EntitlementManager.hasProAccess) return 0
         val today = java.time.LocalDate.now().toString()
         val dueList = recurringDao.getDueTransactions(today)
         var appliedCount = 0

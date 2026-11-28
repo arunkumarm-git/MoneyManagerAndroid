@@ -81,12 +81,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.EmergencyFundAllocation
 import com.moneymanagement.app.data.EmergencyHealthStatus
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.StorageTypeBreakdown
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.DropdownField
 import com.moneymanagement.app.ui.common.EditSheet
@@ -111,12 +115,18 @@ fun EmergencyFundScreen(
     val state by viewModel.uiState.collectAsState()
     val currencySymbol by AppSettings.currencySymbol.collectAsState()
     val privacyMode by AppSettings.privacyModeEnabled.collectAsState()
+    val entitlement by EntitlementManager.status.collectAsState()
+    val launchPaywall = LocalPaywallLauncher.current
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingAllocation by remember { mutableStateOf<EmergencyFundAllocation?>(null) }
     var deletingAllocation by remember { mutableStateOf<EmergencyFundAllocation?>(null) }
     var adjustingAllocation by remember { mutableStateOf<EmergencyFundAllocation?>(null) }
     var showTargetConfigDialog by remember { mutableStateOf(false) }
+
+    val gateEmergencyEdit: (() -> Unit) -> Unit = { action ->
+        if (entitlement.hasProAccess) action() else launchPaywall(ProFeatureHighlight.EMERGENCY_FUND)
+    }
 
     Scaffold(
         topBar = {
@@ -160,7 +170,7 @@ fun EmergencyFundScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = soundClick { showTargetConfigDialog = true }) {
+                    IconButton(onClick = soundClick { gateEmergencyEdit { showTargetConfigDialog = true } }) {
                         Icon(Icons.Filled.Tune, contentDescription = "Configure Target")
                     }
                 },
@@ -171,7 +181,7 @@ fun EmergencyFundScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = soundClick { showAddDialog = true },
+                onClick = soundClick { gateEmergencyEdit { showAddDialog = true } },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Add Stored Location") },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -186,6 +196,16 @@ fun EmergencyFundScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (!entitlement.hasProAccess) {
+                item {
+                    ProPausedBanner(
+                        title = "Emergency Planner Read-Only",
+                        subtitle = "Your existing reserves remain visible. Unlock Pro to add, edit, or adjust allocations.",
+                        onUnlockClick = { launchPaywall(ProFeatureHighlight.EMERGENCY_FUND) },
+                    )
+                }
+            }
+
             // ─────────────────────────────────────────────────────
             // 1. Hero Emergency Fund Status Card
             // ─────────────────────────────────────────────────────
@@ -194,7 +214,7 @@ fun EmergencyFundScreen(
                     analysis = state.analysis,
                     currencySymbol = currencySymbol,
                     privacyMode = privacyMode,
-                    onConfigureClick = soundClick { showTargetConfigDialog = true },
+                    onConfigureClick = soundClick { gateEmergencyEdit { showTargetConfigDialog = true } },
                 )
             }
 
@@ -227,7 +247,7 @@ fun EmergencyFundScreen(
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     if (state.allocations.isEmpty()) {
-                        TextButton(onClick = soundClick { viewModel.seedStarterData() }) {
+                        TextButton(onClick = soundClick { gateEmergencyEdit { viewModel.seedStarterData() } }) {
                             Text("Sample Setup")
                         }
                     }
@@ -256,8 +276,8 @@ fun EmergencyFundScreen(
                         sharePercentage = sharePct,
                         currencySymbol = currencySymbol,
                         privacyMode = privacyMode,
-                        onAdjust = { adjustingAllocation = allocation },
-                        onEdit = { editingAllocation = allocation },
+                        onAdjust = { gateEmergencyEdit { adjustingAllocation = allocation } },
+                        onEdit = { gateEmergencyEdit { editingAllocation = allocation } },
                         onDelete = { deletingAllocation = allocation },
                     )
                 }

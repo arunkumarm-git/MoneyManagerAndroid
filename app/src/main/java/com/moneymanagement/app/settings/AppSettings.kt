@@ -25,6 +25,15 @@ object AppSettings {
     private const val KEY_CC_DEFICIT_ALERTS_ENABLED = "cc_deficit_alerts_enabled"
     private const val KEY_CC_UTILIZATION_THRESHOLD = "cc_utilization_threshold"
 
+    // Onboarding & In-App Review keys
+    private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+    private const val KEY_FIRST_INSTALL_TIME = "first_install_time"
+    private const val KEY_APP_SESSION_COUNT = "app_session_count"
+    private const val KEY_TRANSACTION_COUNT_FOR_REVIEW = "transaction_count_for_review"
+    private const val KEY_REVIEW_LAST_PROMPT_TIME = "review_last_prompt_time"
+    private const val KEY_REVIEW_DISMISS_COUNT = "review_dismiss_count"
+    private const val KEY_REVIEW_COMPLETED = "review_completed"
+
     private lateinit var prefs: SharedPreferences
 
     // Sound
@@ -75,6 +84,14 @@ object AppSettings {
     private val _ccUtilizationThreshold = MutableStateFlow(70)
     val ccUtilizationThreshold: StateFlow<Int> = _ccUtilizationThreshold
 
+    // Onboarding
+    private val _hasCompletedOnboarding = MutableStateFlow(true)
+    val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding
+
+    // Review prompt status
+    private val _hasCompletedReview = MutableStateFlow(false)
+    val hasCompletedReview: StateFlow<Boolean> = _hasCompletedReview
+
     val supportedCurrencies = listOf("₹", "$", "€", "£", "¥")
 
     fun init(context: Context) {
@@ -92,6 +109,12 @@ object AppSettings {
         _creditCardAlertsEnabled.value = prefs.getBoolean(KEY_CREDIT_CARD_ALERTS_ENABLED, true)
         _ccDeficitAlertsEnabled.value = prefs.getBoolean(KEY_CC_DEFICIT_ALERTS_ENABLED, true)
         _ccUtilizationThreshold.value = prefs.getInt(KEY_CC_UTILIZATION_THRESHOLD, 70)
+        _hasCompletedOnboarding.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        _hasCompletedReview.value = prefs.getBoolean(KEY_REVIEW_COMPLETED, false)
+
+        if (!prefs.contains(KEY_FIRST_INSTALL_TIME)) {
+            prefs.edit().putLong(KEY_FIRST_INSTALL_TIME, System.currentTimeMillis()).apply()
+        }
     }
 
     fun setSoundEnabled(value: Boolean) {
@@ -157,6 +180,58 @@ object AppSettings {
     fun setCcUtilizationThreshold(threshold: Int) {
         _ccUtilizationThreshold.value = threshold
         prefs.edit().putInt(KEY_CC_UTILIZATION_THRESHOLD, threshold).apply()
+    }
+
+    // --- Onboarding & Review Helpers ---
+    fun setHasCompletedOnboarding(completed: Boolean) {
+        _hasCompletedOnboarding.value = completed
+        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+    }
+
+    fun recordSession() {
+        val current = prefs.getInt(KEY_APP_SESSION_COUNT, 0)
+        prefs.edit().putInt(KEY_APP_SESSION_COUNT, current + 1).apply()
+    }
+
+    fun incrementTransactionCountForReview() {
+        val current = prefs.getInt(KEY_TRANSACTION_COUNT_FOR_REVIEW, 0)
+        prefs.edit().putInt(KEY_TRANSACTION_COUNT_FOR_REVIEW, current + 1).apply()
+    }
+
+    fun shouldShowReviewPrompt(): Boolean {
+        if (_hasCompletedReview.value) return false
+        val dismissCount = prefs.getInt(KEY_REVIEW_DISMISS_COUNT, 0)
+        if (dismissCount >= 3) return false
+
+        val firstInstall = prefs.getLong(KEY_FIRST_INSTALL_TIME, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val daysSinceInstall = (now - firstInstall) / (1000L * 60 * 60 * 24)
+        val sessions = prefs.getInt(KEY_APP_SESSION_COUNT, 0)
+        val txnCount = prefs.getInt(KEY_TRANSACTION_COUNT_FOR_REVIEW, 0)
+
+        val lastPromptTime = prefs.getLong(KEY_REVIEW_LAST_PROMPT_TIME, 0L)
+        val daysSinceLastPrompt = (now - lastPromptTime) / (1000L * 60 * 60 * 24)
+
+        // Trigger condition: at least 3 days installed, at least 5 sessions, at least 5 transactions logged,
+        // and at least 14 days since last dismissal (or never prompted yet)
+        return daysSinceInstall >= 3 && sessions >= 5 && txnCount >= 5 && (lastPromptTime == 0L || daysSinceLastPrompt >= 14)
+    }
+
+    fun recordReviewPromptShown() {
+        prefs.edit().putLong(KEY_REVIEW_LAST_PROMPT_TIME, System.currentTimeMillis()).apply()
+    }
+
+    fun recordReviewDismissed() {
+        val dismissCount = prefs.getInt(KEY_REVIEW_DISMISS_COUNT, 0)
+        prefs.edit()
+            .putInt(KEY_REVIEW_DISMISS_COUNT, dismissCount + 1)
+            .putLong(KEY_REVIEW_LAST_PROMPT_TIME, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun markReviewCompleted() {
+        _hasCompletedReview.value = true
+        prefs.edit().putBoolean(KEY_REVIEW_COMPLETED, true).apply()
     }
 }
 

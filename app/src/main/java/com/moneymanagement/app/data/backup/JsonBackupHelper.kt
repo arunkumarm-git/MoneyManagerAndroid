@@ -14,6 +14,7 @@ data class DatabaseBackup(
     val categories: List<Category>,
     val transactions: List<Transaction>,
     val emergencyFunds: List<EmergencyFundAllocation> = emptyList(),
+    val trialStartedAtMs: Long? = null,
 )
 
 object JsonBackupHelper {
@@ -23,10 +24,14 @@ object JsonBackupHelper {
         categories: List<Category>,
         transactions: List<Transaction>,
         emergencyFunds: List<EmergencyFundAllocation> = emptyList(),
+        trialStartedAtMs: Long? = null,
     ): String {
         val root = JSONObject()
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("exportedAt", java.time.LocalDateTime.now().toString())
+        if (trialStartedAtMs != null && trialStartedAtMs > 0L) {
+            root.put("trialStartedAtMs", trialStartedAtMs)
+        }
 
         // Accounts
         val accArr = JSONArray()
@@ -100,6 +105,9 @@ object JsonBackupHelper {
         val root = JSONObject(jsonString)
         val version = root.optInt("version", 1)
         val exportedAt = root.optString("exportedAt", "")
+        val trialStartedAtMs = if (root.has("trialStartedAtMs") && !root.isNull("trialStartedAtMs")) {
+            root.optLong("trialStartedAtMs", 0L).takeIf { it > 0L }
+        } else null
 
         val accList = mutableListOf<Account>()
         val accArr = root.optJSONArray("accounts") ?: JSONArray()
@@ -184,6 +192,7 @@ object JsonBackupHelper {
             categories = catList,
             transactions = txnList,
             emergencyFunds = efList,
+            trialStartedAtMs = trialStartedAtMs,
         )
     }
 }

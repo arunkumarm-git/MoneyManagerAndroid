@@ -1,6 +1,7 @@
 package com.moneymanagement.app
 
 import android.app.Application
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.AppDatabase
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.notifications.NotificationHelper
@@ -20,11 +21,15 @@ class MoneyManagerApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Initialize EntitlementManager before AppSettings.init() so legacy-user detection runs accurately
+        EntitlementManager.init(this)
+
         val db = AppDatabase.getInstance(this)
         repository = MoneyRepository(db)
         applicationScope.launch {
             try {
                 repository.seedDefaultsIfNeeded()
+                EntitlementManager.refreshWithDatabaseAsync(repository)
                 repository.processDueRecurringTransactions()
             } catch (e: Exception) {
                 android.util.Log.e("MoneyManagerApp", "Startup initialization error", e)

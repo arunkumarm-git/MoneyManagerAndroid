@@ -48,8 +48,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.AccountTypeAvatar
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EmptyState
@@ -75,6 +79,8 @@ import com.moneymanagement.app.ui.theme.LocalAppColors
 fun AccountsScreen(repository: MoneyRepository) {
     val viewModel: AccountsViewModel = viewModel(factory = GenericViewModelFactory { AccountsViewModel(repository) })
     val state by viewModel.uiState.collectAsState()
+    val entitlement by EntitlementManager.status.collectAsState()
+    val launchPaywall = LocalPaywallLauncher.current
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<Account?>(null) }
@@ -94,7 +100,13 @@ fun AccountsScreen(repository: MoneyRepository) {
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = soundClick { showAddDialog = true },
+                onClick = soundClick {
+                    if (entitlement.hasProAccess || state.accounts.size < 2) {
+                        showAddDialog = true
+                    } else {
+                        launchPaywall(ProFeatureHighlight.ACCOUNTS)
+                    }
+                },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("Add Account", fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -118,6 +130,15 @@ fun AccountsScreen(repository: MoneyRepository) {
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (!entitlement.hasProAccess && state.accounts.size >= 2) {
+                    item {
+                        ProPausedBanner(
+                            title = "Free Plan: 2 Accounts Included",
+                            subtitle = "All existing accounts stay active. Unlock Pro to add more accounts.",
+                            onUnlockClick = { launchPaywall(ProFeatureHighlight.ACCOUNTS) },
+                        )
+                    }
+                }
                 item { TotalBalanceHeroCard(total) }
                 items(state.accounts, key = { it.id }) { acc ->
                     val balance = state.balances[acc.id] ?: 0.0

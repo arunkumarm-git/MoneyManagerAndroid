@@ -65,10 +65,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.moneymanagement.app.billing.EntitlementManager
+import com.moneymanagement.app.billing.EntitlementStatus
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.backup.CsvHelper
 import com.moneymanagement.app.security.BiometricAuthManager
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.common.ClickSound
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.formatMoney
@@ -77,6 +81,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import com.moneymanagement.app.BuildConfig
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.moneymanagement.app.review.InAppReviewManager
+import com.moneymanagement.app.ui.theme.AmberWarning
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -85,6 +95,7 @@ fun SettingsSheet(
     repository: MoneyRepository,
     onDismiss: () -> Unit,
     onNavigateToCategories: (() -> Unit)? = null,
+    onNavigateToTutorial: (() -> Unit)? = null,
     onCheckForUpdates: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -95,6 +106,9 @@ fun SettingsSheet(
     val themeMode by AppSettings.themeMode.collectAsState()
     val biometricEnabled by AppSettings.biometricLockEnabled.collectAsState()
     val privacyMode by AppSettings.privacyModeEnabled.collectAsState()
+    val entitlement by EntitlementManager.status.collectAsState()
+    val proPrice by EntitlementManager.formattedProPrice.collectAsState()
+    val launchPaywall = LocalPaywallLauncher.current
 
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     var showCsvGuideDialog by remember { mutableStateOf(false) }
@@ -222,6 +236,55 @@ fun SettingsSheet(
 
     EditSheet(onDismiss = onDismiss) {
         Text("Settings & Data", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+
+            // --- Aura Pro & Trial Status Card ---
+            ElevatedCard(
+                shape = RoundedCornerShape(16.dp),
+                colors = androidx.compose.material3.CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val (statusTitle, statusSubtitle) = when (val s = entitlement) {
+                        is EntitlementStatus.ProUnlocked ->
+                            "Aura Pro · Active Forever" to "All automation, wealth planners, and analytics are unlocked."
+                        is EntitlementStatus.TrialActive ->
+                            "Aura Pro Trial · ${s.daysLeft} day${if (s.daysLeft == 1) "" else "s"} left" to "All Pro features are unlocked during your 14-day reverse trial."
+                        is EntitlementStatus.FreeTier ->
+                            "Aura Free Plan" to "Unlock auto SMS tracking, wealth planners & 6-month trends once for $proPrice."
+                    }
+                    Text(statusTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(statusSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    if (entitlement !is EntitlementStatus.ProUnlocked) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Button(
+                                onClick = soundClick {
+                                    onDismiss()
+                                    launchPaywall(ProFeatureHighlight.GENERAL)
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text("Unlock Pro — $proPrice", fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                onClick = soundClick { EntitlementManager.restorePurchases() },
+                            ) {
+                                Text("Restore")
+                            }
+                        }
+                    }
+                }
+            }
 
             // --- Section: Preferences ---
             Text("Preferences", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -400,8 +463,13 @@ fun SettingsSheet(
                     }
                 }
                 Switch(
-                    checked = smsTrackingEnabled,
+                    checked = smsTrackingEnabled && entitlement.hasProAccess,
                     onCheckedChange = { checked ->
+                        if (checked && !entitlement.hasProAccess) {
+                            onDismiss()
+                            launchPaywall(ProFeatureHighlight.SMS_TRACKING)
+                            return@Switch
+                        }
                         if (checked) {
                             val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
                                 context, android.Manifest.permission.RECEIVE_SMS
@@ -464,6 +532,11 @@ fun SettingsSheet(
                     Spacer(modifier = Modifier.weight(1f))
                     FilledTonalButton(
                         onClick = soundClick {
+                            if (!entitlement.hasProAccess) {
+                                onDismiss()
+                                launchPaywall(ProFeatureHighlight.SMS_TRACKING)
+                                return@soundClick
+                            }
                             val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
                                 context, android.Manifest.permission.READ_SMS
                             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -526,8 +599,15 @@ fun SettingsSheet(
                     }
                 }
                 Switch(
-                    checked = ccAlertsEnabled,
-                    onCheckedChange = { AppSettings.setCreditCardAlertsEnabled(it) },
+                    checked = ccAlertsEnabled && entitlement.hasProAccess,
+                    onCheckedChange = { checked ->
+                        if (checked && !entitlement.hasProAccess) {
+                            onDismiss()
+                            launchPaywall(ProFeatureHighlight.CREDIT_CARDS)
+                        } else {
+                            AppSettings.setCreditCardAlertsEnabled(checked)
+                        }
+                    },
                 )
             }
 
@@ -595,8 +675,13 @@ fun SettingsSheet(
             ) {
                 FilledTonalButton(
                     onClick = soundClick {
-                        val fileName = "money_manager_backup_${System.currentTimeMillis()}.json"
-                        exportJsonLauncher.launch(fileName)
+                        if (!entitlement.hasProAccess) {
+                            onDismiss()
+                            launchPaywall(ProFeatureHighlight.BACKUP_RESTORE)
+                        } else {
+                            val fileName = "money_manager_backup_${System.currentTimeMillis()}.json"
+                            exportJsonLauncher.launch(fileName)
+                        }
                     },
                     modifier = Modifier.weight(1f),
                 ) {
@@ -606,7 +691,12 @@ fun SettingsSheet(
 
                 OutlinedButton(
                     onClick = soundClick {
-                        restoreJsonLauncher.launch(arrayOf("application/json", "*/*"))
+                        if (!entitlement.hasProAccess) {
+                            onDismiss()
+                            launchPaywall(ProFeatureHighlight.BACKUP_RESTORE)
+                        } else {
+                            restoreJsonLauncher.launch(arrayOf("application/json", "*/*"))
+                        }
                     },
                     modifier = Modifier.weight(1f),
                 ) {
@@ -632,7 +722,12 @@ fun SettingsSheet(
 
                 OutlinedButton(
                     onClick = soundClick {
-                        showCsvGuideDialog = true
+                        if (!entitlement.hasProAccess) {
+                            onDismiss()
+                            launchPaywall(ProFeatureHighlight.BACKUP_RESTORE)
+                        } else {
+                            showCsvGuideDialog = true
+                        }
                     },
                     modifier = Modifier.weight(1f),
                 ) {
@@ -694,6 +789,70 @@ fun SettingsSheet(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
+            // --- Section: Help & Tutorials ---
+            Text("Help & Tutorials", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+
+            ElevatedCard(
+                shape = RoundedCornerShape(16.dp),
+                colors = androidx.compose.material3.CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column {
+                            Text(
+                                "App Tour & Feature Guide",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "Explore SMS tracking, budgets & goals",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = soundClick {
+                            onDismiss()
+                            onNavigateToTutorial?.invoke()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("View")
+                    }
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
             // --- Section: App Info & Updates ---
             Text("About & Updates", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
 
@@ -721,11 +880,71 @@ fun SettingsSheet(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = soundClick { onCheckForUpdates() },
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                    Text("Check Update")
+                    FilledTonalButton(
+                        onClick = soundClick {
+                            (context as? android.app.Activity)?.let { activity ->
+                                InAppReviewManager.launchReviewFlow(activity)
+                            } ?: InAppReviewManager.openPlayStore(context)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = AmberWarning,
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(16.dp),
+                        )
+                        Text("Rate Us")
+                    }
+
+                    OutlinedButton(
+                        onClick = soundClick { onCheckForUpdates() },
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.padding(end = 4.dp).size(16.dp))
+                        Text("Update")
+                    }
+                }
+            }
+
+            if (BuildConfig.DEBUG) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                Text("Developer · Trial Simulator", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.tertiary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = soundClick { EntitlementManager.debugSimulateTrialDay(1) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Day 1") }
+                    OutlinedButton(
+                        onClick = soundClick { EntitlementManager.debugSimulateTrialDay(12) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Day 12") }
+                    OutlinedButton(
+                        onClick = soundClick { EntitlementManager.debugSimulateTrialDay(15) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Day 15") }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = soundClick { EntitlementManager.debugSimulateProUnlocked(true) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Sim Pro") }
+                    OutlinedButton(
+                        onClick = soundClick { EntitlementManager.debugResetTrial() },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Reset Trial") }
                 }
             }
 

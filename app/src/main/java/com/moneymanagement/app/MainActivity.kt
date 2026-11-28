@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.security.BiometricAuthManager
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.security.AppLockScreen
@@ -69,6 +70,8 @@ class MainActivity : FragmentActivity() {
         requestNotificationPermissionIfNeeded()
         pendingRoute = intent?.getStringExtra("navigate_to")
         val repository = (application as MoneyManagerApplication).repository
+
+        AppSettings.recordSession()
 
         inAppUpdateManager = InAppUpdateManager(this)
         inAppUpdateManager.registerListener()
@@ -127,6 +130,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        EntitlementManager.onAppForegrounded((application as MoneyManagerApplication).repository)
         if (::inAppUpdateManager.isInitialized) {
             inAppUpdateManager.checkAndResumeIfDownloaded()
         }

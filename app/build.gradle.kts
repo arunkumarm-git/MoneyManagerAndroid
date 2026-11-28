@@ -22,8 +22,8 @@ android {
         applicationId = "com.moneymanagement.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.3.2"
+        versionCode = 15
+        versionName = "1.5.0"
     }
 
     signingConfigs {
@@ -101,6 +101,8 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
 
     implementation("com.google.android.play:app-update-ktx:2.1.0")
+    implementation("com.google.android.play:review-ktx:2.0.1")
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
 
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
