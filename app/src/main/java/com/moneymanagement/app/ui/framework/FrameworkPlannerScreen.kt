@@ -523,6 +523,7 @@ private fun SafeToSpendHeroCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.85f),
                 )
+                SafeToSpendDescriptionBanner()
             } else {
                 Row(
                     modifier = Modifier
@@ -587,6 +588,8 @@ private fun SafeToSpendHeroCard(
                         }
                     }
                 }
+
+                SafeToSpendDescriptionBanner()
 
                 // Expandable waterfall breakdown
                 Row(
@@ -670,6 +673,22 @@ private fun SafeToSpendHeroCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SafeToSpendDescriptionBanner() {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = Color.White.copy(alpha = 0.14f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = "What it's used for: Tracks your daily guilt-free spending limit after setting aside savings and upcoming bills—so you stay on budget without touching your goals.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.92f),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+        )
     }
 }
 

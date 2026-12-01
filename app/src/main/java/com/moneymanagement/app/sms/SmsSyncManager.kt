@@ -8,6 +8,7 @@ import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.SmsInbox
 import com.moneymanagement.app.data.nowIso
+import com.moneymanagement.app.data.preferredDefaultAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -81,9 +82,7 @@ object SmsSyncManager {
                         if (!isDuplicate) {
                             val matchedAccount = accounts.find { acc ->
                                 parsed.accountReference != null && acc.name.contains(parsed.accountReference.replace("XX", ""), ignoreCase = true)
-                            } ?: accounts.find { acc ->
-                                acc.type.equals("bank", ignoreCase = true) || acc.name.contains("bank", ignoreCase = true)
-                            } ?: accounts.firstOrNull()
+                            } ?: preferredDefaultAccount(accounts)
 
                             val matchedCategory = categories.find { cat ->
                                 cat.name.equals(parsed.suggestedCategory, ignoreCase = true) &&

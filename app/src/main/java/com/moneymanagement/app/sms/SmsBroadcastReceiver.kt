@@ -9,6 +9,7 @@ import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.SmsInbox
 import com.moneymanagement.app.data.nowIso
+import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
@@ -48,12 +49,10 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                         val categories = repository.getAllCategories()
                         val existingCards = repository.getAllCreditCards()
 
-                        // Match suggested account or fallback to bank account (or first account)
+                        // Match suggested account or fallback to preferred bank account (or first account)
                         val matchedAccount = accounts.find { acc ->
                             parsed.accountReference != null && acc.name.contains(parsed.accountReference.replace("XX", ""), ignoreCase = true)
-                        } ?: accounts.find { acc ->
-                            acc.type.equals("bank", ignoreCase = true) || acc.name.contains("bank", ignoreCase = true)
-                        } ?: accounts.firstOrNull()
+                        } ?: preferredDefaultAccount(accounts)
 
                         // Match credit card if account reference matches card last 4
                         val matchedCard = if (parsed.accountReference != null) {

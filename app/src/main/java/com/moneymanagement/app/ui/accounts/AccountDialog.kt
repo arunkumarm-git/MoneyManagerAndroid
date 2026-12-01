@@ -24,8 +24,8 @@ import com.moneymanagement.app.ui.common.rememberHapticClick
 import com.moneymanagement.app.ui.common.soundClick
 
 private val ACCOUNT_TYPE_OPTIONS = listOf(
-    "cash" to "Cash",
     "bank" to "Bank",
+    "cash" to "Cash",
     "card" to "Card",
     "wallet" to "Wallet",
     "other" to "Other",
@@ -67,9 +67,9 @@ fun AccountDialog(
         DropdownField(
             label = "Account type",
             options = ACCOUNT_TYPE_OPTIONS.map { it.second },
-            selected = ACCOUNT_TYPE_OPTIONS.firstOrNull { it.first == type }?.second ?: "Cash",
+            selected = ACCOUNT_TYPE_OPTIONS.firstOrNull { it.first == type }?.second ?: "Bank",
             onSelect = { label ->
-                type = ACCOUNT_TYPE_OPTIONS.firstOrNull { it.second == label }?.first ?: "cash"
+                type = ACCOUNT_TYPE_OPTIONS.firstOrNull { it.second == label }?.first ?: "bank"
             },
             modifier = Modifier.fillMaxWidth(),
         )

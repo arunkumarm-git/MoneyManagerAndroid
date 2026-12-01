@@ -86,6 +86,7 @@ import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.SmsInbox
+import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
@@ -392,10 +393,7 @@ fun SmsInboxScreen(
             ?: accounts.find { acc ->
                 sms.accountReference != null && acc.name.contains(sms.accountReference.replace("XX", ""), ignoreCase = true)
             }
-            ?: accounts.find { acc ->
-                acc.type.equals("bank", ignoreCase = true) || acc.name.contains("bank", ignoreCase = true)
-            }
-            ?: accounts.firstOrNull()
+            ?: preferredDefaultAccount(accounts)
 
         val matchedCategory = categories.find {
             it.name.equals(sms.suggestedCategory, ignoreCase = true) &&
@@ -408,7 +406,7 @@ fun SmsInboxScreen(
         val initialRow = com.moneymanagement.app.data.TransactionRow(
             txn = com.moneymanagement.app.data.Transaction(
                 id = 0,
-                accountId = matchedAccount?.id ?: accounts.firstOrNull()?.id ?: 1L,
+                accountId = matchedAccount?.id ?: preferredDefaultAccount(accounts)?.id ?: 1L,
                 toAccountId = null,
                 categoryId = matchedCategory?.id,
                 type = sms.type,
@@ -458,7 +456,7 @@ fun SmsInboxScreen(
                 Button(
                     onClick = soundClick {
                         showApproveAllConfirmDialog = false
-                        viewModel.approveAll(accounts.first().id)
+                        viewModel.approveAll(preferredDefaultAccount(accounts)?.id ?: accounts.first().id)
                         Toast.makeText(context, "Approved all pending transactions!", Toast.LENGTH_SHORT).show()
                     }
                 ) {
@@ -493,9 +491,7 @@ private fun SmsDraftCard(
             sms.suggestedAccountId != null && acc.id == sms.suggestedAccountId
         } ?: accounts.find { acc ->
             sms.accountReference != null && acc.name.contains(sms.accountReference.replace("XX", ""), ignoreCase = true)
-        } ?: accounts.find { acc ->
-            acc.type.equals("bank", ignoreCase = true) || acc.name.contains("bank", ignoreCase = true)
-        } ?: accounts.firstOrNull()
+        } ?: preferredDefaultAccount(accounts)
         mutableStateOf(matched?.id)
     }
 
@@ -675,7 +671,7 @@ private fun SmsDraftCard(
 
                 Button(
                     onClick = soundClick {
-                        val accId = selectedAccountId ?: accounts.firstOrNull()?.id ?: 1L
+                        val accId = selectedAccountId ?: preferredDefaultAccount(accounts)?.id ?: 1L
                         onApprove(accId, selectedCategoryId, currentType, sms.merchantOrNote)
                     },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),

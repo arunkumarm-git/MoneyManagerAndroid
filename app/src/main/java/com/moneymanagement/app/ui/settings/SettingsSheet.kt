@@ -1358,7 +1358,7 @@ fun SettingsSheet(
                         }
                     }
                     Text(
-                        "Fresh default Cash and Bank accounts will be created. We strongly recommend taking a JSON backup first.",
+                        "Fresh default Bank and Cash accounts will be created. We strongly recommend taking a JSON backup first.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

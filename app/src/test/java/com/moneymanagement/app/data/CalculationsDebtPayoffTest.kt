@@ -250,4 +250,13 @@ class CalculationsDebtPayoffTest {
         // In month 1, total paid equals the available monthly budget
         assertEquals(1000.0, plan.monthlySchedule[0].totalPaid, 0.01)
     }
+
+    @Test
+    fun testDebtStrategiesProvideUsageAndBenefitDescriptions() {
+        for (strategy in DebtPayoffStrategy.entries) {
+            assertTrue("${strategy.name} tagline should not be blank", strategy.tagline.isNotBlank())
+            assertTrue("${strategy.name} whatItDoes should not be blank", strategy.whatItDoes.isNotBlank())
+            assertTrue("${strategy.name} whyUseful should not be blank", strategy.whyUseful.isNotBlank())
+        }
+    }
 }

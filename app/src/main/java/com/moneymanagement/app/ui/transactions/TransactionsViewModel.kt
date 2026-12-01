@@ -48,6 +48,14 @@ data class TransactionFilterOptions(
             searchQuery.isNotBlank(),
         ).count { it }
 
+    val sheetFilterCount: Int
+        get() = listOf(
+            timeRangePreset != TimeRangePreset.ALL_TIME,
+            categoryId != null,
+            accountId != null || creditCardId != null,
+            sortOption != TransactionSortOption.DATE_DESC,
+        ).count { it }
+
     val hasAnyActiveFilter: Boolean
         get() = typeFilter != "All" || activeOptionCount > 0
 

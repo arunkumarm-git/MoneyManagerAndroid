@@ -65,6 +65,7 @@ import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.RecurringTransaction
+import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.common.AppDatePickerField
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
@@ -470,7 +471,7 @@ private fun RecurringSheetContent(
 ) {
     var type by remember { mutableStateOf(item?.type ?: "expense") }
     var amountText by remember { mutableStateOf(item?.amount?.toString() ?: "") }
-    var selectedAccountId by remember { mutableStateOf(item?.accountId ?: accounts.firstOrNull()?.id ?: 0L) }
+    var selectedAccountId by remember { mutableStateOf(item?.accountId ?: preferredDefaultAccount(accounts)?.id ?: 0L) }
     var selectedCategoryId by remember { mutableStateOf(item?.categoryId ?: categories.firstOrNull { it.type == type }?.id) }
     var frequency by remember { mutableStateOf(item?.frequency ?: "monthly") }
     var nextDueDate by remember {

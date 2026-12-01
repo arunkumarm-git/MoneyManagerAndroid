@@ -54,8 +54,8 @@ class MoneyRepository(private val db: AppDatabase) {
 
     suspend fun seedDefaultsIfNeeded() {
         if (accountDao.count() == 0) {
-            addAccount("Cash", "cash", 0.0)
             addAccount("Bank Account", "bank", 0.0)
+            addAccount("Cash", "cash", 0.0)
         }
         if (categoryDao.count() == 0) {
             addCategory("Salary", "income", null)

@@ -49,6 +49,7 @@ import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.CreditLimitCheckStatus
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.common.AmountField
 import com.moneymanagement.app.ui.common.AppDatePickerField
@@ -92,7 +93,7 @@ fun TransactionDialog(
     var txnDate by remember {
         mutableStateOf(initial?.txn?.txnDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now())
     }
-    var accountId by remember { mutableStateOf(initial?.txn?.accountId ?: accounts.firstOrNull()?.id) }
+    var accountId by remember { mutableStateOf(initial?.txn?.accountId ?: preferredDefaultAccount(accounts)?.id) }
     var categoryId by remember {
         mutableStateOf(initial?.txn?.categoryId ?: categories.firstOrNull { it.type == type }?.id)
     }
@@ -186,7 +187,7 @@ fun TransactionDialog(
                 options = listOf("account", "card"),
                 selected = paySource,
                 onSelect = { paySource = it },
-                labels = mapOf("account" to "Cash / Bank", "card" to "Credit Card"),
+                labels = mapOf("account" to "Bank / Cash", "card" to "Credit Card"),
             )
         }
 

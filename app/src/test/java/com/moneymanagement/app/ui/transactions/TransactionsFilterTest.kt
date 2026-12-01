@@ -153,7 +153,16 @@ class TransactionsFilterTest {
             sortOption = TransactionSortOption.AMOUNT_DESC,
         )
         assertEquals(5, customized.activeOptionCount)
+        assertEquals(4, customized.sheetFilterCount)
         assertTrue(customized.hasAnyActiveFilter)
         assertTrue(customized.isAmountSorted)
+
+        val searchAndTypeOnly = TransactionFilterOptions(
+            typeFilter = "Income",
+            searchQuery = "salary",
+        )
+        assertEquals(1, searchAndTypeOnly.activeOptionCount)
+        assertEquals(0, searchAndTypeOnly.sheetFilterCount)
+        assertTrue(searchAndTypeOnly.hasAnyActiveFilter)
     }
 }

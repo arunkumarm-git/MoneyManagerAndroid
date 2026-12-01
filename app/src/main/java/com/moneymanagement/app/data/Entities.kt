@@ -14,6 +14,15 @@ data class Account(
     val createdAt: String,
 )
 
+/**
+ * Selects the user's preferred default account: Bank account first, then any account whose
+ * name references a bank, then falls back to the first available account.
+ */
+fun preferredDefaultAccount(accounts: List<Account>): Account? =
+    accounts.firstOrNull { it.type.equals("bank", ignoreCase = true) }
+        ?: accounts.firstOrNull { it.name.contains("bank", ignoreCase = true) }
+        ?: accounts.firstOrNull()
+
 @Entity(tableName = "categories")
 data class Category(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

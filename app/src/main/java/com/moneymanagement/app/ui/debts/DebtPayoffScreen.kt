@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
@@ -180,6 +182,7 @@ fun DebtPayoffScreen(
                 modifier = Modifier
                     .widthIn(max = 840.dp)
                     .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -197,8 +200,9 @@ fun DebtPayoffScreen(
                     EmptyState(
                         icon = Icons.Filled.MoneyOff,
                         title = "No Debts Tracked",
-                        subtitle = "Track credit card balances and personal loans, or import your tracked credit cards to simulate your fastest debt-free date using Snowball & Avalanche strategies.",
+                        subtitle = "Track credit card balances and personal loans, or import your tracked credit cards to simulate your fastest debt-free date.",
                     )
+                    StrategyGuideCard(selectedStrategy = null)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(
                             onClick = soundClick {
@@ -249,6 +253,10 @@ fun DebtPayoffScreen(
                             "snowball" to "⛄ Snowball",
                         ),
                     )
+                }
+
+                item {
+                    StrategyGuideCard(selectedStrategy = strategy)
                 }
 
                 // Comparison & Hero Result Banner
@@ -498,6 +506,82 @@ private fun StrategyHeroCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StrategyGuideCard(selectedStrategy: DebtPayoffStrategy?) {
+    val strategies = if (selectedStrategy != null) {
+        listOf(selectedStrategy)
+    } else {
+        listOf(DebtPayoffStrategy.AVALANCHE, DebtPayoffStrategy.SNOWBALL)
+    }
+    val alternate = selectedStrategy?.let {
+        if (it == DebtPayoffStrategy.AVALANCHE) DebtPayoffStrategy.SNOWBALL else DebtPayoffStrategy.AVALANCHE
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            strategies.forEach { item ->
+                StrategyGuideItem(strategy = item)
+            }
+            if (alternate != null) {
+                Text(
+                    text = "Tip: Switch to ${alternate.label} for ${alternate.tagline.replaceFirstChar { it.lowercase() }}.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StrategyGuideItem(strategy: DebtPayoffStrategy) {
+    val prefix = if (strategy == DebtPayoffStrategy.AVALANCHE) "⚡" else "⛄"
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "$prefix ${strategy.label}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Text(
+                text = "Used for: ${strategy.whatItDoes}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "Why it's useful: ${strategy.whyUseful}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

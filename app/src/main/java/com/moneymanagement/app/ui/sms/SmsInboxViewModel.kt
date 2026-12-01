@@ -9,6 +9,7 @@ import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.SmsInbox
+import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.sms.SmsSyncManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -83,10 +84,7 @@ class SmsInboxViewModel(private val repository: MoneyRepository) : ViewModel() {
     fun approveAll(defaultAccountId: Long) {
         viewModelScope.launch {
             val list = pendingSms.value
-            val bankAccount = accounts.value.find { acc ->
-                acc.type.equals("bank", ignoreCase = true) || acc.name.contains("bank", ignoreCase = true)
-            }
-            val fallbackAccId = bankAccount?.id ?: defaultAccountId
+            val fallbackAccId = preferredDefaultAccount(accounts.value)?.id ?: defaultAccountId
 
             for (sms in list) {
                 val matchedCat = categories.value.find {

@@ -831,11 +831,16 @@ private fun SafeToSpendDashboardCard(
 
             if (sts.status == SafeToSpendStatus.NO_INCOME_BASELINE) {
                 Text(
-                    text = "Set expected monthly income to activate your daily Safe-to-Spend & pillar targets.",
+                    text = "Shows your daily guilt-free spending limit after protecting savings & upcoming bills. Set expected monthly income to activate it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
+                Text(
+                    text = "Daily spending allowance left after protecting savings & upcoming bills — keeps your goals on track.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

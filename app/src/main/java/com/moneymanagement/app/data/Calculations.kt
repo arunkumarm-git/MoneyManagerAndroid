@@ -1127,9 +1127,24 @@ data class EmergencyFundAnalysis(
 
 // --- Debt Payoff Planner Models & Engine ---
 
-enum class DebtPayoffStrategy(val label: String, val tagline: String) {
-    AVALANCHE("Debt Avalanche", "Highest Interest Rate First (Maximizes Interest Saved)"),
-    SNOWBALL("Debt Snowball", "Smallest Balance First (Quick Wins & Momentum)"),
+enum class DebtPayoffStrategy(
+    val label: String,
+    val tagline: String,
+    val whatItDoes: String,
+    val whyUseful: String,
+) {
+    AVALANCHE(
+        label = "Debt Avalanche",
+        tagline = "Highest Interest Rate First (Maximizes Interest Saved)",
+        whatItDoes = "Applies extra payments to your highest-APR debt first while paying minimums on the rest.",
+        whyUseful = "Cuts compounding interest fastest so you save the most money overall.",
+    ),
+    SNOWBALL(
+        label = "Debt Snowball",
+        tagline = "Smallest Balance First (Quick Wins & Momentum)",
+        whatItDoes = "Applies extra payments to your smallest balance first, then rolls each cleared payment into the next debt.",
+        whyUseful = "Delivers quick wins by clearing smaller debts early, building momentum to stay consistent.",
+    ),
 }
 
 data class DebtSimulationInput(

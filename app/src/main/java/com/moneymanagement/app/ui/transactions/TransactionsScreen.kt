@@ -5,7 +5,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,14 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
@@ -48,7 +44,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -123,19 +118,8 @@ fun TransactionsScreen(
     var deletingTxn by remember { mutableStateOf<TransactionRow?>(null) }
     var showSearchBar by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
-    var showDateMenu by remember { mutableStateOf(false) }
-    var showCategoryMenu by remember { mutableStateOf(false) }
-    var showSourceMenu by remember { mutableStateOf(false) }
-    var showSortMenu by remember { mutableStateOf(false) }
 
     val options = state.filterOptions
-    val visibleCategories = remember(state.categories, options.typeFilter) {
-        if (options.typeFilter == "All") {
-            state.categories
-        } else {
-            state.categories.filter { it.type.equals(options.typeFilter, ignoreCase = true) }
-        }
-    }
     val grouped = remember(state.transactions, options.isAmountSorted) {
         if (options.isAmountSorted) emptyMap() else state.transactions.groupBy { relativeDateLabel(it.txn.txnDate) }
     }
@@ -188,15 +172,15 @@ fun TransactionsScreen(
                     IconButton(onClick = soundClick { showFilterSheet = true }) {
                         BadgedBox(
                             badge = {
-                                if (options.activeOptionCount > 0) {
-                                    Badge { Text("${options.activeOptionCount}") }
+                                if (options.sheetFilterCount > 0) {
+                                    Badge { Text("${options.sheetFilterCount}") }
                                 }
                             },
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Tune,
-                                contentDescription = "Filter options",
-                                tint = if (options.hasAnyActiveFilter) {
+                                contentDescription = "Filter & sort options",
+                                tint = if (options.sheetFilterCount > 0) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
@@ -256,11 +240,10 @@ fun TransactionsScreen(
                     )
                 }
 
-                // Filter Chips Bar (Type + Quick Option Filters)
+                // Primary Type Filter Chips Bar (Secondary filters live in TopAppBar Filter Sheet)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -282,181 +265,7 @@ fun TransactionsScreen(
                         )
                     }
 
-                    // All Filters Sheet Chip
-                    FilterChip(
-                        selected = options.activeOptionCount > 0,
-                        onClick = soundClick { showFilterSheet = true },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Filled.Tune,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                        label = {
-                            Text(
-                                if (options.activeOptionCount > 0) "Filters (${options.activeOptionCount})" else "Filters",
-                                fontWeight = if (options.activeOptionCount > 0) FontWeight.Bold else FontWeight.Normal,
-                            )
-                        },
-                    )
-
-                    // Date Range Quick Dropdown Chip
-                    Box {
-                        val dateLabel = when (options.timeRangePreset) {
-                            TimeRangePreset.ALL_TIME -> "All Time"
-                            TimeRangePreset.CUSTOM -> {
-                                val s = options.customStartDate
-                                val e = options.customEndDate
-                                if (s != null && e != null) "$s – $e" else "Custom"
-                            }
-                            else -> options.timeRangePreset.displayName
-                        }
-                        FilterChip(
-                            selected = options.timeRangePreset != TimeRangePreset.ALL_TIME,
-                            onClick = soundClick { showDateMenu = true },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Filled.DateRange,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = { Text(dateLabel) },
-                        )
-                        DropdownMenu(
-                            expanded = showDateMenu,
-                            onDismissRequest = { showDateMenu = false },
-                        ) {
-                            TimeRangePreset.entries.forEach { preset ->
-                                DropdownMenuItem(
-                                    text = { Text(preset.displayName) },
-                                    onClick = soundClick {
-                                        showDateMenu = false
-                                        if (preset == TimeRangePreset.CUSTOM) {
-                                            showFilterSheet = true
-                                        } else {
-                                            viewModel.setTimeRangePreset(preset)
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    // Category Quick Dropdown Chip
-                    Box {
-                        val selectedCategory = state.categories.find { it.id == options.categoryId }
-                        FilterChip(
-                            selected = selectedCategory != null,
-                            onClick = soundClick { showCategoryMenu = true },
-                            label = { Text(selectedCategory?.name ?: "Category") },
-                        )
-                        DropdownMenu(
-                            expanded = showCategoryMenu,
-                            onDismissRequest = { showCategoryMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("All Categories") },
-                                onClick = soundClick {
-                                    viewModel.setCategoryFilter(null)
-                                    showCategoryMenu = false
-                                },
-                            )
-                            visibleCategories.forEach { cat ->
-                                DropdownMenuItem(
-                                    text = { Text(cat.name) },
-                                    onClick = soundClick {
-                                        viewModel.setCategoryFilter(cat.id)
-                                        showCategoryMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    // Account / Credit Card Quick Dropdown Chip
-                    Box {
-                        val selectedAccount = state.accounts.find { it.id == options.accountId }
-                        val selectedCard = state.creditCards.find { it.id == options.creditCardId }
-                        val sourceLabel = selectedAccount?.name ?: selectedCard?.cardName ?: "Account / Card"
-                        FilterChip(
-                            selected = selectedAccount != null || selectedCard != null,
-                            onClick = soundClick { showSourceMenu = true },
-                            label = { Text(sourceLabel) },
-                        )
-                        DropdownMenu(
-                            expanded = showSourceMenu,
-                            onDismissRequest = { showSourceMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("All Accounts & Cards") },
-                                onClick = soundClick {
-                                    viewModel.setAccountFilter(null)
-                                    viewModel.setCreditCardFilter(null)
-                                    showSourceMenu = false
-                                },
-                            )
-                            if (state.accounts.isNotEmpty()) {
-                                HorizontalDivider()
-                                state.accounts.forEach { acc ->
-                                    DropdownMenuItem(
-                                        text = { Text(acc.name) },
-                                        onClick = soundClick {
-                                            viewModel.setAccountFilter(acc.id)
-                                            showSourceMenu = false
-                                        },
-                                    )
-                                }
-                            }
-                            if (state.creditCards.isNotEmpty()) {
-                                HorizontalDivider()
-                                state.creditCards.forEach { card ->
-                                    DropdownMenuItem(
-                                        text = { Text("${card.cardName} (Card)") },
-                                        onClick = soundClick {
-                                            viewModel.setCreditCardFilter(card.id)
-                                            showSourceMenu = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Sort Quick Dropdown Chip
-                    Box {
-                        FilterChip(
-                            selected = options.sortOption != TransactionSortOption.DATE_DESC,
-                            onClick = soundClick { showSortMenu = true },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.Sort,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            label = {
-                                Text(
-                                    if (options.sortOption == TransactionSortOption.DATE_DESC) "Sort" else options.sortOption.label
-                                )
-                            },
-                        )
-                        DropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false },
-                        ) {
-                            TransactionSortOption.entries.forEach { sortOpt ->
-                                DropdownMenuItem(
-                                    text = { Text(sortOpt.label) },
-                                    onClick = soundClick {
-                                        viewModel.setSortOption(sortOpt)
-                                        showSortMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
+                    Spacer(modifier = Modifier.weight(1f))
 
                     if (options.hasAnyActiveFilter) {
                         TextButton(
@@ -466,6 +275,55 @@ fun TransactionsScreen(
                             },
                         ) {
                             Text("Reset")
+                        }
+                    }
+                }
+
+                // Active secondary filter indicators (dismissible in 1 tap when applied from Filter Sheet)
+                AnimatedVisibility(visible = options.sheetFilterCount > 0) {
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (options.timeRangePreset != TimeRangePreset.ALL_TIME) {
+                            val dateLabel = if (options.timeRangePreset == TimeRangePreset.CUSTOM) {
+                                val s = options.customStartDate
+                                val e = options.customEndDate
+                                if (s != null && e != null) "$s – $e" else "Custom"
+                            } else {
+                                options.timeRangePreset.displayName
+                            }
+                            ActiveFilterChip(
+                                label = dateLabel,
+                                onClear = { viewModel.setTimeRangePreset(TimeRangePreset.ALL_TIME) },
+                            )
+                        }
+                        state.categories.find { it.id == options.categoryId }?.let { cat ->
+                            ActiveFilterChip(
+                                label = cat.name,
+                                onClear = { viewModel.setCategoryFilter(null) },
+                            )
+                        }
+                        val selectedSourceLabel = state.accounts.find { it.id == options.accountId }?.name
+                            ?: state.creditCards.find { it.id == options.creditCardId }?.let { "${it.cardName} (Card)" }
+                        if (selectedSourceLabel != null) {
+                            ActiveFilterChip(
+                                label = selectedSourceLabel,
+                                onClear = {
+                                    viewModel.setAccountFilter(null)
+                                    viewModel.setCreditCardFilter(null)
+                                },
+                            )
+                        }
+                        if (options.sortOption != TransactionSortOption.DATE_DESC) {
+                            ActiveFilterChip(
+                                label = options.sortOption.label,
+                                onClear = { viewModel.setSortOption(TransactionSortOption.DATE_DESC) },
+                            )
                         }
                     }
                 }
@@ -663,6 +521,25 @@ private fun FilterSummaryStrip(
     }
 }
 
+@Composable
+private fun ActiveFilterChip(
+    label: String,
+    onClear: () -> Unit,
+) {
+    FilterChip(
+        selected = true,
+        onClick = soundClick(onClear),
+        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+        trailingIcon = {
+            Icon(
+                imageVector = Icons.Filled.Clear,
+                contentDescription = "Clear $label filter",
+                modifier = Modifier.size(14.dp),
+            )
+        },
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableTransactionItem(
@@ -749,34 +626,7 @@ private fun TransactionFilterSheet(
     }
 
     EditSheet(onDismiss = onDismiss, title = "Filter & Sort Transactions") {
-        // 1. Transaction Type
-        Text("Type", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            TRANSACTION_FILTERS.forEach { name ->
-                FilterChip(
-                    selected = draft.typeFilter == name,
-                    onClick = soundClick {
-                        val selectedCat = categories.find { it.id == draft.categoryId }
-                        val compatibleCatId = if (
-                            name != "All" &&
-                            selectedCat != null &&
-                            !selectedCat.type.equals(name, ignoreCase = true)
-                        ) {
-                            null
-                        } else {
-                            draft.categoryId
-                        }
-                        draft = draft.copy(typeFilter = name, categoryId = compatibleCatId)
-                    },
-                    label = { Text(name) },
-                )
-            }
-        }
-
-        // 2. Date Range
+        // 1. Date Range
         Text("Date Range", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),

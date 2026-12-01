@@ -4,9 +4,11 @@ import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.Transaction
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.sms.SmsParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -102,5 +104,18 @@ class FormattingAndDashboardTest {
         val (income, expense) = Calculations.monthSummary(txns, 2026, 8)
         assertEquals(0.0, income, 0.001)
         assertEquals(2500.0, expense, 0.001)
+    }
+
+    @Test
+    fun testPreferredDefaultAccountPrefersBankOverCash() {
+        val cash = Account(id = 1L, name = "Cash", type = "cash", initialBalance = 0.0, createdAt = "2026-08-01T00:00:00Z")
+        val customBank = Account(id = 2L, name = "HDFC Salary", type = "bank", initialBalance = 0.0, createdAt = "2026-08-01T00:00:00Z")
+        val bankNamed = Account(id = 3L, name = "Main Bank", type = "other", initialBalance = 0.0, createdAt = "2026-08-01T00:00:00Z")
+        val wallet = Account(id = 4L, name = "Paytm", type = "wallet", initialBalance = 0.0, createdAt = "2026-08-01T00:00:00Z")
+
+        assertEquals(customBank.id, preferredDefaultAccount(listOf(cash, customBank))?.id)
+        assertEquals(bankNamed.id, preferredDefaultAccount(listOf(cash, bankNamed))?.id)
+        assertEquals(cash.id, preferredDefaultAccount(listOf(cash, wallet))?.id)
+        assertNull(preferredDefaultAccount(emptyList()))
     }
 }

@@ -74,6 +74,7 @@ import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
@@ -796,7 +797,12 @@ private fun PayBillDialog(
     onConfirmPay: (fromAccountId: Long?, amount: Double) -> Unit,
 ) {
     val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
-    var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id) }
+    var selectedAccountId by remember {
+        mutableStateOf(
+            card.linkedAccountId?.takeIf { id -> accounts.any { it.id == id } }
+                ?: preferredDefaultAccount(accounts)?.id
+        )
+    }
     var payAmountText by remember { mutableStateOf(card.totalDue.toString()) }
     var showDeficitConfirmDialog by remember { mutableStateOf(false) }
 
