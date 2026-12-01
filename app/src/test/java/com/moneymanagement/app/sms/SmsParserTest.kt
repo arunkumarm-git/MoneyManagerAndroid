@@ -194,6 +194,30 @@ class SmsParserTest {
         assertEquals("income", result.type)
         assertEquals("XX9999", result.accountReference)
     }
+
+    @Test
+    fun testVedicStarterCategoryInference() {
+        val sipSms = SmsParser.parse("AD-HDFCBK", "Rs. 5,000.00 debited from A/c XX1234 to ZERODHA BROKING on 10-Nov-26")
+        assertTrue(sipSms.isFinancial)
+        assertEquals("Investments & SIP", sipSms.suggestedCategory)
+
+        val exactSipWordSms = SmsParser.parse("AD-HDFCBK", "Rs. 2,500.00 debited from A/c XX1234 for MONTHLY SIP on 10-Nov-26")
+        assertTrue(exactSipWordSms.isFinancial)
+        assertEquals("Investments & SIP", exactSipWordSms.suggestedCategory)
+
+        val courseSms = SmsParser.parse("AD-HDFCBK", "Rs. 799.00 spent on card XX1234 at UDEMY ONLINE on 12-Nov-26")
+        assertTrue(courseSms.isFinancial)
+        assertEquals("Learning & Gifts", courseSms.suggestedCategory)
+
+        val charitySms = SmsParser.parse("AD-HDFCBK", "Rs. 1,100.00 paid to MILAAP CHARITY from A/c XX1234 on 14-Nov-26")
+        assertTrue(charitySms.isFinancial)
+        assertEquals("Charity / Dāna", charitySms.suggestedCategory)
+
+        // Ensure substring "sip" inside "Gossip" does not falsely trigger Investments & SIP
+        val gossipSms = SmsParser.parse("AD-HDFCBK", "Rs. 300.00 paid to GOSSIP CORNER from A/c XX1234 on 14-Nov-26")
+        assertTrue(gossipSms.isFinancial)
+        assertEquals("Other", gossipSms.suggestedCategory)
+    }
 }
 
 

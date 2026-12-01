@@ -3,6 +3,9 @@ package com.moneymanagement.app.ui.common
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.moneymanagement.app.R
 import com.moneymanagement.app.settings.AppSettings
 
@@ -42,4 +45,21 @@ object ClickSound {
 fun soundClick(action: () -> Unit): () -> Unit = {
     ClickSound.play()
     action()
+}
+
+/**
+ * Composable click wrapper that triggers both subtle tactile haptic feedback and click sound
+ * for primary commits (saving entries, confirming deletions, unlocking).
+ */
+@Composable
+fun rememberHapticClick(
+    hapticType: HapticFeedbackType = HapticFeedbackType.TextHandleMove,
+    action: () -> Unit,
+): () -> Unit {
+    val haptic = LocalHapticFeedback.current
+    return {
+        haptic.performHapticFeedback(hapticType)
+        ClickSound.play()
+        action()
+    }
 }

@@ -4,11 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.AccountSpendShare
+import com.moneymanagement.app.data.BudgetFramework
 import com.moneymanagement.app.data.BudgetStatusRow
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.Category
+import com.moneymanagement.app.data.CategoryBucketMapping
 import com.moneymanagement.app.data.CategoryTotal
 import com.moneymanagement.app.data.DayOfWeekSpend
+import com.moneymanagement.app.data.FrameworkBucket
+import com.moneymanagement.app.data.FrameworkMonthlySnapshot
+import com.moneymanagement.app.data.FrameworkPeriodMix
 import com.moneymanagement.app.data.MerchantSpend
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.MonthPoint
@@ -17,6 +22,7 @@ import com.moneymanagement.app.data.SmartInsight
 import com.moneymanagement.app.data.TimeRangePreset
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.data.TrendPoint
+import com.moneymanagement.app.settings.AppSettings
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
 data class ReportsUiState(
+    val isLoading: Boolean = true,
     val viewYear: Int = LocalDate.now().year,
     val viewMonth: Int = LocalDate.now().monthValue,
     val timeRangePreset: TimeRangePreset = TimeRangePreset.THIS_MONTH,
@@ -50,6 +57,7 @@ data class ReportsUiState(
     val filteredTransactions: List<TransactionRow> = emptyList(),
     val categories: List<Category> = emptyList(),
     val accounts: List<Account> = emptyList(),
+    val frameworkMix: FrameworkPeriodMix? = null,
 )
 
 class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
@@ -85,13 +93,38 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
         UserFilters(type, accId, catId, q, sort)
     }
 
+    private val frameworkConfigFlow = combine(
+        repository.budgetFrameworks,
+        repository.frameworkBuckets,
+        repository.categoryBucketMappings,
+        AppSettings.activeFrameworkId,
+        AppSettings.countUnspentAsWealthBucket,
+    ) { frameworks, buckets, mappings, activeId, countUnspent ->
+        FrameworkReportInputs(frameworks, buckets, mappings, activeId, countUnspent)
+    }
+
     val uiState: StateFlow<ReportsUiState> = combine(
         filterCriteria,
         userFilters,
         repository.categories,
         repository.accounts,
         repository.transactions,
-    ) { dates, filters, categories, accounts, txns ->
+        frameworkConfigFlow,
+        repository.observeCurrentMonthFrameworkSnapshot(),
+        AppSettings.currencySymbol,
+    ) { args: Array<Any?> ->
+        val dates = args[0] as FilterDates
+        val filters = args[1] as UserFilters
+        @Suppress("UNCHECKED_CAST")
+        val categories = args[2] as List<Category>
+        @Suppress("UNCHECKED_CAST")
+        val accounts = args[3] as List<Account>
+        @Suppress("UNCHECKED_CAST")
+        val txns = args[4] as List<TransactionRow>
+        val fwInputs = args[5] as FrameworkReportInputs
+        val currentMonthFwSnapshot = args[6] as FrameworkMonthlySnapshot?
+        val currencySymbol = args[7] as String
+
         val (start, end) = Calculations.getDateRangeForPreset(
             preset = dates.preset,
             viewYear = dates.year,
@@ -119,15 +152,40 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
         val accountShare = Calculations.calculateAccountSpendShare(txns, accounts, start, end)
         val budgetStatus = Calculations.calculateBudgetStatus(categories, txns, start, end)
 
-        val insights = Calculations.generateSmartInsights(
+        val baseInsights = Calculations.generateSmartInsights(
             currentMetrics = currentMetrics,
             previousMetrics = prevMetrics,
             categoryBreakdown = expenseBreakdown,
             topMerchants = topMerchants,
             dayOfWeekSpend = dayOfWeek,
             budgetStatuses = budgetStatus,
-            currencySymbol = "₹",
+            currencySymbol = currencySymbol,
         )
+
+        val activeFramework = fwInputs.frameworks.find { it.id == fwInputs.activeFrameworkId }
+            ?: fwInputs.frameworks.firstOrNull()
+        val frameworkMix = activeFramework?.let { fw ->
+            val buckets = fwInputs.buckets.filter { it.frameworkId == fw.id }
+            if (buckets.isEmpty()) {
+                null
+            } else {
+                Calculations.evaluateFrameworkPeriod(
+                    framework = fw,
+                    buckets = buckets,
+                    mappings = fwInputs.mappings,
+                    txns = txns,
+                    startDate = start,
+                    endDate = end,
+                    countUnspentAsWealthBucket = fwInputs.countUnspentAsWealth,
+                )
+            }
+        }
+
+        val frameworkInsights = if (dates.preset == TimeRangePreset.THIS_MONTH && currentMonthFwSnapshot != null) {
+            Calculations.generateFrameworkInsights(currentMonthFwSnapshot, currencySymbol)
+        } else {
+            emptyList()
+        }
 
         val filteredTxns = Calculations.filterTransactions(
             txns = txns,
@@ -141,6 +199,7 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
         )
 
         ReportsUiState(
+            isLoading = false,
             viewYear = dates.year,
             viewMonth = dates.month,
             timeRangePreset = dates.preset,
@@ -153,7 +212,7 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
             sortBy = filters.sortBy,
             metrics = currentMetrics,
             previousMetrics = prevMetrics,
-            smartInsights = insights,
+            smartInsights = baseInsights + frameworkInsights,
             trend = Calculations.monthlyTrend(txns, 6, dates.year, dates.month),
             trendData = trendPoints,
             breakdown = expenseBreakdown,
@@ -165,6 +224,7 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
             filteredTransactions = filteredTxns,
             categories = categories,
             accounts = accounts,
+            frameworkMix = frameworkMix,
         )
     }.stateIn(
         viewModelScope,
@@ -235,6 +295,14 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
         val categoryId: Long?,
         val searchQuery: String,
         val sortBy: String,
+    )
+
+    private data class FrameworkReportInputs(
+        val frameworks: List<BudgetFramework>,
+        val buckets: List<FrameworkBucket>,
+        val mappings: List<CategoryBucketMapping>,
+        val activeFrameworkId: String,
+        val countUnspentAsWealth: Boolean,
     )
 }
 

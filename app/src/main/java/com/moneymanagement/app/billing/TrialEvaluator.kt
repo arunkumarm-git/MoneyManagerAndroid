@@ -1,5 +1,7 @@
 package com.moneymanagement.app.billing
 
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.max
 import kotlin.math.min
 
@@ -7,6 +9,11 @@ const val TRIAL_DURATION_DAYS = 14
 const val DAY_MILLIS = 24L * 60L * 60L * 1000L
 const val TRIAL_DURATION_MS = TRIAL_DURATION_DAYS * DAY_MILLIS
 const val CLOCK_ROLLBACK_TOLERANCE_MS = 5L * 60L * 1000L
+
+enum class UnlockedPlanType {
+    ANNUAL,
+    LIFETIME,
+}
 
 data class TrialRecord(
     val trialStartMs: Long,
@@ -18,11 +25,14 @@ data class TrialRecord(
     val cachedProOwned: Boolean = false,
     val expirySheetShown: Boolean = false,
     val legacyMigrated: Boolean = false,
-    val debugDayOffset: Int = 0,
+    val cachedPlanType: UnlockedPlanType = UnlockedPlanType.LIFETIME,
 )
 
 sealed class EntitlementStatus {
-    data object ProUnlocked : EntitlementStatus()
+    data class ProUnlocked(
+        val planType: UnlockedPlanType = UnlockedPlanType.LIFETIME,
+        val isAnnualStillRenewing: Boolean = false,
+    ) : EntitlementStatus()
 
     data class TrialActive(
         val daysLeft: Int,
@@ -88,8 +98,25 @@ object TrialEvaluator {
         packageFirstInstallMs: Long,
         billingVerified: Boolean,
         isProPurchased: Boolean,
+        verifiedPurchaseState: VerifiedPurchaseState = VerifiedPurchaseState(
+            hasLifetime = isProPurchased,
+        ),
     ): Pair<TrialRecord, EntitlementStatus> {
-        val effectiveProOwned = if (billingVerified) isProPurchased else record.cachedProOwned
+        val effectiveProOwned = if (billingVerified) {
+            verifiedPurchaseState.hasAnyPro || isProPurchased
+        } else {
+            record.cachedProOwned
+        }
+        val effectivePlanType = when {
+            billingVerified && verifiedPurchaseState.hasLifetime -> UnlockedPlanType.LIFETIME
+            billingVerified && verifiedPurchaseState.hasAnnual -> UnlockedPlanType.ANNUAL
+            billingVerified && isProPurchased -> UnlockedPlanType.LIFETIME
+            !billingVerified && record.cachedProOwned -> record.cachedPlanType
+            else -> record.cachedPlanType
+        }
+        val effectiveDualRenewing = billingVerified &&
+            verifiedPurchaseState.hasLifetime &&
+            verifiedPurchaseState.isAnnualAutoRenewing
 
         val elapsedDelta = if (elapsedRealtimeMs >= record.lastElapsedRealtimeMs) {
             elapsedRealtimeMs - record.lastElapsedRealtimeMs
@@ -108,11 +135,10 @@ object TrialEvaluator {
         val newMaxSeen = max(record.maxSeenTimeMs, nowMs)
 
         // If user rolls back device clock, advance from maxSeenTimeMs using elapsedRealtime delta.
-        val monotonicNowMs = max(
+        val effectiveNowMs = max(
             max(nowMs, newMaxSeen + newTamperElapsed),
             latestDbCreatedAtMs?.takeIf { it > 0L } ?: 0L,
         )
-        val effectiveNowMs = monotonicNowMs + (record.debugDayOffset.toLong() * DAY_MILLIS)
 
         // Check if OS install time or non-legacy DB history proves trial window already elapsed.
         var adjustedStart = record.trialStartMs
@@ -135,10 +161,14 @@ object TrialEvaluator {
             trialConsumed = nowConsumed,
             clockTampered = newClockTampered,
             cachedProOwned = effectiveProOwned,
+            cachedPlanType = effectivePlanType,
         )
 
         val status = when {
-            effectiveProOwned -> EntitlementStatus.ProUnlocked
+            effectiveProOwned -> EntitlementStatus.ProUnlocked(
+                planType = effectivePlanType,
+                isAnnualStillRenewing = effectiveDualRenewing,
+            )
             nowConsumed -> EntitlementStatus.FreeTier(
                 expirySheetPending = !updatedRecord.expirySheetShown,
                 clockTampered = updatedRecord.clockTampered,
@@ -165,7 +195,7 @@ object TrialEvaluator {
         earliestBackupMs: Long?,
         backupTrialStartMs: Long?,
     ): TrialRecord {
-        if (record.cachedProOwned) return record
+        if (record.cachedProOwned && record.cachedPlanType == UnlockedPlanType.LIFETIME) return record
 
         val backupTrialAgeExpired = backupTrialStartMs != null &&
             backupTrialStartMs > 0L &&
@@ -188,5 +218,29 @@ object TrialEvaluator {
             trialConsumed = record.trialConsumed || backupTrialAgeExpired || backupDataAgeExpired,
             legacyMigrated = false,
         )
+    }
+
+    /**
+     * Computes the delay until ~36 hours before [trialEndMs] (Day 13), nudging overnight times
+     * into daytime hours (10:00–20:00) unless doing so would push past [trialEndMs].
+     * Returns null when the trial has already elapsed.
+     */
+    fun computeTrialReminderDelayMs(
+        trialEndMs: Long,
+        nowMs: Long,
+        targetHoursBeforeExpiry: Long = 36L,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Long? {
+        if (trialEndMs <= nowMs) return null
+        val rawTargetMs = max(nowMs, trialEndMs - (targetHoursBeforeExpiry * 3_600_000L))
+        val rawLocal = Instant.ofEpochMilli(rawTargetMs).atZone(zoneId)
+        val daytimeCandidate = when {
+            rawLocal.hour < 10 -> rawLocal.withHour(10).withMinute(0).withSecond(0).withNano(0)
+            rawLocal.hour >= 20 -> rawLocal.plusDays(1).withHour(10).withMinute(0).withSecond(0).withNano(0)
+            else -> rawLocal
+        }
+        val candidateMs = daytimeCandidate.toInstant().toEpochMilli()
+        val chosenMs = if (candidateMs < trialEndMs) candidateMs else rawTargetMs
+        return (chosenMs - nowMs).coerceAtLeast(0L)
     }
 }

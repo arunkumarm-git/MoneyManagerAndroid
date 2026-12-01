@@ -30,6 +30,9 @@ fun formatSignedMoneyWithSymbol(value: Double, decimals: Int = 2, masked: Boolea
     return if (sign.isNotEmpty()) "$sign$symbol ${formatMoney(absValue, decimals)}" else "$symbol ${formatMoney(0.0, decimals)}"
 }
 
+fun parseHexColor(hex: String, fallback: Color): Color =
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrElse { fallback }
+
 fun amountColor(type: String): Color = when (type) {
     "income" -> IncomeGreen
     "expense" -> ExpenseRed

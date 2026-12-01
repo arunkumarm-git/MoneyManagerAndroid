@@ -25,6 +25,14 @@ object AppSettings {
     private const val KEY_CC_DEFICIT_ALERTS_ENABLED = "cc_deficit_alerts_enabled"
     private const val KEY_CC_UTILIZATION_THRESHOLD = "cc_utilization_threshold"
 
+    // Budgeting Framework & Safe-to-Spend keys
+    private const val KEY_ACTIVE_FRAMEWORK_ID = "active_framework_id"
+    private const val KEY_FRAMEWORK_CONFIGURED = "framework_configured"
+    private const val KEY_MONTHLY_INCOME_OVERRIDE = "monthly_income_override"
+    private const val KEY_SAFE_TO_SPEND_CAP_LIQUIDITY = "safe_to_spend_cap_liquidity"
+    private const val KEY_SAFE_TO_SPEND_INCLUDE_BILLS = "safe_to_spend_include_bills"
+    private const val KEY_COUNT_UNSPENT_AS_WEALTH = "count_unspent_as_wealth"
+
     // Onboarding & In-App Review keys
     private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
     private const val KEY_FIRST_INSTALL_TIME = "first_install_time"
@@ -33,6 +41,7 @@ object AppSettings {
     private const val KEY_REVIEW_LAST_PROMPT_TIME = "review_last_prompt_time"
     private const val KEY_REVIEW_DISMISS_COUNT = "review_dismiss_count"
     private const val KEY_REVIEW_COMPLETED = "review_completed"
+    private const val KEY_DAY13_TRIAL_REMINDER_SENT = "day13_trial_reminder_sent"
 
     private lateinit var prefs: SharedPreferences
 
@@ -84,6 +93,25 @@ object AppSettings {
     private val _ccUtilizationThreshold = MutableStateFlow(70)
     val ccUtilizationThreshold: StateFlow<Int> = _ccUtilizationThreshold
 
+    // Budgeting Framework & Safe-to-Spend
+    private val _activeFrameworkId = MutableStateFlow("vedic")
+    val activeFrameworkId: StateFlow<String> = _activeFrameworkId
+
+    private val _isFrameworkConfigured = MutableStateFlow(false)
+    val isFrameworkConfigured: StateFlow<Boolean> = _isFrameworkConfigured
+
+    private val _monthlyIncomeOverride = MutableStateFlow(0.0)
+    val monthlyIncomeOverride: StateFlow<Double> = _monthlyIncomeOverride
+
+    private val _safeToSpendCapByLiquidity = MutableStateFlow(true)
+    val safeToSpendCapByLiquidity: StateFlow<Boolean> = _safeToSpendCapByLiquidity
+
+    private val _safeToSpendIncludeBills = MutableStateFlow(true)
+    val safeToSpendIncludeBills: StateFlow<Boolean> = _safeToSpendIncludeBills
+
+    private val _countUnspentAsWealthBucket = MutableStateFlow(true)
+    val countUnspentAsWealthBucket: StateFlow<Boolean> = _countUnspentAsWealthBucket
+
     // Onboarding
     private val _hasCompletedOnboarding = MutableStateFlow(true)
     val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding
@@ -95,6 +123,7 @@ object AppSettings {
     val supportedCurrencies = listOf("₹", "$", "€", "£", "¥")
 
     fun init(context: Context) {
+        if (::prefs.isInitialized) return
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _soundEnabled.value = prefs.getBoolean(KEY_SOUND_ENABLED, true)
         _currencySymbol.value = prefs.getString(KEY_CURRENCY_SYMBOL, "₹") ?: "₹"
@@ -109,6 +138,12 @@ object AppSettings {
         _creditCardAlertsEnabled.value = prefs.getBoolean(KEY_CREDIT_CARD_ALERTS_ENABLED, true)
         _ccDeficitAlertsEnabled.value = prefs.getBoolean(KEY_CC_DEFICIT_ALERTS_ENABLED, true)
         _ccUtilizationThreshold.value = prefs.getInt(KEY_CC_UTILIZATION_THRESHOLD, 70)
+        _activeFrameworkId.value = prefs.getString(KEY_ACTIVE_FRAMEWORK_ID, "vedic") ?: "vedic"
+        _isFrameworkConfigured.value = prefs.getBoolean(KEY_FRAMEWORK_CONFIGURED, false)
+        _monthlyIncomeOverride.value = prefs.getString(KEY_MONTHLY_INCOME_OVERRIDE, null)?.toDoubleOrNull() ?: 0.0
+        _safeToSpendCapByLiquidity.value = prefs.getBoolean(KEY_SAFE_TO_SPEND_CAP_LIQUIDITY, true)
+        _safeToSpendIncludeBills.value = prefs.getBoolean(KEY_SAFE_TO_SPEND_INCLUDE_BILLS, true)
+        _countUnspentAsWealthBucket.value = prefs.getBoolean(KEY_COUNT_UNSPENT_AS_WEALTH, true)
         _hasCompletedOnboarding.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         _hasCompletedReview.value = prefs.getBoolean(KEY_REVIEW_COMPLETED, false)
 
@@ -182,6 +217,56 @@ object AppSettings {
         prefs.edit().putInt(KEY_CC_UTILIZATION_THRESHOLD, threshold).apply()
     }
 
+    // --- Budgeting Framework & Safe-to-Spend Helpers ---
+    fun setActiveFrameworkId(frameworkId: String, markConfigured: Boolean = true) {
+        _activeFrameworkId.value = frameworkId
+        if (markConfigured) {
+            _isFrameworkConfigured.value = true
+        }
+        if (::prefs.isInitialized) {
+            prefs.edit().apply {
+                putString(KEY_ACTIVE_FRAMEWORK_ID, frameworkId)
+                if (markConfigured) putBoolean(KEY_FRAMEWORK_CONFIGURED, true)
+            }.apply()
+        }
+    }
+
+    fun setFrameworkConfigured(configured: Boolean) {
+        _isFrameworkConfigured.value = configured
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_FRAMEWORK_CONFIGURED, configured).apply()
+        }
+    }
+
+    fun setMonthlyIncomeOverride(income: Double) {
+        val sanitized = income.coerceAtLeast(0.0)
+        _monthlyIncomeOverride.value = sanitized
+        if (::prefs.isInitialized) {
+            prefs.edit().putString(KEY_MONTHLY_INCOME_OVERRIDE, sanitized.toString()).apply()
+        }
+    }
+
+    fun setSafeToSpendCapByLiquidity(enabled: Boolean) {
+        _safeToSpendCapByLiquidity.value = enabled
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_SAFE_TO_SPEND_CAP_LIQUIDITY, enabled).apply()
+        }
+    }
+
+    fun setSafeToSpendIncludeBills(enabled: Boolean) {
+        _safeToSpendIncludeBills.value = enabled
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_SAFE_TO_SPEND_INCLUDE_BILLS, enabled).apply()
+        }
+    }
+
+    fun setCountUnspentAsWealthBucket(enabled: Boolean) {
+        _countUnspentAsWealthBucket.value = enabled
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_COUNT_UNSPENT_AS_WEALTH, enabled).apply()
+        }
+    }
+
     // --- Onboarding & Review Helpers ---
     fun setHasCompletedOnboarding(completed: Boolean) {
         _hasCompletedOnboarding.value = completed
@@ -232,6 +317,15 @@ object AppSettings {
     fun markReviewCompleted() {
         _hasCompletedReview.value = true
         prefs.edit().putBoolean(KEY_REVIEW_COMPLETED, true).apply()
+    }
+
+    fun hasSentDay13TrialReminder(): Boolean =
+        ::prefs.isInitialized && prefs.getBoolean(KEY_DAY13_TRIAL_REMINDER_SENT, false)
+
+    fun markDay13TrialReminderSent() {
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_DAY13_TRIAL_REMINDER_SENT, true).apply()
+        }
     }
 }
 

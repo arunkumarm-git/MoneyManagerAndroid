@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -65,11 +66,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,7 +101,7 @@ import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import com.moneymanagement.app.ui.transactions.TransactionDialog
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SmsInboxScreen(
     repository: MoneyRepository,
@@ -111,14 +112,15 @@ fun SmsInboxScreen(
         factory = GenericViewModelFactory { SmsInboxViewModel(repository) }
     )
 
-    val pendingList by viewModel.pendingSms.collectAsState()
-    val accounts by viewModel.accounts.collectAsState()
-    val categories by viewModel.categories.collectAsState()
-    val creditCards by viewModel.creditCards.collectAsState()
-    val isScanning by viewModel.isScanning.collectAsState()
-    val scanDays by viewModel.selectedScanDays.collectAsState()
-    val scanMessage by viewModel.scanMessage.collectAsState()
-    val entitlement by EntitlementManager.status.collectAsState()
+    val pendingList by viewModel.pendingSms.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val creditCards by viewModel.creditCards.collectAsStateWithLifecycle()
+    val frameworkSnapshot by viewModel.frameworkSnapshot.collectAsStateWithLifecycle()
+    val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
+    val scanDays by viewModel.selectedScanDays.collectAsStateWithLifecycle()
+    val scanMessage by viewModel.scanMessage.collectAsStateWithLifecycle()
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
 
     var editingSms by remember { mutableStateOf<SmsInbox?>(null) }
@@ -197,7 +199,7 @@ fun SmsInboxScreen(
                 actions = {
                     if (isScanning) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp).padding(end = 16.dp),
+                            modifier = Modifier.padding(end = 16.dp).size(24.dp),
                             strokeWidth = 2.5.dp,
                         )
                     } else {
@@ -222,10 +224,16 @@ fun SmsInboxScreen(
             )
         },
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 840.dp)
+                .fillMaxSize(),
         ) {
             if (!entitlement.hasProAccess) {
                 ProPausedBanner(
@@ -237,26 +245,30 @@ fun SmsInboxScreen(
             }
 
             // Duration selector bar
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     "Scan range:",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .padding(end = 4.dp),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    scanDurationOptions.forEach { days ->
-                        FilterChip(
-                            selected = scanDays == days,
-                            onClick = soundClick { viewModel.setScanDays(days) },
-                            label = { Text("${days}d") },
-                        )
-                    }
+                scanDurationOptions.forEach { days ->
+                    FilterChip(
+                        selected = scanDays == days,
+                        onClick = soundClick { viewModel.setScanDays(days) },
+                        label = { Text("${days}d", maxLines = 1, softWrap = false) },
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
                 }
             }
 
@@ -372,6 +384,7 @@ fun SmsInboxScreen(
                 }
             }
         }
+        }
     }
 
     editingSms?.let { sms ->
@@ -415,6 +428,7 @@ fun SmsInboxScreen(
             creditCards = creditCards,
             initial = initialRow,
             initialType = sms.type,
+            frameworkSnapshot = frameworkSnapshot,
             onDismiss = { editingSms = null },
             onSave = { accountId, type, _, _, categoryId, toAccountId, creditCardId, note ->
                 viewModel.approveSms(
@@ -471,7 +485,7 @@ private fun SmsDraftCard(
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
 ) {
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     var currentType by remember(sms.id) { mutableStateOf(sms.type) }
 
     var selectedAccountId by remember(sms.id, accounts) {
@@ -641,6 +655,7 @@ private fun SmsDraftCard(
             ) {
                 OutlinedButton(
                     onClick = soundClick(onDismiss),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
@@ -648,7 +663,7 @@ private fun SmsDraftCard(
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Dismiss")
+                    Text("Dismiss", maxLines = 1, softWrap = false)
                 }
 
                 IconButton(
@@ -663,11 +678,12 @@ private fun SmsDraftCard(
                         val accId = selectedAccountId ?: accounts.firstOrNull()?.id ?: 1L
                         onApprove(accId, selectedCategoryId, currentType, sms.merchantOrNote)
                     },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1.3f),
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Confirm")
+                    Text("Confirm", maxLines = 1, softWrap = false)
                 }
             }
         }

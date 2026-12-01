@@ -3,12 +3,18 @@ package com.moneymanagement.app.notifications
 import android.content.Context
 import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.moneymanagement.app.billing.TrialEvaluator
+import com.moneymanagement.app.settings.AppSettings
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 object ReminderScheduler {
+
+    private const val WORK_TRIAL_DAY13 = "trial_day13_reminder"
 
     fun scheduleDailyReminders(context: Context) {
         schedule(
@@ -73,5 +79,30 @@ object ReminderScheduler {
             ExistingPeriodicWorkPolicy.KEEP,
             request,
         )
+    }
+
+    fun scheduleTrialEndingReminder(context: Context, trialEndMs: Long) {
+        if (AppSettings.hasSentDay13TrialReminder()) {
+            cancelTrialEndingReminder(context)
+            return
+        }
+        val delayMs = TrialEvaluator.computeTrialReminderDelayMs(
+            trialEndMs = trialEndMs,
+            nowMs = System.currentTimeMillis(),
+        ) ?: return
+
+        val request = OneTimeWorkRequestBuilder<TrialReminderWorker>()
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            WORK_TRIAL_DAY13,
+            ExistingWorkPolicy.REPLACE,
+            request,
+        )
+    }
+
+    fun cancelTrialEndingReminder(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_TRIAL_DAY13)
     }
 }

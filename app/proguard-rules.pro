@@ -1,6 +1,8 @@
-# R8 / ProGuard rules for Money Manager
+# R8 / ProGuard rules for Aura Money (Money Manager)
+# AGP uses proguard-android-optimize.txt + R8 full mode by default.
+# Keep rules are intentionally minimal so R8 shrinks, optimizes, and obfuscates
+# unused library code (especially material-icons-extended) and app packages.
 
-# Optimization settings
 -allowaccessmodification
 
 # Kotlin Coroutines
@@ -10,42 +12,12 @@
     volatile <fields>;
 }
 
-# Android Architecture Components & Room Database
--keep class * extends androidx.room.RoomDatabase { *; }
--keep class androidx.room.** { *; }
--dontwarn androidx.room.**
--keep @androidx.room.Dao interface * { *; }
--keep @androidx.room.Entity class * { *; }
--keep class com.moneymanagement.app.data.** { *; }
--dontwarn com.moneymanagement.app.data.**
-
-# WorkManager
--keep class * extends androidx.work.Worker {
-    public <init>(android.content.Context, androidx.work.WorkerParameters);
-}
--keep class * extends androidx.work.CoroutineWorker {
-    public <init>(android.content.Context, androidx.work.WorkerParameters);
-}
+# WorkManager Workers instantiated via reflection by WorkManager
 -keep class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
-# Jetpack Compose & ViewModel
--keepclassmembers class * extends androidx.lifecycle.ViewModel {
-    public <init>(...);
-}
--keep class androidx.compose.material.icons.** { *; }
-
-# Data Models & Entities (Ensure JSON backup / Room persistence field names are preserved)
--keepclassmembers class com.moneymanagement.app.data.** {
-    <fields>;
-    <methods>;
-}
-
-# Biometrics
--keep class androidx.biometric.** { *; }
-
-# Google Play In-App Updates & Billing
--keep class com.google.android.play.core.appupdate.** { *; }
--keep class com.google.android.play.core.install.** { *; }
--keep class com.android.billingclient.api.** { *; }
+# Play Store libraries: consumer rules inside billing, review, and app-update AARs
+# already keep AIDL/Parcelable/Proto entry points. Suppress benign compile-only warnings.
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**

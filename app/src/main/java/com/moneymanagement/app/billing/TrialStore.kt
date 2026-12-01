@@ -96,21 +96,26 @@ class TrialStore(context: Context) {
         put("cachedProOwned", r.cachedProOwned)
         put("expirySheetShown", r.expirySheetShown)
         put("legacyMigrated", r.legacyMigrated)
-        put("debugDayOffset", r.debugDayOffset)
+        put("cachedPlanType", r.cachedPlanType.name)
     }
 
-    private fun fromJson(obj: JSONObject): TrialRecord = TrialRecord(
-        trialStartMs = obj.getLong("trialStartMs"),
-        maxSeenTimeMs = obj.getLong("maxSeenTimeMs"),
-        lastElapsedRealtimeMs = obj.optLong("lastElapsedRealtimeMs", 0L),
-        accumulatedTamperElapsedMs = obj.optLong("accumulatedTamperElapsedMs", 0L),
-        trialConsumed = obj.optBoolean("trialConsumed", false),
-        clockTampered = obj.optBoolean("clockTampered", false),
-        cachedProOwned = obj.optBoolean("cachedProOwned", false),
-        expirySheetShown = obj.optBoolean("expirySheetShown", false),
-        legacyMigrated = obj.optBoolean("legacyMigrated", false),
-        debugDayOffset = obj.optInt("debugDayOffset", 0),
-    )
+    private fun fromJson(obj: JSONObject): TrialRecord {
+        val rawPlan = obj.optString("cachedPlanType", UnlockedPlanType.LIFETIME.name)
+        val cachedPlan = runCatching { UnlockedPlanType.valueOf(rawPlan) }
+            .getOrDefault(UnlockedPlanType.LIFETIME)
+        return TrialRecord(
+            trialStartMs = obj.getLong("trialStartMs"),
+            maxSeenTimeMs = obj.getLong("maxSeenTimeMs"),
+            lastElapsedRealtimeMs = obj.optLong("lastElapsedRealtimeMs", 0L),
+            accumulatedTamperElapsedMs = obj.optLong("accumulatedTamperElapsedMs", 0L),
+            trialConsumed = obj.optBoolean("trialConsumed", false),
+            clockTampered = obj.optBoolean("clockTampered", false),
+            cachedProOwned = obj.optBoolean("cachedProOwned", false),
+            expirySheetShown = obj.optBoolean("expirySheetShown", false),
+            legacyMigrated = obj.optBoolean("legacyMigrated", false),
+            cachedPlanType = cachedPlan,
+        )
+    }
 
     private companion object {
         const val FILE_NAME = "trial_meta.bin"

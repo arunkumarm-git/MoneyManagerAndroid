@@ -22,17 +22,16 @@ import com.moneymanagement.app.ui.theme.MoneyManagerTheme
 
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
@@ -43,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moneymanagement.app.billing.EntitlementManager
+import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.security.BiometricAuthManager
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.security.AppLockScreen
@@ -63,12 +63,13 @@ class MainActivity : FragmentActivity() {
 
     private var isUnlocked by mutableStateOf(false)
     private var pendingRoute by mutableStateOf<String?>(null)
+    private var pendingOpenPaywall by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
-        pendingRoute = intent?.getStringExtra("navigate_to")
+        handleIntentExtras(intent)
         val repository = (application as MoneyManagerApplication).repository
 
         AppSettings.recordSession()
@@ -84,7 +85,7 @@ class MainActivity : FragmentActivity() {
         }
 
         setContent {
-            val themeMode by AppSettings.themeMode.collectAsState()
+            val themeMode by AppSettings.themeMode.collectAsStateWithLifecycle()
             val isSystemDark = isSystemInDarkTheme()
             val darkTheme = when (themeMode) {
                 "light" -> false
@@ -92,8 +93,8 @@ class MainActivity : FragmentActivity() {
                 else -> isSystemDark
             }
             val view = LocalView.current
-            val biometricEnabled by AppSettings.biometricLockEnabled.collectAsState()
-            val isUpdateDownloaded by inAppUpdateManager.isUpdateDownloaded.collectAsState()
+            val biometricEnabled by AppSettings.biometricLockEnabled.collectAsStateWithLifecycle()
+            val isUpdateDownloaded by inAppUpdateManager.isUpdateDownloaded.collectAsStateWithLifecycle()
 
             SideEffect {
                 WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
@@ -108,6 +109,8 @@ class MainActivity : FragmentActivity() {
                             AppRoot(
                                 repository = repository,
                                 initialRoute = pendingRoute,
+                                openPaywallSignal = pendingOpenPaywall,
+                                onPaywallSignalConsumed = { pendingOpenPaywall = false },
                                 onCheckForUpdates = {
                                     inAppUpdateManager.checkForUpdate(updateResultLauncher, isUserInitiated = true)
                                 },
@@ -146,7 +149,14 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.getStringExtra("navigate_to")?.let { pendingRoute = it }
+        handleIntentExtras(intent)
+    }
+
+    private fun handleIntentExtras(intent: android.content.Intent?) {
+        intent?.getStringExtra("navigate_to")?.let { pendingRoute = it }
+        if (intent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_PAYWALL, false) == true) {
+            pendingOpenPaywall = true
+        }
     }
 
     private fun promptBiometric() {
@@ -183,7 +193,7 @@ private fun UpdateDownloadedBanner(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.primaryContainer,
         shadowElevation = 8.dp,
         modifier = modifier.fillMaxWidth(),

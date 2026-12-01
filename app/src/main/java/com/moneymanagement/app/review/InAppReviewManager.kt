@@ -1,7 +1,6 @@
 package com.moneymanagement.app.review
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -48,26 +47,45 @@ object InAppReviewManager {
     }
 
     /**
-     * Directly opens the app's Google Play Store listing via market:// link or web fallback.
+     * Directly opens the app's Google Play Store listing via Play Store app, market://, or web fallback.
      */
     fun openPlayStore(context: Context) {
         val packageName = context.packageName
-        try {
-            val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        val marketUri = Uri.parse("market://details?id=$packageName")
+        val webUri = Uri.parse("https://play.google.com/store/apps/details?id=$packageName")
+
+        fun buildIntent(uri: Uri, targetPackage: String? = null, isMarket: Boolean = false): Intent =
+            Intent(Intent.ACTION_VIEW, uri).apply {
+                if (targetPackage != null) setPackage(targetPackage)
+                if (isMarket) {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NO_HISTORY or
+                            Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
+                            Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                    )
+                }
                 if (context !is Activity) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             }
-            context.startActivity(marketIntent)
-        } catch (e: ActivityNotFoundException) {
-            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName")).apply {
-                if (context !is Activity) {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
+
+        val candidates = listOf(
+            buildIntent(marketUri, targetPackage = "com.android.vending", isMarket = true),
+            buildIntent(marketUri, isMarket = true),
+            buildIntent(webUri),
+        )
+
+        for (intent in candidates) {
+            try {
+                context.startActivity(intent)
+                return
+            } catch (_: Exception) {
+                // Try the next Play Store / browser target
             }
-            context.startActivity(webIntent)
         }
+
+        Log.w(TAG, "Unable to open Google Play Store or browser for $packageName")
+        Toast.makeText(context, "Could not open Google Play Store.", Toast.LENGTH_SHORT).show()
     }
 
     /**

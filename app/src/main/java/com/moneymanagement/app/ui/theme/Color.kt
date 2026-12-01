@@ -64,23 +64,47 @@ data class AppColors(
     val gradientStart: Color,
     val gradientEnd: Color,
     val gradientAccent: Color,
+    val safetyNetStart: Color,
+    val safetyNetMid: Color,
+    val safetyNetEnd: Color,
+    val safetyNetAccent: Color,
+    val safetyNetSubPanel: Color,
+    val proHeroStart: Color = Color(0xFF0F766E),
+    val proHeroMid: Color = Color(0xFF065F46),
+    val proHeroEnd: Color = Color(0xFF1E3A8A),
+    val proHighlightTint: Color = Color(0xFFFDE68A),
+    val lockPulseStart: Color = Color(0xFF5C6BC0),
+    val lockPulseEnd: Color = Color(0xFF7B5EA7),
+    val lockVoidBottom: Color = Color(0xFF09091A),
     val incomeGreen: Color = IncomeGreen,
     val expenseRed: Color = ExpenseRed,
     val transferBlue: Color = TransferBlue,
     val savingsGold: Color = SavingsGold,
     val emergencyCyan: Color = EmergencyCyan,
+    val warningAmber: Color = AmberWarning,
+    val plannerPurple: Color = Color(0xFF8B5CF6),
 )
 
 val LightAppColors = AppColors(
     gradientStart = LightGradientStart,
     gradientEnd = LightGradientEnd,
     gradientAccent = LightGradientEnd,
+    safetyNetStart = Color(0xFF0F766E),
+    safetyNetMid = Color(0xFF0E7490),
+    safetyNetEnd = Color(0xFF155E75),
+    safetyNetAccent = Color(0xFF67E8F9),
+    safetyNetSubPanel = Color(0x33042F2E),
 )
 
 val DarkAppColors = AppColors(
     gradientStart = DarkGradientStart,
     gradientEnd = DarkGradientEnd,
     gradientAccent = DarkGradientAccent,
+    safetyNetStart = Color(0xFF0F172A),
+    safetyNetMid = Color(0xFF1E293B),
+    safetyNetEnd = Color(0xFF093744),
+    safetyNetAccent = Color(0xFF38BDF8),
+    safetyNetSubPanel = Color(0x990B132B),
 )
 
 val LocalAppColors = staticCompositionLocalOf { LightAppColors }

@@ -160,6 +160,78 @@ data class Debt(
     val updatedAt: String,
 )
 
+@Entity(tableName = "budget_frameworks")
+data class BudgetFramework(
+    @PrimaryKey val id: String, // "vedic", "modern_50_30_20", or "custom_<uuid>"
+    val name: String,
+    val description: String,
+    val isBuiltIn: Boolean = false,
+    val createdAt: String,
+)
+
+@Entity(
+    tableName = "framework_buckets",
+    foreignKeys = [
+        ForeignKey(
+            entity = BudgetFramework::class,
+            parentColumns = ["id"],
+            childColumns = ["frameworkId"],
+            onDelete = ForeignKey.CASCADE,
+        )
+    ],
+    indices = [
+        Index("frameworkId"),
+        Index(value = ["frameworkId", "bucketKey"], unique = true),
+    ],
+)
+data class FrameworkBucket(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val frameworkId: String,
+    val bucketKey: String,          // e.g. "swajana", "artha", "kama", "yashas", "donation"
+    val name: String,
+    val subtitle: String,
+    val targetPercent: Double,
+    val role: String,               // "ESSENTIAL", "DISCRETIONARY", "WEALTH_SAVINGS", "GIVING"
+    val colorHex: String,
+    val sortOrder: Int = 0,
+)
+
+@Entity(
+    tableName = "category_bucket_mappings",
+    primaryKeys = ["frameworkId", "categoryId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = BudgetFramework::class,
+            parentColumns = ["id"],
+            childColumns = ["frameworkId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = Category::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = FrameworkBucket::class,
+            parentColumns = ["id"],
+            childColumns = ["bucketId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index("frameworkId"),
+        Index("categoryId"),
+        Index("bucketId"),
+    ],
+)
+data class CategoryBucketMapping(
+    val frameworkId: String,
+    val categoryId: Long,
+    val bucketId: Long,
+)
+
+
 
 
 

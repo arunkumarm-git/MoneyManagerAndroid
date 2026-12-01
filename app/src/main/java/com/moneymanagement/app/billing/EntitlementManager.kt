@@ -2,11 +2,14 @@ package com.moneymanagement.app.billing
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
-import com.moneymanagement.app.BuildConfig
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.notifications.ReminderScheduler
+import com.moneymanagement.app.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +38,7 @@ object EntitlementManager {
     private val lock = Any()
     private var currentRecord: TrialRecord? = null
     private var billingVerified = false
-    private var proPurchased = false
+    private var purchaseState = VerifiedPurchaseState()
     private var earliestDbMsCache: Long? = null
     private var latestDbMsCache: Long? = null
 
@@ -54,13 +57,22 @@ object EntitlementManager {
     val trialStartedAtMs: Long
         get() = synchronized(lock) { currentRecord?.trialStartMs ?: System.currentTimeMillis() }
 
-    val formattedProPrice: StateFlow<String>
-        get() = billingManager.formattedPrice
+    val lifetimeOffer: StateFlow<PlanOfferUi?>
+        get() = billingManager.lifetimeOffer
+
+    val annualOffer: StateFlow<PlanOfferUi?>
+        get() = billingManager.annualOffer
+
+    val lifetimeOfferState: StateFlow<OfferLoadState>
+        get() = billingManager.lifetimeOfferState
+
+    val annualOfferState: StateFlow<OfferLoadState>
+        get() = billingManager.annualOfferState
 
     val isPurchasePending: StateFlow<Boolean>
         get() = billingManager.isPurchasePending
 
-    val billingNotice: StateFlow<String?>
+    val billingNotice: StateFlow<BillingNotice?>
         get() = billingManager.billingNotice
 
     /**
@@ -93,27 +105,51 @@ object EntitlementManager {
         currentRecord = initialRecord
         evaluateLocked(nowMs, elapsedMs)
 
-        billingManager = BillingManager(appContext) { owned ->
+        billingManager = BillingManager(appContext) { state ->
             synchronized(lock) {
                 billingVerified = true
-                proPurchased = owned
+                purchaseState = state
                 evaluateLocked(System.currentTimeMillis(), SystemClock.elapsedRealtime())
+            }
+            if (initialized) {
+                syncTrialReminderSchedule()
             }
         }
         billingManager.connectAndQuery()
         initialized = true
     }
 
+    suspend fun refreshWithDatabase(repository: MoneyRepository) {
+        if (!initialized) return
+        val earliestIso = runCatching { repository.getEarliestTransactionOrAccountCreatedAt() }.getOrNull()
+        val latestCreatedIso = runCatching { repository.getLatestTransactionCreatedAt() }.getOrNull()
+        synchronized(lock) {
+            earliestDbMsCache = parseIsoOrDateMillis(earliestIso)
+            latestDbMsCache = parseIsoOrDateMillis(latestCreatedIso)
+            evaluateLocked(System.currentTimeMillis(), SystemClock.elapsedRealtime())
+        }
+        syncTrialReminderSchedule()
+    }
+
     fun refreshWithDatabaseAsync(repository: MoneyRepository) {
         if (!initialized) return
         scope.launch {
-            val earliestIso = runCatching { repository.getEarliestTransactionOrAccountCreatedAt() }.getOrNull()
-            val latestCreatedIso = runCatching { repository.getLatestTransactionCreatedAt() }.getOrNull()
-            synchronized(lock) {
-                earliestDbMsCache = parseIsoOrDateMillis(earliestIso)
-                latestDbMsCache = parseIsoOrDateMillis(latestCreatedIso)
-                evaluateLocked(System.currentTimeMillis(), SystemClock.elapsedRealtime())
+            refreshWithDatabase(repository)
+        }
+    }
+
+    fun syncTrialReminderSchedule() {
+        if (!initialized) return
+        when (val current = _status.value) {
+            is EntitlementStatus.TrialActive -> {
+                if (AppSettings.hasCompletedOnboarding.value && !AppSettings.hasSentDay13TrialReminder()) {
+                    ReminderScheduler.scheduleTrialEndingReminder(appContext, current.trialEndMs)
+                } else {
+                    ReminderScheduler.cancelTrialEndingReminder(appContext)
+                }
             }
+            is EntitlementStatus.ProUnlocked,
+            is EntitlementStatus.FreeTier -> ReminderScheduler.cancelTrialEndingReminder(appContext)
         }
     }
 
@@ -148,9 +184,19 @@ object EntitlementManager {
         }
     }
 
-    fun launchPurchase(activity: Activity) {
+    fun refreshProductDetailsIfNeeded() {
         if (!initialized) return
-        billingManager.launchPurchaseFlow(activity)
+        billingManager.refreshProductDetailsIfNeeded()
+    }
+
+    fun retryProductDetails() {
+        if (!initialized) return
+        billingManager.retryProductDetails()
+    }
+
+    fun launchPurchase(activity: Activity, plan: ProPlanOption = ProPlanOption.LIFETIME) {
+        if (!initialized) return
+        billingManager.launchPurchaseFlow(activity, plan)
     }
 
     fun restorePurchases() {
@@ -158,58 +204,25 @@ object EntitlementManager {
         billingManager.restorePurchases()
     }
 
+    fun openPlaySubscriptionsManagement(context: Context) {
+        val specificUri = Uri.parse(
+            "https://play.google.com/store/account/subscriptions?sku=${BillingManager.ANNUAL_PRODUCT_ID}&package=${context.packageName}"
+        )
+        val fallbackUri = Uri.parse("https://play.google.com/store/account/subscriptions")
+        val launchFlags = if (context !is Activity) Intent.FLAG_ACTIVITY_NEW_TASK else 0
+        val launched = runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, specificUri).addFlags(launchFlags))
+        }.isSuccess
+        if (!launched) {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, fallbackUri).addFlags(launchFlags))
+            }
+        }
+    }
+
     fun clearBillingNotice() {
         if (!initialized) return
         billingManager.clearNotice()
-    }
-
-    // --- Debug-Only Testing Helpers ---
-
-    fun debugSimulateTrialDay(dayNumber: Int) {
-        if (!BuildConfig.DEBUG || !initialized) return
-        synchronized(lock) {
-            val rec = currentRecord ?: return
-            val offsetDays = (dayNumber - 1).coerceAtLeast(0)
-            currentRecord = rec.copy(
-                debugDayOffset = offsetDays,
-                trialConsumed = offsetDays >= TRIAL_DURATION_DAYS,
-                expirySheetShown = false,
-                cachedProOwned = false,
-            )
-            billingVerified = false
-            proPurchased = false
-            evaluateLocked(System.currentTimeMillis(), SystemClock.elapsedRealtime())
-        }
-    }
-
-    fun debugSimulateProUnlocked(owned: Boolean) {
-        if (!BuildConfig.DEBUG || !initialized) return
-        synchronized(lock) {
-            billingVerified = true
-            proPurchased = owned
-            val rec = currentRecord ?: return
-            currentRecord = rec.copy(cachedProOwned = owned)
-            evaluateLocked(System.currentTimeMillis(), SystemClock.elapsedRealtime())
-        }
-    }
-
-    fun debugResetTrial() {
-        if (!BuildConfig.DEBUG || !initialized) return
-        synchronized(lock) {
-            val nowMs = System.currentTimeMillis()
-            val elapsedMs = SystemClock.elapsedRealtime()
-            billingVerified = false
-            proPurchased = false
-            earliestDbMsCache = null
-            latestDbMsCache = null
-            currentRecord = TrialRecord(
-                trialStartMs = nowMs,
-                maxSeenTimeMs = nowMs,
-                lastElapsedRealtimeMs = elapsedMs,
-                legacyMigrated = true, // Prevent existing test DB data from auto-expiring debug reset
-            )
-            evaluateLocked(nowMs, elapsedMs)
-        }
     }
 
     private fun evaluateLocked(nowMs: Long, elapsedMs: Long) {
@@ -223,7 +236,8 @@ object EntitlementManager {
             earliestDbRecordMs = earliestDbMsCache,
             packageFirstInstallMs = firstInstallMs,
             billingVerified = billingVerified,
-            isProPurchased = proPurchased,
+            isProPurchased = purchaseState.hasAnyPro,
+            verifiedPurchaseState = purchaseState,
         )
         currentRecord = updated
         trialStore.write(updated)

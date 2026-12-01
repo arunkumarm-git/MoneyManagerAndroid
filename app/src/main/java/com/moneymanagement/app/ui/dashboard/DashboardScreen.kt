@@ -3,58 +3,60 @@ package com.moneymanagement.app.ui.dashboard
 import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sms
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -62,10 +64,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,84 +80,102 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.billing.EntitlementStatus
 import com.moneymanagement.app.data.BudgetStatusRow
+import com.moneymanagement.app.data.BucketHealthStatus
 import com.moneymanagement.app.data.CreditCard
+import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.data.ProUsageSummary
+import com.moneymanagement.app.data.SafeToSpendStatus
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.review.InAppReviewManager
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.sms.SmsSyncManager
-import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
-import com.moneymanagement.app.ui.pro.ProFeatureHighlight
-import com.moneymanagement.app.ui.pro.TrialCountdownBanner
 import com.moneymanagement.app.ui.common.BadgedSmsIconButton
 import com.moneymanagement.app.ui.common.CategoryAvatar
+import com.moneymanagement.app.ui.common.DashboardSkeleton
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
+import com.moneymanagement.app.ui.common.ReviewPromptDialog
 import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
+import com.moneymanagement.app.ui.common.parseHexColor
+import com.moneymanagement.app.ui.common.findActivity
 import com.moneymanagement.app.ui.common.relativeDateLabel
 import com.moneymanagement.app.ui.common.signedAmountText
 import com.moneymanagement.app.ui.common.soundClick
-import com.moneymanagement.app.ui.common.ReviewPromptDialog
-import com.moneymanagement.app.review.InAppReviewManager
+import com.moneymanagement.app.ui.theme.AppMotion
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.TrialCountdownBanner
 import com.moneymanagement.app.ui.settings.SettingsSheet
 import com.moneymanagement.app.ui.theme.AmberWarning
+import com.moneymanagement.app.ui.theme.EmergencyCyan
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import com.moneymanagement.app.ui.theme.LocalAppColors
+import com.moneymanagement.app.ui.theme.LocalReducedMotion
+import com.moneymanagement.app.ui.theme.TransferBlue
 import com.moneymanagement.app.ui.transactions.TransactionDialog
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     repository: MoneyRepository,
+    usageSummary: ProUsageSummary = ProUsageSummary(),
     onSeeAllTransactions: () -> Unit = {},
     onNavigateToSms: () -> Unit = {},
+    onNavigateToAccounts: () -> Unit = {},
     onNavigateToCards: () -> Unit = {},
     onNavigateToCategories: () -> Unit = {},
     onNavigateToEmergencyFund: () -> Unit = {},
     onNavigateToDebtPayoff: () -> Unit = {},
+    onNavigateToFramework: () -> Unit = {},
     onNavigateToTutorial: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val viewModel: DashboardViewModel = viewModel(factory = GenericViewModelFactory { DashboardViewModel(repository) })
-    val state by viewModel.uiState.collectAsState()
-    val pendingSmsCount by repository.pendingSmsCount.collectAsState(initial = 0)
-    val upcomingBills by repository.upcomingCreditCardBills.collectAsState(initial = emptyList())
-    val entitlement by EntitlementManager.status.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val pendingSmsCount by repository.pendingSmsCount.collectAsStateWithLifecycle(initialValue = 0)
+    val upcomingBills by repository.upcomingCreditCardBills.collectAsStateWithLifecycle(initialValue = emptyList())
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
     var pendingType by remember { mutableStateOf<String?>(null) }
+    var editingRecentTxn by remember { mutableStateOf<TransactionRow?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showReviewDialog by remember { mutableStateOf(false) }
     var isQuickScanning by remember { mutableStateOf(false) }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    ReportDrawnWhen { !state.isLoading }
+
+    LaunchedEffect(Unit) {
         if (AppSettings.shouldShowReviewPrompt()) {
             showReviewDialog = true
             AppSettings.recordReviewPromptShown()
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-
     val smsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
         val granted = permissions[Manifest.permission.READ_SMS] == true ||
-                      permissions[Manifest.permission.RECEIVE_SMS] == true
+            permissions[Manifest.permission.RECEIVE_SMS] == true
         if (granted) {
             AppSettings.setSmsTrackingEnabled(true)
             scope.launch {
@@ -178,7 +196,7 @@ fun DashboardScreen(
         }
     }
 
-    val triggerSmsScan = {
+    val triggerSmsScan: () -> Unit = {
         if (!entitlement.hasProAccess) {
             launchPaywall(ProFeatureHighlight.SMS_TRACKING)
         } else {
@@ -211,177 +229,26 @@ fun DashboardScreen(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            LargeTopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF10B981)),
-                        )
-                        Column {
-                            Text(
-                                "Aura",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.5).sp,
-                            )
-                            Text(
-                                "Wealth & Safety Net",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = soundClick(onNavigateToEmergencyFund)) {
-                        Icon(
-                            Icons.Filled.Shield,
-                            contentDescription = "Emergency Safety Net",
-                            tint = Color(0xFF06B6D4),
-                        )
-                    }
-                    IconButton(onClick = soundClick(onNavigateToDebtPayoff)) {
-                        Icon(
-                            Icons.Filled.AutoAwesome,
-                            contentDescription = "Debt Payoff Planner",
-                            tint = Color(0xFF8B5CF6),
-                        )
-                    }
-                    BadgedSmsIconButton(
-                        count = pendingSmsCount,
-                        onClick = onNavigateToSms,
-                    )
-                    IconButton(onClick = soundClick(onNavigateToCards)) {
-                        Icon(Icons.Filled.CreditCard, contentDescription = "Credit Cards")
-                    }
-                    IconButton(onClick = soundClick { showSettings = true }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = 20.dp),
-        ) {
-            item {
-                SummaryCard(
-                    totalBalance = state.totalBalance,
-                    income = state.monthIncome,
-                    expense = state.monthExpense,
-                    netSavings = state.monthNetSavings,
-                    isDeficit = state.isMonthDeficit,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            val activeTrial = entitlement as? EntitlementStatus.TrialActive
-            if (activeTrial != null && activeTrial.isEndingSoon) {
-                item {
-                    TrialCountdownBanner(
-                        daysLeft = activeTrial.daysLeft,
-                        onUpgradeClick = { launchPaywall(ProFeatureHighlight.GENERAL) },
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            }
-
-            val hasCardAlerts = state.creditCards.any { it.creditLimit > 0.0 && it.currentBalance > it.creditLimit } || upcomingBills.isNotEmpty()
-            if (hasCardAlerts) {
-                item {
-                    CreditCardAlertBanner(
-                        allCards = state.creditCards,
-                        bills = upcomingBills,
-                        onClick = soundClick(onNavigateToCards),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            }
-
-            if (pendingSmsCount > 0) {
-                item {
-                    PendingSmsBanner(
-                        count = pendingSmsCount,
-                        onClick = soundClick(onNavigateToSms),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            } else {
-                item {
-                    ScanSmsQuickCard(
-                        isScanning = isQuickScanning,
-                        isProUnlocked = entitlement.hasProAccess,
-                        onScanClick = soundClick { triggerSmsScan() },
-                        onOpenInbox = soundClick(onNavigateToSms),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            }
-
-            item { QuickActionsRow(onSelect = { pendingType = it }, modifier = Modifier.padding(horizontal = 16.dp)) }
-
-            item {
-                SectionHeader(
-                    "Budget Watch",
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-            if (state.budgetAlerts.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.Filled.Savings,
-                        title = "All budgets on track",
-                        subtitle = "You'll see a heads-up here once a category nears its monthly limit.",
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            } else {
-                items(state.budgetAlerts, key = { "budget-${it.id}" }) {
-                    BudgetAlertRow(it, modifier = Modifier.padding(horizontal = 16.dp))
-                }
-            }
-
-            item {
-                SectionHeader(
-                    "Recent Transactions",
-                    trailing = { TextButton(onClick = soundClick(onSeeAllTransactions)) { Text("See all") } },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-            if (state.recentTransactions.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                        title = "No transactions yet",
-                        subtitle = "Add your first income, expense, or transfer above to get started.",
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                }
-            } else {
-                items(state.recentTransactions, key = { "txn-${it.txn.id}" }) { row ->
-                    RecentTransactionRow(row, modifier = Modifier.padding(horizontal = 16.dp))
-                }
-            }
-        }
-    }
+    DashboardContent(
+        state = state,
+        pendingSmsCount = pendingSmsCount,
+        upcomingBills = upcomingBills,
+        entitlement = entitlement,
+        usageSummary = usageSummary,
+        isQuickScanning = isQuickScanning,
+        onQuickAddTransaction = { pendingType = it },
+        onEditRecentTransaction = { editingRecentTxn = it },
+        onTriggerSmsScan = triggerSmsScan,
+        onOpenSettings = { showSettings = true },
+        onOpenPaywall = launchPaywall,
+        onSeeAllTransactions = onSeeAllTransactions,
+        onNavigateToSms = onNavigateToSms,
+        onNavigateToAccounts = onNavigateToAccounts,
+        onNavigateToCards = onNavigateToCards,
+        onNavigateToEmergencyFund = onNavigateToEmergencyFund,
+        onNavigateToDebtPayoff = onNavigateToDebtPayoff,
+        onNavigateToFramework = onNavigateToFramework,
+    )
 
     pendingType?.let { presetType ->
         TransactionDialog(
@@ -390,6 +257,7 @@ fun DashboardScreen(
             creditCards = state.creditCards,
             initial = null,
             initialType = presetType,
+            frameworkSnapshot = state.frameworkSnapshot,
             onDismiss = { pendingType = null },
             onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note ->
                 viewModel.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
@@ -402,15 +270,27 @@ fun DashboardScreen(
         )
     }
 
+    editingRecentTxn?.let { row ->
+        TransactionDialog(
+            accounts = state.accounts,
+            categories = state.categories,
+            creditCards = state.creditCards,
+            initial = row,
+            frameworkSnapshot = state.frameworkSnapshot,
+            onDismiss = { editingRecentTxn = null },
+            onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note ->
+                viewModel.updateTransaction(row.txn.id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+            },
+        )
+    }
+
     if (showReviewDialog) {
         ReviewPromptDialog(
             onRate = {
                 showReviewDialog = false
-                (context as? android.app.Activity)?.let { activity ->
-                    InAppReviewManager.launchReviewFlow(activity)
-                } ?: run {
-                    InAppReviewManager.openPlayStore(context)
-                }
+                AppSettings.markReviewCompleted()
+                val hostActivity = context.findActivity()
+                InAppReviewManager.openPlayStore(hostActivity ?: context)
             },
             onFeedback = {
                 showReviewDialog = false
@@ -428,10 +308,257 @@ fun DashboardScreen(
         SettingsSheet(
             repository = repository,
             onDismiss = { showSettings = false },
+            onNavigateToAccounts = onNavigateToAccounts,
             onNavigateToCategories = onNavigateToCategories,
+            onNavigateToFramework = onNavigateToFramework,
             onNavigateToTutorial = onNavigateToTutorial,
             onCheckForUpdates = onCheckForUpdates,
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun DashboardContent(
+    state: DashboardUiState,
+    pendingSmsCount: Int,
+    upcomingBills: List<CreditCard>,
+    entitlement: EntitlementStatus,
+    usageSummary: ProUsageSummary,
+    isQuickScanning: Boolean,
+    onQuickAddTransaction: (String) -> Unit,
+    onEditRecentTransaction: (TransactionRow) -> Unit,
+    onTriggerSmsScan: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenPaywall: (ProFeatureHighlight) -> Unit,
+    onSeeAllTransactions: () -> Unit,
+    onNavigateToSms: () -> Unit,
+    onNavigateToAccounts: () -> Unit,
+    onNavigateToCards: () -> Unit,
+    onNavigateToEmergencyFund: () -> Unit,
+    onNavigateToDebtPayoff: () -> Unit,
+    onNavigateToFramework: () -> Unit,
+) {
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            LargeTopAppBar(
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(IncomeGreen),
+                        )
+                        Column {
+                            Text(
+                                "Aura",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.5).sp,
+                            )
+                            Text(
+                                "Calm, Offline Money",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    BadgedSmsIconButton(
+                        count = pendingSmsCount,
+                        onClick = onNavigateToSms,
+                    )
+                    IconButton(onClick = soundClick(onNavigateToAccounts)) {
+                        Icon(Icons.Filled.AccountBalanceWallet, contentDescription = "Accounts")
+                    }
+                    IconButton(onClick = soundClick(onOpenSettings)) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.largeTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ),
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = soundClick { onQuickAddTransaction("expense") },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("Add", fontWeight = FontWeight.SemiBold) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (state.isLoading) {
+                DashboardSkeleton(
+                    modifier = Modifier
+                        .widthIn(max = 840.dp)
+                        .padding(top = 4.dp),
+                )
+            } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 840.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 92.dp),
+            ) {
+                item {
+                    SummaryCard(
+                        totalBalance = state.totalBalance,
+                        income = state.monthIncome,
+                        expense = state.monthExpense,
+                        netSavings = state.monthNetSavings,
+                        isDeficit = state.isMonthDeficit,
+                        onOpenAccounts = onNavigateToAccounts,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+
+                state.frameworkSnapshot?.let { snapshot ->
+                    item {
+                        SafeToSpendDashboardCard(
+                            snapshot = snapshot,
+                            isFrameworkConfigured = state.isFrameworkConfigured,
+                            onClick = soundClick(onNavigateToFramework),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+
+                val activeTrial = entitlement as? EntitlementStatus.TrialActive
+                val isTrialEnding = activeTrial != null && activeTrial.isEndingSoon
+                val hasCardAlerts = state.creditCards.any { it.creditLimit > 0.0 && it.currentBalance > it.creditLimit } || upcomingBills.isNotEmpty()
+
+                if (pendingSmsCount > 0) {
+                    item {
+                        PendingSmsBanner(
+                            count = pendingSmsCount,
+                            onClick = soundClick(onNavigateToSms),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+
+                if (hasCardAlerts) {
+                    item {
+                        CreditCardAlertBanner(
+                            allCards = state.creditCards,
+                            bills = upcomingBills,
+                            onClick = soundClick(onNavigateToCards),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+
+                if (isTrialEnding && activeTrial != null) {
+                    item {
+                        TrialCountdownBanner(
+                            daysLeft = activeTrial.daysLeft,
+                            usageSummary = usageSummary,
+                            onUpgradeClick = { onOpenPaywall(ProFeatureHighlight.GENERAL) },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+
+                if (pendingSmsCount == 0 && !hasCardAlerts && !isTrialEnding) {
+                    item {
+                        ScanSmsQuickCard(
+                            isScanning = isQuickScanning,
+                            isProUnlocked = entitlement.hasProAccess,
+                            onScanClick = soundClick { onTriggerSmsScan() },
+                            onOpenInbox = soundClick(onNavigateToSms),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+
+                item {
+                    QuickToolsRow(
+                        onIncome = { onQuickAddTransaction("income") },
+                        onSafetyNet = onNavigateToEmergencyFund,
+                        onDebtPayoff = onNavigateToDebtPayoff,
+                        onCards = onNavigateToCards,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+
+                item {
+                    SectionHeader(
+                        "Budget Watch",
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                if (state.budgetAlerts.isEmpty()) {
+                    item {
+                        EmptyState(
+                            icon = Icons.Filled.Savings,
+                            title = "All budgets on track",
+                            subtitle = "You'll see a heads-up here once a category nears its monthly limit.",
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                } else {
+                    items(state.budgetAlerts, key = { "budget-${it.id}" }) {
+                        BudgetAlertRow(
+                            status = it,
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .animateItemPlacement(),
+                        )
+                    }
+                }
+
+                item {
+                    SectionHeader(
+                        "Recent Transactions",
+                        trailing = { TextButton(onClick = soundClick(onSeeAllTransactions)) { Text("See all") } },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                if (state.recentTransactions.isEmpty()) {
+                    item {
+                        EmptyState(
+                            icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                            title = "No transactions yet",
+                            subtitle = "Tap Add below to record your first expense or income.",
+                            actionLabel = "Add Transaction",
+                            onAction = { onQuickAddTransaction("expense") },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                } else {
+                    items(state.recentTransactions, key = { "txn-${it.txn.id}" }) { row ->
+                        RecentTransactionRow(
+                            row = row,
+                            onClick = soundClick { onEditRecentTransaction(row) },
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .animateItemPlacement(),
+                        )
+                    }
+                }
+            }
+            }
+        }
     }
 }
 
@@ -446,11 +573,19 @@ private fun SummaryCard(
     expense: Double,
     netSavings: Double,
     isDeficit: Boolean,
+    onOpenAccounts: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val privacyMode by AppSettings.privacyModeEnabled.collectAsState()
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
+    val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     val appColors = LocalAppColors.current
+    val reduceMotion = LocalReducedMotion.current
+    val animatedBalance by animateFloatAsState(
+        targetValue = totalBalance.toFloat(),
+        animationSpec = if (reduceMotion) snap() else tween(AppMotion.MEDIUM_4, easing = AppMotion.EmphasizedEasing),
+        label = "hero_balance",
+    )
+    val displayBalance = if (reduceMotion) totalBalance else animatedBalance.toDouble()
 
     Box(
         modifier = modifier
@@ -466,7 +601,8 @@ private fun SummaryCard(
                 Brush.linearGradient(
                     listOf(appColors.gradientStart, appColors.gradientEnd, appColors.gradientAccent),
                 ),
-            ),
+            )
+            .clickable(onClick = soundClick(onOpenAccounts)),
     ) {
         Column(modifier = Modifier.padding(24.dp)) {
             Row(
@@ -474,28 +610,44 @@ private fun SummaryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "Total Balance",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White.copy(alpha = 0.75f),
-                    letterSpacing = 1.sp,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Total Balance",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White.copy(alpha = 0.8f),
+                        letterSpacing = 0.8.sp,
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.extraSmall,
+                        color = Color.White.copy(alpha = 0.16f),
+                    ) {
+                        Text(
+                            "Accounts →",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
                 IconButton(
                     onClick = soundClick {
                         AppSettings.setPrivacyModeEnabled(!privacyMode)
                     },
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         if (privacyMode) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                         contentDescription = "Toggle Privacy",
-                        tint = Color.White.copy(alpha = 0.75f),
+                        tint = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(20.dp),
                     )
                 }
             }
             Text(
-                formatMoneyWithSymbol(totalBalance, 2, privacyMode),
+                formatMoneyWithSymbol(displayBalance, 2, privacyMode),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
@@ -505,7 +657,7 @@ private fun SummaryCard(
             // Monthly Net Cash Flow Badge
             Surface(
                 shape = MaterialTheme.shapes.small,
-                color = if (isDeficit) Color(0x33FF5252) else Color(0x3300E676),
+                color = if (isDeficit) ExpenseRed.copy(alpha = 0.24f) else IncomeGreen.copy(alpha = 0.24f),
                 modifier = Modifier.padding(bottom = 16.dp),
             ) {
                 Row(
@@ -592,6 +744,214 @@ private fun MoneyPill(
 }
 
 // ─────────────────────────────────────────────────────────
+// Safe-to-Spend & Active Framework Dashboard Card
+// ─────────────────────────────────────────────────────────
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SafeToSpendDashboardCard(
+    snapshot: FrameworkMonthlySnapshot,
+    isFrameworkConfigured: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
+    val sts = snapshot.safeToSpend
+
+    val (badgeLabel, badgeColor) = when (sts.status) {
+        SafeToSpendStatus.COMFORTABLE -> "On Pace" to IncomeGreen
+        SafeToSpendStatus.TIGHT -> "Running Tight" to AmberWarning
+        SafeToSpendStatus.CASH_CONSTRAINED -> "Cash Limited" to AmberWarning
+        SafeToSpendStatus.OVER_BUDGET -> "Over Pool" to ExpenseRed
+        SafeToSpendStatus.NO_INCOME_BASELINE -> "Setup" to MaterialTheme.colorScheme.primary
+    }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(badgeColor.copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text = "🧭", fontSize = 18.sp)
+                    }
+                    Column {
+                        Text(
+                            text = "Safe to Spend Today",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = snapshot.framework.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = badgeColor.copy(alpha = 0.15f),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeColor,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            if (sts.status == SafeToSpendStatus.NO_INCOME_BASELINE) {
+                Text(
+                    text = "Set expected monthly income to activate your daily Safe-to-Spend & pillar targets.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Column {
+                        Text(
+                            text = if (privacyMode) {
+                                "${AppSettings.currencySymbol.value} ••••••/day"
+                            } else {
+                                "${formatMoneyWithSymbol(sts.dailySafeToSpend, 0, false)}/day"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (!privacyMode && sts.discretionaryDailySafeToSpend > 0.0) {
+                            Text(
+                                text = "Guilt-free lifestyle: ${formatMoneyWithSymbol(sts.discretionaryDailySafeToSpend, 0, false)}/day",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "${formatMoneyWithSymbol(sts.effectiveMonthlySafeToSpend, 0, privacyMode)} left (${sts.daysRemainingInMonth}d)",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (sts.effectiveMonthlySafeToSpend < 0.0) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                // Multi-pillar proportional utilization bar
+                if (snapshot.bucketStatuses.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        snapshot.bucketStatuses.forEach { bs ->
+                            val rawColor = parseHexColor(bs.bucket.colorHex, MaterialTheme.colorScheme.primary)
+                            val fillColor = if (bs.health == BucketHealthStatus.EXCEEDED) ExpenseRed else rawColor
+                            val fillFraction = bs.utilizationRatio.toFloat().coerceIn(0f, 1f)
+                            Box(
+                                modifier = Modifier
+                                    .weight(bs.bucket.targetPercent.toFloat().coerceAtLeast(1f))
+                                    .height(8.dp)
+                                    .clip(CircleShape)
+                                    .background(rawColor.copy(alpha = 0.16f)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fillFraction)
+                                        .height(8.dp)
+                                        .clip(CircleShape)
+                                        .background(fillColor),
+                                )
+                            }
+                        }
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        snapshot.bucketStatuses.forEach { bs ->
+                            val rawColor = parseHexColor(bs.bucket.colorHex, MaterialTheme.colorScheme.primary)
+                            val chipColor = if (bs.health == BucketHealthStatus.EXCEEDED) ExpenseRed else rawColor
+                            Surface(
+                                shape = MaterialTheme.shapes.extraSmall,
+                                color = chipColor.copy(alpha = 0.12f),
+                            ) {
+                                Text(
+                                    text = "${bs.bucket.name} ${(bs.utilizationRatio * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = chipColor,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = when {
+                        !isFrameworkConfigured -> "Switch to 50/30/20 or Custom anytime"
+                        sts.isLiquidityConstrained -> "Capped by liquid cash after upcoming bills"
+                        else -> "Tap to inspect pillars & map categories"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isFrameworkConfigured) "Explore →" else "Choose →",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────
 // Emergency Fund Dashboard Card
 // ─────────────────────────────────────────────────────────
 
@@ -601,15 +961,16 @@ private fun EmergencyFundDashboardCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val privacyMode by AppSettings.privacyModeEnabled.collectAsState()
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
+    val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
 
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .semantics(mergeDescendants = true) {}
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
@@ -630,8 +991,8 @@ private fun EmergencyFundDashboardCard(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF06B6D4).copy(alpha = 0.15f)),
+                            .clip(MaterialTheme.shapes.small)
+                            .background(EmergencyCyan.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(text = "🛡️", fontSize = 18.sp)
@@ -652,14 +1013,14 @@ private fun EmergencyFundDashboardCard(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(android.graphics.Color.parseColor(analysis.healthStatus.colorHex)).copy(alpha = 0.15f),
+                    shape = MaterialTheme.shapes.small,
+                    color = parseHexColor(analysis.healthStatus.colorHex, EmergencyCyan).copy(alpha = 0.15f),
                 ) {
                     Text(
                         text = analysis.healthStatus.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color(android.graphics.Color.parseColor(analysis.healthStatus.colorHex)),
+                        color = parseHexColor(analysis.healthStatus.colorHex, EmergencyCyan),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
@@ -690,8 +1051,8 @@ private fun EmergencyFundDashboardCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = Color(0xFF06B6D4),
+                    .clip(CircleShape),
+                color = EmergencyCyan,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 strokeCap = StrokeCap.Round,
             )
@@ -705,14 +1066,14 @@ private fun EmergencyFundDashboardCard(
                 ) {
                     analysis.storageBreakdown.take(4).forEach { item ->
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(android.graphics.Color.parseColor(item.colorHex)).copy(alpha = 0.12f),
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = parseHexColor(item.colorHex, EmergencyCyan).copy(alpha = 0.12f),
                         ) {
                             Text(
                                 text = "${item.icon} ${String.format("%.0f", item.percentage)}%",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(android.graphics.Color.parseColor(item.colorHex)),
+                                color = parseHexColor(item.colorHex, EmergencyCyan),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -724,7 +1085,7 @@ private fun EmergencyFundDashboardCard(
                         text = "View Breakdown →",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF06B6D4),
+                        color = EmergencyCyan,
                     )
                 }
             } else {
@@ -742,7 +1103,7 @@ private fun EmergencyFundDashboardCard(
                         text = "Manage →",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF06B6D4),
+                        color = EmergencyCyan,
                     )
                 }
             }
@@ -752,66 +1113,81 @@ private fun EmergencyFundDashboardCard(
 
 
 // ─────────────────────────────────────────────────────────
-// Quick Actions Row
+// Quick Tools Row (non-redundant with primary Add Expense FAB)
 // ─────────────────────────────────────────────────────────
 
-private data class QuickAction(
-    val type: String,
-    val label: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val gradientStart: Color,
-    val gradientEnd: Color,
-)
-
 @Composable
-private fun QuickActionsRow(onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
-    val actions = listOf(
-        QuickAction("expense", "Expense", Icons.Filled.ArrowDownward, Color(0xFFFF5252), Color(0xFFFF867C)),
-        QuickAction("income", "Income", Icons.Filled.ArrowUpward, Color(0xFF00BFA5), Color(0xFF69F0AE)),
-        QuickAction("transfer", "Transfer", Icons.Filled.SwapHoriz, Color(0xFF448AFF), Color(0xFF82B1FF)),
-    )
+private fun QuickToolsRow(
+    onIncome: () -> Unit,
+    onSafetyNet: () -> Unit,
+    onDebtPayoff: () -> Unit,
+    onCards: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val appColors = LocalAppColors.current
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        actions.forEach { action ->
-            val interactionSource = remember { MutableInteractionSource() }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(action.gradientStart.copy(alpha = 0.12f), action.gradientEnd.copy(alpha = 0.2f))
-                        )
-                    )
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = soundClick { onSelect(action.type) },
-                    )
-                    .padding(vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(listOf(action.gradientStart, action.gradientEnd))
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(action.icon, contentDescription = action.label, tint = Color.White, modifier = Modifier.size(20.dp))
-                }
-                Text(
-                    action.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+        WealthStripChip(
+            label = "Income",
+            icon = Icons.Filled.ArrowUpward,
+            accent = IncomeGreen,
+            onClick = onIncome,
+            modifier = Modifier.weight(1f),
+        )
+        WealthStripChip(
+            label = "Safety Net",
+            icon = Icons.Filled.Shield,
+            accent = EmergencyCyan,
+            onClick = onSafetyNet,
+            modifier = Modifier.weight(1f),
+        )
+        WealthStripChip(
+            label = "Debt Plan",
+            icon = Icons.Filled.AutoAwesome,
+            accent = appColors.plannerPurple,
+            onClick = onDebtPayoff,
+            modifier = Modifier.weight(1f),
+        )
+        WealthStripChip(
+            label = "Cards",
+            icon = Icons.Filled.CreditCard,
+            accent = MaterialTheme.colorScheme.primary,
+            onClick = onCards,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun WealthStripChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = soundClick(onClick))
+            .semantics(mergeDescendants = true) {},
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -823,10 +1199,12 @@ private fun QuickActionsRow(onSelect: (String) -> Unit, modifier: Modifier = Mod
 @Composable
 private fun BudgetAlertRow(status: BudgetStatusRow, modifier: Modifier = Modifier) {
     val budget = status.budget ?: return
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val reduceMotion = LocalReducedMotion.current
     val pct = (status.spent / budget).coerceIn(0.0, 1.0)
     val animatedPct by animateFloatAsState(
         targetValue = pct.toFloat(),
-        animationSpec = tween(600),
+        animationSpec = if (reduceMotion) snap() else tween(600),
         label = "budget_pct",
     )
     val barColor = when {
@@ -836,7 +1214,9 @@ private fun BudgetAlertRow(status: BudgetStatusRow, modifier: Modifier = Modifie
     }
 
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
@@ -856,7 +1236,7 @@ private fun BudgetAlertRow(status: BudgetStatusRow, modifier: Modifier = Modifie
                     )
                 }
                 Text(
-                    "₹${formatMoney(status.spent, 0)} of ₹${formatMoney(budget, 0)}",
+                    "$currencySymbol${formatMoney(status.spent, 0)} of $currencySymbol${formatMoney(budget, 0)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -866,7 +1246,7 @@ private fun BudgetAlertRow(status: BudgetStatusRow, modifier: Modifier = Modifie
                         .fillMaxWidth()
                         .padding(top = 8.dp)
                         .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
+                        .clip(MaterialTheme.shapes.extraSmall),
                     color = barColor,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     strokeCap = StrokeCap.Round,
@@ -881,27 +1261,35 @@ private fun BudgetAlertRow(status: BudgetStatusRow, modifier: Modifier = Modifie
 // ─────────────────────────────────────────────────────────
 
 @Composable
-private fun RecentTransactionRow(row: TransactionRow, modifier: Modifier = Modifier) {
+private fun RecentTransactionRow(
+    row: TransactionRow,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val txn = row.txn
     val label = row.categoryName ?: if (txn.type == "transfer") "Transfer" else "Uncategorized"
     val accentColor = when (txn.type) {
         "income" -> IncomeGreen
         "expense" -> ExpenseRed
-        else -> Color(0xFF448AFF)
+        else -> TransferBlue
     }
 
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) {},
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // Left accent border
+            // Left accent border clipped by Card shape
             Box(
                 modifier = Modifier
                     .width(4.dp)
                     .height(64.dp)
-                    .background(accentColor, RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)),
+                    .background(accentColor),
             )
             Row(
                 modifier = Modifier
@@ -986,11 +1374,14 @@ private fun PendingSmsBanner(
                     )
                 }
             }
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "Review →",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.tertiary,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -1003,7 +1394,7 @@ private fun CreditCardAlertBanner(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     val overLimitCard = allCards.firstOrNull { it.creditLimit > 0.0 && it.currentBalance > it.creditLimit }
     val firstBill = bills.firstOrNull()
 
@@ -1087,11 +1478,14 @@ private fun CreditCardAlertBanner(
                     }
                 }
             }
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = if (isOverLimit) "Fix →" else "Pay →",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = onContainerColor,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }

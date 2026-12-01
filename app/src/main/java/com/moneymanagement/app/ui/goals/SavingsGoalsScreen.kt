@@ -1,8 +1,10 @@
 package com.moneymanagement.app.ui.goals
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,10 +19,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -47,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,27 +64,32 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.SavingsGoal
 import com.moneymanagement.app.settings.AppSettings
-import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
-import com.moneymanagement.app.ui.pro.ProFeatureHighlight
-import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.AppDatePickerField
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.theme.AmberWarning
+import com.moneymanagement.app.ui.theme.AppMotion
+import com.moneymanagement.app.ui.theme.EmergencyCyan
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
+import com.moneymanagement.app.ui.theme.LocalReducedMotion
 import com.moneymanagement.app.ui.theme.SavingsGold
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -110,16 +116,16 @@ private fun goalEmoji(name: String): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SavingsGoalsScreen(
     repository: MoneyRepository,
     onBack: (() -> Unit)? = null,
     onNavigateToEmergencyFund: (() -> Unit)? = null,
 ) {
-    val goals by repository.savingsGoals.collectAsState(initial = emptyList())
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
-    val entitlement by EntitlementManager.status.collectAsState()
+    val goals by repository.savingsGoals.collectAsStateWithLifecycle(initialValue = emptyList())
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
     val scope = rememberCoroutineScope()
 
@@ -127,6 +133,14 @@ fun SavingsGoalsScreen(
     var editingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var deletingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var depositingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
+
+    val onAddGoalClick: () -> Unit = {
+        if (entitlement.hasProAccess || goals.size < 1) {
+            showAddDialog = true
+        } else {
+            launchPaywall(ProFeatureHighlight.GOALS)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -142,13 +156,7 @@ fun SavingsGoalsScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = soundClick {
-                    if (entitlement.hasProAccess || goals.size < 1) {
-                        showAddDialog = true
-                    } else {
-                        launchPaywall(ProFeatureHighlight.GOALS)
-                    }
-                },
+                onClick = soundClick(onAddGoalClick),
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("New Goal", fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -156,47 +164,59 @@ fun SavingsGoalsScreen(
             )
         },
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            if (!entitlement.hasProAccess && goals.size >= 1) {
-                item {
-                    ProPausedBanner(
-                        title = "Free Plan: 1 Active Savings Goal",
-                        subtitle = "Existing goals stay active. Unlock Pro for unlimited goal buckets.",
-                        onUnlockClick = { launchPaywall(ProFeatureHighlight.GOALS) },
-                    )
+            LazyColumn(
+                modifier = Modifier
+                    .widthIn(max = 840.dp)
+                    .fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            ) {
+                if (!entitlement.hasProAccess && goals.size >= 1) {
+                    item(key = "pro_paused") {
+                        ProPausedBanner(
+                            title = "Free Plan: 1 Active Savings Goal",
+                            subtitle = "Existing goals stay active. Unlock Pro for unlimited goal buckets.",
+                            onUnlockClick = { launchPaywall(ProFeatureHighlight.GOALS) },
+                        )
+                    }
                 }
-            }
-            if (onNavigateToEmergencyFund != null) {
-                item {
-                    EmergencyFundCalloutBanner(onClick = soundClick { onNavigateToEmergencyFund() })
+                if (onNavigateToEmergencyFund != null) {
+                    item(key = "emergency_banner") {
+                        EmergencyFundCalloutBanner(onClick = soundClick { onNavigateToEmergencyFund() })
+                    }
                 }
-            }
 
-            if (goals.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = Icons.Filled.Savings,
-                        title = "No savings goals yet",
-                        subtitle = "Set target goals for vacations, gadgets, or special dreams!",
-                        modifier = Modifier.padding(16.dp),
-                    )
+                if (goals.isEmpty()) {
+                    item(key = "empty_goals") {
+                        EmptyState(
+                            icon = Icons.Filled.Savings,
+                            title = "No savings goals yet",
+                            subtitle = "Set target goals for vacations, gadgets, or special dreams!",
+                            actionLabel = "Create First Goal",
+                            onAction = onAddGoalClick,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                } else {
+                    items(goals, key = { it.id }) { goal ->
+                        SavingsGoalCard(
+                            goal = goal,
+                            currencySymbol = currencySymbol,
+                            onDepositClick = { depositingGoal = goal },
+                            onEdit = { editingGoal = goal },
+                            onDelete = { deletingGoal = goal },
+                            modifier = Modifier.animateItemPlacement(),
+                        )
+                    }
                 }
-            } else {
-                items(goals, key = { it.id }) { goal ->
-                    SavingsGoalCard(
-                        goal = goal,
-                        currencySymbol = currencySymbol,
-                        onDepositClick = { depositingGoal = goal },
-                        onEdit = { editingGoal = goal },
-                        onDelete = { deletingGoal = goal },
-                    )
-                }
+                item(key = "fab_spacer") { Spacer(modifier = Modifier.height(72.dp)) }
             }
-            item { Spacer(modifier = Modifier.height(72.dp)) }
         }
     }
 
@@ -249,6 +269,7 @@ fun SavingsGoalsScreen(
         ConfirmDeleteDialog(
             title = "Delete ${goal.name}?",
             message = "Are you sure you want to remove this savings goal?",
+            confirmLabel = "Delete Goal",
             onDismiss = { deletingGoal = null },
             onConfirm = {
                 scope.launch {
@@ -271,6 +292,7 @@ private fun SavingsGoalCard(
     onDepositClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val rawProgress = (if (goal.targetAmount > 0) goal.currentAmount / goal.targetAmount else 0.0)
         .coerceIn(0.0, 1.0)
@@ -287,7 +309,9 @@ private fun SavingsGoalCard(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
@@ -429,10 +453,11 @@ private fun ArcProgressRing(
     isComplete: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var animatedProgress by remember { mutableFloatStateOf(0f) }
+    val reduceMotion = LocalReducedMotion.current
+    var animatedProgress by remember { mutableFloatStateOf(if (reduceMotion) progress else 0f) }
     val animated by animateFloatAsState(
         targetValue = animatedProgress,
-        animationSpec = tween(900),
+        animationSpec = if (reduceMotion) snap() else tween(AppMotion.LONG_2, easing = AppMotion.EmphasizedEasing),
         label = "arc_progress",
     )
     LaunchedEffect(progress) { animatedProgress = progress }
@@ -629,8 +654,9 @@ private fun EmergencyFundCalloutBanner(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
         ),
@@ -645,8 +671,8 @@ private fun EmergencyFundCalloutBanner(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF06B6D4).copy(alpha = 0.18f)),
+                    .clip(MaterialTheme.shapes.small)
+                    .background(EmergencyCyan.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(text = "🛡️", fontSize = 22.sp)
@@ -668,7 +694,7 @@ private fun EmergencyFundCalloutBanner(
 
             FilledTonalButton(
                 onClick = onClick,
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.small,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 Text("Manage", style = MaterialTheme.typography.labelMedium)

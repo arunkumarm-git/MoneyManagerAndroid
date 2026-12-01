@@ -1,8 +1,11 @@
 package com.moneymanagement.app.data.backup
 
 import com.moneymanagement.app.data.Account
+import com.moneymanagement.app.data.BudgetFramework
 import com.moneymanagement.app.data.Category
+import com.moneymanagement.app.data.CategoryBucketMapping
 import com.moneymanagement.app.data.EmergencyFundAllocation
+import com.moneymanagement.app.data.FrameworkBucket
 import com.moneymanagement.app.data.Transaction
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,6 +18,9 @@ data class DatabaseBackup(
     val transactions: List<Transaction>,
     val emergencyFunds: List<EmergencyFundAllocation> = emptyList(),
     val trialStartedAtMs: Long? = null,
+    val budgetFrameworks: List<BudgetFramework> = emptyList(),
+    val frameworkBuckets: List<FrameworkBucket> = emptyList(),
+    val categoryBucketMappings: List<CategoryBucketMapping> = emptyList(),
 )
 
 object JsonBackupHelper {
@@ -25,9 +31,12 @@ object JsonBackupHelper {
         transactions: List<Transaction>,
         emergencyFunds: List<EmergencyFundAllocation> = emptyList(),
         trialStartedAtMs: Long? = null,
+        budgetFrameworks: List<BudgetFramework> = emptyList(),
+        frameworkBuckets: List<FrameworkBucket> = emptyList(),
+        categoryBucketMappings: List<CategoryBucketMapping> = emptyList(),
     ): String {
         val root = JSONObject()
-        root.put("version", 3)
+        root.put("version", 4)
         root.put("exportedAt", java.time.LocalDateTime.now().toString())
         if (trialStartedAtMs != null && trialStartedAtMs > 0L) {
             root.put("trialStartedAtMs", trialStartedAtMs)
@@ -97,6 +106,47 @@ object JsonBackupHelper {
             efArr.put(obj)
         }
         root.put("emergencyFunds", efArr)
+
+        // Budget Frameworks
+        val fwArr = JSONArray()
+        for (fw in budgetFrameworks) {
+            val obj = JSONObject()
+            obj.put("id", fw.id)
+            obj.put("name", fw.name)
+            obj.put("description", fw.description)
+            obj.put("isBuiltIn", fw.isBuiltIn)
+            obj.put("createdAt", fw.createdAt)
+            fwArr.put(obj)
+        }
+        root.put("budgetFrameworks", fwArr)
+
+        // Framework Buckets
+        val bucketArr = JSONArray()
+        for (b in frameworkBuckets) {
+            val obj = JSONObject()
+            obj.put("id", b.id)
+            obj.put("frameworkId", b.frameworkId)
+            obj.put("bucketKey", b.bucketKey)
+            obj.put("name", b.name)
+            obj.put("subtitle", b.subtitle)
+            obj.put("targetPercent", b.targetPercent)
+            obj.put("role", b.role)
+            obj.put("colorHex", b.colorHex)
+            obj.put("sortOrder", b.sortOrder)
+            bucketArr.put(obj)
+        }
+        root.put("frameworkBuckets", bucketArr)
+
+        // Category Bucket Mappings
+        val mapArr = JSONArray()
+        for (m in categoryBucketMappings) {
+            val obj = JSONObject()
+            obj.put("frameworkId", m.frameworkId)
+            obj.put("categoryId", m.categoryId)
+            obj.put("bucketId", m.bucketId)
+            mapArr.put(obj)
+        }
+        root.put("categoryBucketMappings", mapArr)
 
         return root.toString(2)
     }
@@ -185,6 +235,53 @@ object JsonBackupHelper {
             )
         }
 
+        val fwList = mutableListOf<BudgetFramework>()
+        val fwArr = root.optJSONArray("budgetFrameworks") ?: JSONArray()
+        for (i in 0 until fwArr.length()) {
+            val obj = fwArr.getJSONObject(i)
+            fwList.add(
+                BudgetFramework(
+                    id = obj.getString("id"),
+                    name = obj.getString("name"),
+                    description = obj.optString("description", ""),
+                    isBuiltIn = obj.optBoolean("isBuiltIn", false),
+                    createdAt = obj.optString("createdAt", ""),
+                )
+            )
+        }
+
+        val bucketList = mutableListOf<FrameworkBucket>()
+        val bucketArr = root.optJSONArray("frameworkBuckets") ?: JSONArray()
+        for (i in 0 until bucketArr.length()) {
+            val obj = bucketArr.getJSONObject(i)
+            bucketList.add(
+                FrameworkBucket(
+                    id = obj.optLong("id", 0),
+                    frameworkId = obj.getString("frameworkId"),
+                    bucketKey = obj.getString("bucketKey"),
+                    name = obj.getString("name"),
+                    subtitle = obj.optString("subtitle", ""),
+                    targetPercent = obj.optDouble("targetPercent", 0.0),
+                    role = obj.optString("role", "DISCRETIONARY"),
+                    colorHex = obj.optString("colorHex", "#3B82F6"),
+                    sortOrder = obj.optInt("sortOrder", 0),
+                )
+            )
+        }
+
+        val mappingList = mutableListOf<CategoryBucketMapping>()
+        val mapArr = root.optJSONArray("categoryBucketMappings") ?: JSONArray()
+        for (i in 0 until mapArr.length()) {
+            val obj = mapArr.getJSONObject(i)
+            mappingList.add(
+                CategoryBucketMapping(
+                    frameworkId = obj.getString("frameworkId"),
+                    categoryId = obj.getLong("categoryId"),
+                    bucketId = obj.getLong("bucketId"),
+                )
+            )
+        }
+
         return DatabaseBackup(
             version = version,
             exportedAt = exportedAt,
@@ -193,6 +290,9 @@ object JsonBackupHelper {
             transactions = txnList,
             emergencyFunds = efList,
             trialStartedAtMs = trialStartedAtMs,
+            budgetFrameworks = fwList,
+            frameworkBuckets = bucketList,
+            categoryBucketMappings = mappingList,
         )
     }
 }

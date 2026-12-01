@@ -19,8 +19,11 @@ import androidx.room.migration.Migration
         CreditCard::class,
         EmergencyFundAllocation::class,
         Debt::class,
+        BudgetFramework::class,
+        FrameworkBucket::class,
+        CategoryBucketMapping::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -33,6 +36,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun creditCardDao(): CreditCardDao
     abstract fun emergencyFundDao(): EmergencyFundDao
     abstract fun debtDao(): DebtDao
+    abstract fun budgetFrameworkDao(): BudgetFrameworkDao
+    abstract fun frameworkBucketDao(): FrameworkBucketDao
+    abstract fun categoryBucketMappingDao(): CategoryBucketMappingDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
@@ -222,6 +228,77 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `budget_frameworks` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `isBuiltIn` INTEGER NOT NULL,
+                        `createdAt` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `framework_buckets` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `frameworkId` TEXT NOT NULL,
+                        `bucketKey` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `subtitle` TEXT NOT NULL,
+                        `targetPercent` REAL NOT NULL,
+                        `role` TEXT NOT NULL,
+                        `colorHex` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        FOREIGN KEY(`frameworkId`) REFERENCES `budget_frameworks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_framework_buckets_frameworkId` ON `framework_buckets` (`frameworkId`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS `index_framework_buckets_frameworkId_bucketKey` ON `framework_buckets` (`frameworkId`, `bucketKey`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `category_bucket_mappings` (
+                        `frameworkId` TEXT NOT NULL,
+                        `categoryId` INTEGER NOT NULL,
+                        `bucketId` INTEGER NOT NULL,
+                        PRIMARY KEY(`frameworkId`, `categoryId`),
+                        FOREIGN KEY(`frameworkId`) REFERENCES `budget_frameworks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`bucketId`) REFERENCES `framework_buckets`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_category_bucket_mappings_frameworkId` ON `category_bucket_mappings` (`frameworkId`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_category_bucket_mappings_categoryId` ON `category_bucket_mappings` (`categoryId`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_category_bucket_mappings_bucketId` ON `category_bucket_mappings` (`bucketId`)
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -229,7 +306,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "money_manager.db",
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .fallbackToDestructiveMigration()
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {

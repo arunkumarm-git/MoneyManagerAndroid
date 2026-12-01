@@ -16,11 +16,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.moneymanagement.app.data.Account
+import com.moneymanagement.app.ui.common.AmountField
 import com.moneymanagement.app.ui.common.DropdownField
 import com.moneymanagement.app.ui.common.EditSheet
+import com.moneymanagement.app.ui.common.parseValidatedDouble
+import com.moneymanagement.app.ui.common.rememberHapticClick
 import com.moneymanagement.app.ui.common.soundClick
 
-private val ACCOUNT_TYPES = listOf("cash", "bank", "card", "wallet", "other")
+private val ACCOUNT_TYPE_OPTIONS = listOf(
+    "cash" to "Cash",
+    "bank" to "Bank",
+    "card" to "Card",
+    "wallet" to "Wallet",
+    "other" to "Other",
+)
 
 @Composable
 fun AccountDialog(
@@ -29,9 +38,16 @@ fun AccountDialog(
     onSave: (name: String, type: String, initialBalance: Double) -> Unit,
 ) {
     var name by remember { mutableStateOf(account?.name ?: "") }
-    var type by remember { mutableStateOf(account?.type ?: ACCOUNT_TYPES.first()) }
-    var balanceText by remember { mutableStateOf(account?.initialBalance?.toString() ?: "0") }
-    var errorText by remember { mutableStateOf<String?>(null) }
+    var type by remember { mutableStateOf(account?.type ?: ACCOUNT_TYPE_OPTIONS.first().first) }
+    var balanceText by remember {
+        mutableStateOf(
+            account?.initialBalance?.let {
+                if (it % 1.0 == 0.0) it.toLong().toString() else it.toString()
+            } ?: "0"
+        )
+    }
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var balanceError by remember { mutableStateOf<String?>(null) }
 
     EditSheet(onDismiss = onDismiss) { dismiss ->
         Text(
@@ -41,44 +57,50 @@ fun AccountDialog(
 
         OutlinedTextField(
             value = name,
-            onValueChange = { name = it },
+            onValueChange = { name = it; nameError = null },
             label = { Text("Account name") },
-            isError = errorText != null,
+            isError = nameError != null,
+            supportingText = nameError?.let { { Text(it) } },
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         DropdownField(
             label = "Account type",
-            options = ACCOUNT_TYPES,
-            selected = type,
-            onSelect = { type = it },
+            options = ACCOUNT_TYPE_OPTIONS.map { it.second },
+            selected = ACCOUNT_TYPE_OPTIONS.firstOrNull { it.first == type }?.second ?: "Cash",
+            onSelect = { label ->
+                type = ACCOUNT_TYPE_OPTIONS.firstOrNull { it.second == label }?.first ?: "cash"
+            },
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        AmountField(
+            label = "Opening balance",
             value = balanceText,
-            onValueChange = { balanceText = it },
-            label = { Text("Opening balance") },
-            leadingIcon = { Text("₹", style = MaterialTheme.typography.titleMedium) },
+            onValueChange = { balanceText = it; balanceError = null },
+            isError = balanceError != null,
+            supportingText = balanceError,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        if (errorText != null) {
-            Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        val saveAction = rememberHapticClick {
+            val trimmedName = name.trim()
+            val balance = if (balanceText.isBlank()) 0.0 else parseValidatedDouble(balanceText, allowZero = true)
+            nameError = if (trimmedName.isEmpty()) "Enter an account name" else null
+            balanceError = if (balance == null) "Enter a valid opening balance" else null
+            if (nameError == null && balanceError == null && balance != null) {
+                onSave(trimmedName, type, balance)
+                dismiss()
+            }
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(onClick = soundClick(dismiss)) { Text("Cancel") }
             Button(
-                onClick = soundClick {
-                    val balance = balanceText.toDoubleOrNull() ?: 0.0
-                    if (name.isBlank()) {
-                        errorText = "Enter an account name"
-                    } else {
-                        onSave(name.trim(), type, balance)
-                        dismiss()
-                    }
-                },
+                onClick = saveAction,
                 modifier = Modifier.weight(1f),
-            ) { Text("Save") }
+            ) {
+                Text(if (account != null) "Save Changes" else "Add Account")
+            }
         }
     }
 }

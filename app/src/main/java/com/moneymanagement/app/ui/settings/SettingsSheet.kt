@@ -3,40 +3,58 @@ package com.moneymanagement.app.ui.settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Paid
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
-
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,7 +70,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,55 +77,70 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moneymanagement.app.BuildConfig
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.billing.EntitlementStatus
+import com.moneymanagement.app.billing.UnlockedPlanType
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.backup.CsvHelper
+import com.moneymanagement.app.review.InAppReviewManager
 import com.moneymanagement.app.security.BiometricAuthManager
 import com.moneymanagement.app.settings.AppSettings
-import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
-import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.common.ClickSound
 import com.moneymanagement.app.ui.common.EditSheet
+import com.moneymanagement.app.ui.common.findActivity
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.buildPlanPriceSummary
+import com.moneymanagement.app.ui.theme.AmberWarning
+import com.moneymanagement.app.ui.theme.IncomeGreen
+import com.moneymanagement.app.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import com.moneymanagement.app.BuildConfig
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import com.moneymanagement.app.review.InAppReviewManager
-import com.moneymanagement.app.ui.theme.AmberWarning
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsSheet(
     repository: MoneyRepository,
     onDismiss: () -> Unit,
+    onNavigateToAccounts: (() -> Unit)? = null,
     onNavigateToCategories: (() -> Unit)? = null,
+    onNavigateToFramework: (() -> Unit)? = null,
     onNavigateToTutorial: (() -> Unit)? = null,
     onCheckForUpdates: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val soundEnabled by AppSettings.soundEnabled.collectAsState()
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
-    val themeMode by AppSettings.themeMode.collectAsState()
-    val biometricEnabled by AppSettings.biometricLockEnabled.collectAsState()
-    val privacyMode by AppSettings.privacyModeEnabled.collectAsState()
-    val entitlement by EntitlementManager.status.collectAsState()
-    val proPrice by EntitlementManager.formattedProPrice.collectAsState()
+    val soundEnabled by AppSettings.soundEnabled.collectAsStateWithLifecycle()
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val themeMode by AppSettings.themeMode.collectAsStateWithLifecycle()
+    val biometricEnabled by AppSettings.biometricLockEnabled.collectAsStateWithLifecycle()
+    val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
+    val annualOffer by EntitlementManager.annualOffer.collectAsStateWithLifecycle()
+    val lifetimeOffer by EntitlementManager.lifetimeOffer.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
+
+    var expandSmsSection by remember { mutableStateOf(false) }
+    var expandCardAlertsSection by remember { mutableStateOf(false) }
+    var expandBackupSection by remember { mutableStateOf(false) }
+    var expandDangerSection by remember { mutableStateOf(false) }
 
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     var showCsvGuideDialog by remember { mutableStateOf(false) }
@@ -239,7 +271,7 @@ fun SettingsSheet(
 
             // --- Aura Pro & Trial Status Card ---
             ElevatedCard(
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = androidx.compose.material3.CardDefaults.elevatedCardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                 ),
@@ -249,37 +281,99 @@ fun SettingsSheet(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    val priceSummary = buildPlanPriceSummary(
+                        annualPrice = annualOffer?.formattedPrice,
+                        lifetimePrice = lifetimeOffer?.formattedPrice,
+                    )
                     val (statusTitle, statusSubtitle) = when (val s = entitlement) {
-                        is EntitlementStatus.ProUnlocked ->
-                            "Aura Pro · Active Forever" to "All automation, wealth planners, and analytics are unlocked."
+                        is EntitlementStatus.ProUnlocked -> when (s.planType) {
+                            UnlockedPlanType.LIFETIME ->
+                                "Aura Pro · Active Forever" to "All automation, wealth planners, and analytics are unlocked permanently."
+                            UnlockedPlanType.ANNUAL ->
+                                "Aura Pro · Annual Plan" to "Your yearly Pro subscription is active."
+                        }
                         is EntitlementStatus.TrialActive ->
-                            "Aura Pro Trial · ${s.daysLeft} day${if (s.daysLeft == 1) "" else "s"} left" to "All Pro features are unlocked during your 14-day reverse trial."
+                            "Aura Pro Trial · ${s.daysLeft} day${if (s.daysLeft == 1) "" else "s"} left" to
+                                "All Pro features are unlocked during your 14-day reverse trial." +
+                                (priceSummary?.let { " Plans start $it." } ?: "")
                         is EntitlementStatus.FreeTier ->
-                            "Aura Free Plan" to "Unlock auto SMS tracking, wealth planners & 6-month trends once for $proPrice."
+                            "Aura Free Plan" to if (priceSummary != null) {
+                                "Unlock auto SMS tracking, wealth planners & 6-month trends $priceSummary."
+                            } else {
+                                "Unlock auto SMS tracking, wealth planners & 6-month trends with Annual or Lifetime Pro."
+                            }
                     }
                     Text(statusTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(statusSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                    if (entitlement !is EntitlementStatus.ProUnlocked) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Button(
-                                onClick = soundClick {
-                                    onDismiss()
-                                    launchPaywall(ProFeatureHighlight.GENERAL)
-                                },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                Text("Unlock Pro — $proPrice", fontWeight = FontWeight.Bold)
+                    when (val s = entitlement) {
+                        is EntitlementStatus.ProUnlocked -> {
+                            if (s.planType == UnlockedPlanType.ANNUAL) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Button(
+                                        onClick = soundClick {
+                                            onDismiss()
+                                            launchPaywall(ProFeatureHighlight.GENERAL)
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = MaterialTheme.shapes.small,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    ) {
+                                        val lifetimePrice = lifetimeOffer?.formattedPrice
+                                        Text(
+                                            text = lifetimePrice?.let { "Upgrade · $it" } ?: "Upgrade to Lifetime",
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = soundClick { EntitlementManager.openPlaySubscriptionsManagement(context) },
+                                        shape = MaterialTheme.shapes.small,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    ) {
+                                        Text("Manage Plan", maxLines = 1, softWrap = false)
+                                    }
+                                }
+                            } else if (s.isAnnualStillRenewing) {
+                                OutlinedButton(
+                                    onClick = soundClick { EntitlementManager.openPlaySubscriptionsManagement(context) },
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Cancel Old Annual Renewal", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
-                            TextButton(
-                                onClick = soundClick { EntitlementManager.restorePurchases() },
+                        }
+                        else -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Restore")
+                                Button(
+                                    onClick = soundClick {
+                                        onDismiss()
+                                        launchPaywall(ProFeatureHighlight.GENERAL)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = MaterialTheme.shapes.small,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                ) {
+                                    val entryLabel = annualOffer?.formattedPrice?.let { "Pro · From $it/yr" }
+                                        ?: lifetimeOffer?.formattedPrice?.let { "Unlock Pro — $it" }
+                                        ?: "View Pro Plans"
+                                    Text(entryLabel, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextButton(
+                                    onClick = soundClick { EntitlementManager.restorePurchases() },
+                                ) {
+                                    Text("Restore", maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }
@@ -287,7 +381,12 @@ fun SettingsSheet(
             }
 
             // --- Section: Preferences ---
-            Text("Preferences", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Preferences",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() },
+            )
 
             // Button Click Sound
             Row(
@@ -317,15 +416,16 @@ fun SettingsSheet(
                     Icon(Icons.Filled.Paid, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
                     Text("Currency Symbol", style = MaterialTheme.typography.bodyLarge)
                 }
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     AppSettings.supportedCurrencies.forEach { symbol ->
                         FilterChip(
                             selected = currencySymbol == symbol,
                             onClick = soundClick { AppSettings.setCurrencySymbol(symbol) },
-                            label = { Text(symbol, fontWeight = FontWeight.Bold) },
+                            label = { Text(symbol, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
@@ -337,15 +437,16 @@ fun SettingsSheet(
                     Icon(Icons.Filled.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
                     Text("Theme Mode", style = MaterialTheme.typography.bodyLarge)
                 }
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (mode, label) ->
                         FilterChip(
                             selected = themeMode == mode,
                             onClick = soundClick { AppSettings.setThemeMode(mode) },
-                            label = { Text(label) },
+                            label = { Text(label, maxLines = 1, softWrap = false) },
                         )
                     }
                 }
@@ -354,7 +455,13 @@ fun SettingsSheet(
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // --- Section: Security & Privacy ---
-            Text("Security & Privacy", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            // --- Section: Security & Privacy ---
+            Text(
+                "Security & Privacy",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() },
+            )
 
             // Biometric Lock
             Row(
@@ -403,10 +510,8 @@ fun SettingsSheet(
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // --- Section: SMS Auto-Tracking ---
-            Text("SMS Auto-Tracking", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-
-            val smsTrackingEnabled by AppSettings.smsTrackingEnabled.collectAsState()
-            val autoApproveSms by AppSettings.autoApproveSms.collectAsState()
+            val smsTrackingEnabled by AppSettings.smsTrackingEnabled.collectAsStateWithLifecycle()
+            val autoApproveSms by AppSettings.autoApproveSms.collectAsStateWithLifecycle()
             var scanDaysChoice by remember { mutableStateOf(30) }
             var isScanningSms by remember { mutableStateOf(false) }
 
@@ -449,87 +554,98 @@ fun SettingsSheet(
                 }
             }
 
-            // SMS Detection Toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Sms, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
-                    Column {
-                        Text("Read Bank SMS", style = MaterialTheme.typography.bodyLarge)
-                        Text("Automatically detect debit/credit SMS messages locally", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Switch(
-                    checked = smsTrackingEnabled && entitlement.hasProAccess,
-                    onCheckedChange = { checked ->
-                        if (checked && !entitlement.hasProAccess) {
-                            onDismiss()
-                            launchPaywall(ProFeatureHighlight.SMS_TRACKING)
-                            return@Switch
-                        }
-                        if (checked) {
-                            val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
-                                context, android.Manifest.permission.RECEIVE_SMS
-                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-
-                            if (hasPermission) {
-                                AppSettings.setSmsTrackingEnabled(true)
-                            } else {
-                                smsPermissionLauncher.launch(
-                                    arrayOf(
-                                        android.Manifest.permission.RECEIVE_SMS,
-                                        android.Manifest.permission.READ_SMS,
-                                    )
-                                )
-                            }
-                        } else {
-                            AppSettings.setSmsTrackingEnabled(false)
-                        }
-                    },
-                )
+            val smsSummary = when {
+                !entitlement.hasProAccess -> "Pro feature · Tap to configure"
+                smsTrackingEnabled && autoApproveSms -> "On · Instant Auto-Add"
+                smsTrackingEnabled -> "On · Review in SMS Inbox"
+                else -> "Off · Tap to enable"
             }
 
-            // Instant Auto-Approve Toggle (Only visible if SMS Tracking is ON)
-            if (smsTrackingEnabled) {
+            SettingsExpandableCard(
+                title = "SMS Auto-Tracking",
+                summary = smsSummary,
+                icon = Icons.Filled.Sms,
+                expanded = expandSmsSection,
+                onToggle = { expandSmsSection = !expandSmsSection },
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Filled.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
+                        Icon(Icons.Filled.Sms, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
                         Column {
-                            Text("Instant Auto-Add", style = MaterialTheme.typography.bodyLarge)
-                            Text("Log transactions instantly without waiting for review", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Read Bank SMS", style = MaterialTheme.typography.bodyLarge)
+                            Text("Automatically detect debit/credit SMS messages locally", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Switch(
-                        checked = autoApproveSms,
-                        onCheckedChange = { checked -> AppSettings.setAutoApproveSms(checked) },
+                        checked = smsTrackingEnabled && entitlement.hasProAccess,
+                        onCheckedChange = { checked ->
+                            if (checked && !entitlement.hasProAccess) {
+                                onDismiss()
+                                launchPaywall(ProFeatureHighlight.SMS_TRACKING)
+                                return@Switch
+                            }
+                            if (checked) {
+                                val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                                    context, android.Manifest.permission.RECEIVE_SMS
+                                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+                                if (hasPermission) {
+                                    AppSettings.setSmsTrackingEnabled(true)
+                                } else {
+                                    smsPermissionLauncher.launch(
+                                        arrayOf(
+                                            android.Manifest.permission.RECEIVE_SMS,
+                                            android.Manifest.permission.READ_SMS,
+                                        )
+                                    )
+                                }
+                            } else {
+                                AppSettings.setSmsTrackingEnabled(false)
+                            }
+                        },
                     )
                 }
-            }
 
-            // Scan Past SMS Section
-            Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text("Scan Past SMS Messages", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text("Scan previous banking SMS stored on device to extract transactions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    listOf(7, 30, 60, 90).forEach { d ->
-                        FilterChip(
-                            selected = scanDaysChoice == d,
-                            onClick = soundClick { scanDaysChoice = d },
-                            label = { Text("${d}d") },
+                if (smsTrackingEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
+                            Column {
+                                Text("Instant Auto-Add", style = MaterialTheme.typography.bodyLarge)
+                                Text("Log transactions instantly without waiting for review", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Switch(
+                            checked = autoApproveSms,
+                            onCheckedChange = { checked -> AppSettings.setAutoApproveSms(checked) },
                         )
                     }
-                    Spacer(modifier = Modifier.weight(1f))
+                }
+
+                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    Text("Scan Past SMS Messages", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Scan previous banking SMS stored on device to extract transactions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(7, 30, 60, 90).forEach { d ->
+                            FilterChip(
+                                selected = scanDaysChoice == d,
+                                onClick = soundClick { scanDaysChoice = d },
+                                label = { Text("${d}d", maxLines = 1, softWrap = false) },
+                            )
+                        }
+                    }
                     FilledTonalButton(
                         onClick = soundClick {
                             if (!entitlement.hasProAccess) {
@@ -564,80 +680,97 @@ fun SettingsSheet(
                             }
                         },
                         enabled = !isScanningSms,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     ) {
                         if (isScanningSms) {
                             androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Scanning SMS...", maxLines = 1, softWrap = false)
                         } else {
                             Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Scan ($scanDaysChoice d)")
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Scan Past ${scanDaysChoice} Days", maxLines = 1, softWrap = false)
                         }
                     }
                 }
             }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // --- Section: Credit Card Alerts ---
-            Text("Credit Card Alerts & Health", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            val ccAlertsEnabled by AppSettings.creditCardAlertsEnabled.collectAsStateWithLifecycle()
+            val ccDeficitAlertsEnabled by AppSettings.ccDeficitAlertsEnabled.collectAsStateWithLifecycle()
+            val ccUtilThreshold by AppSettings.ccUtilizationThreshold.collectAsStateWithLifecycle()
 
-            val ccAlertsEnabled by AppSettings.creditCardAlertsEnabled.collectAsState()
-            val ccDeficitAlertsEnabled by AppSettings.ccDeficitAlertsEnabled.collectAsState()
-            val ccUtilThreshold by AppSettings.ccUtilizationThreshold.collectAsState()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.CreditCard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text("Credit Card Alerts", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text("Due date, over-limit, & high utilization warnings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Switch(
-                    checked = ccAlertsEnabled && entitlement.hasProAccess,
-                    onCheckedChange = { checked ->
-                        if (checked && !entitlement.hasProAccess) {
-                            onDismiss()
-                            launchPaywall(ProFeatureHighlight.CREDIT_CARDS)
-                        } else {
-                            AppSettings.setCreditCardAlertsEnabled(checked)
-                        }
-                    },
-                )
+            val ccSummary = when {
+                !entitlement.hasProAccess -> "Pro feature · Tap to configure"
+                ccAlertsEnabled -> "On · Warn at $ccUtilThreshold% limit"
+                else -> "Off · Tap to configure"
             }
 
-            if (ccAlertsEnabled) {
+            SettingsExpandableCard(
+                title = "Credit Card Alerts & Health",
+                summary = ccSummary,
+                icon = Icons.Filled.CreditCard,
+                expanded = expandCardAlertsSection,
+                onToggle = { expandCardAlertsSection = !expandCardAlertsSection },
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 36.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Bank Deficit Warning", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text("Warn when bank balance is lower than upcoming card bill", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.CreditCard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text("Credit Card Alerts", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Due date, over-limit, & high utilization warnings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     Switch(
-                        checked = ccDeficitAlertsEnabled,
-                        onCheckedChange = { AppSettings.setCcDeficitAlertsEnabled(it) },
+                        checked = ccAlertsEnabled && entitlement.hasProAccess,
+                        onCheckedChange = { checked ->
+                            if (checked && !entitlement.hasProAccess) {
+                                onDismiss()
+                                launchPaywall(ProFeatureHighlight.CREDIT_CARDS)
+                            } else {
+                                AppSettings.setCreditCardAlertsEnabled(checked)
+                            }
+                        },
                     )
                 }
 
-                Column(modifier = Modifier.fillMaxWidth().padding(start = 36.dp, top = 4.dp)) {
-                    Text("Utilization Warning Threshold", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text("Alert when card balance exceeds this % of limit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(50, 70, 80).forEach { threshold ->
-                            FilterChip(
-                                selected = ccUtilThreshold == threshold,
-                                onClick = soundClick { AppSettings.setCcUtilizationThreshold(threshold) },
-                                label = { Text("$threshold%") },
-                            )
+                if (ccAlertsEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 36.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Bank Deficit Warning", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text("Warn when bank balance is lower than upcoming card bill", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = ccDeficitAlertsEnabled,
+                            onCheckedChange = { AppSettings.setCcDeficitAlertsEnabled(it) },
+                        )
+                    }
+
+                    Column(modifier = Modifier.fillMaxWidth().padding(start = 36.dp, top = 4.dp)) {
+                        Text("Utilization Warning Threshold", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text("Alert when card balance exceeds this % of limit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            listOf(50, 70, 80).forEach { threshold ->
+                                FilterChip(
+                                    selected = ccUtilThreshold == threshold,
+                                    onClick = soundClick { AppSettings.setCcUtilizationThreshold(threshold) },
+                                    label = { Text("$threshold%", maxLines = 1, softWrap = false) },
+                                )
+                            }
                         }
                     }
                 }
@@ -646,7 +779,29 @@ fun SettingsSheet(
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // --- Section: Manage ---
-            Text("Manage", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Manage",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() },
+            )
+
+            if (onNavigateToAccounts != null) {
+                FilledTonalButton(
+                    onClick = soundClick {
+                        onNavigateToAccounts.invoke()
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        Icons.Filled.AccountBalanceWallet,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                    Text("Manage Accounts")
+                }
+            }
 
             FilledTonalButton(
                 onClick = soundClick {
@@ -658,115 +813,124 @@ fun SettingsSheet(
                 Icon(
                     Icons.Filled.Category,
                     contentDescription = null,
-                    modifier = androidx.compose.ui.Modifier.padding(end = 8.dp),
+                    modifier = Modifier.padding(end = 8.dp),
                 )
                 Text("Manage Categories")
+            }
+
+            if (onNavigateToFramework != null) {
+                FilledTonalButton(
+                    onClick = soundClick {
+                        onNavigateToFramework.invoke()
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        Icons.Filled.PieChart,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                    Text("Budget Framework & Safe-to-Spend")
+                }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // --- Section: Data Backup & Portability ---
-            Text("Data & Backup", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            SettingsExpandableCard(
+                title = "Data & Backup",
+                summary = "Backup JSON · Export & Import CSV",
+                icon = Icons.Filled.Backup,
+                expanded = expandBackupSection,
+                onToggle = { expandBackupSection = !expandBackupSection },
             ) {
-                FilledTonalButton(
-                    onClick = soundClick {
-                        if (!entitlement.hasProAccess) {
-                            onDismiss()
-                            launchPaywall(ProFeatureHighlight.BACKUP_RESTORE)
-                        } else {
-                            val fileName = "money_manager_backup_${System.currentTimeMillis()}.json"
-                            exportJsonLauncher.launch(fileName)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                    Text("Backup JSON")
+                    FilledTonalButton(
+                        onClick = soundClick {
+                            if (!entitlement.hasProAccess) {
+                                onDismiss()
+                                launchPaywall(ProFeatureHighlight.BACKUP_RESTORE)
+                            } else {
+                                val fileName = "money_manager_backup_${System.currentTimeMillis()}.json"
+                                exportJsonLauncher.launch(fileName)
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Backup JSON", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+
+                    OutlinedButton(
+                        onClick = soundClick {
+                            if (!entitlement.hasProAccess) {
+                                onDismiss()
+                                launchPaywall(ProFeatureHighlight.BACKUP_RESTORE)
+                            } else {
+                                restoreJsonLauncher.launch(arrayOf("application/json", "*/*"))
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Restore JSON", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
                 }
 
-                OutlinedButton(
-                    onClick = soundClick {
-                        if (!entitlement.hasProAccess) {
-                            onDismiss()
-                            launchPaywall(ProFeatureHighlight.BACKUP_RESTORE)
-                        } else {
-                            restoreJsonLauncher.launch(arrayOf("application/json", "*/*"))
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                    Text("Restore JSON")
+                    FilledTonalButton(
+                        onClick = soundClick {
+                            val fileName = "transactions_${System.currentTimeMillis()}.csv"
+                            exportCsvLauncher.launch(fileName)
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Filled.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Export CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+
+                    OutlinedButton(
+                        onClick = soundClick {
+                            if (!entitlement.hasProAccess) {
+                                onDismiss()
+                                launchPaywall(ProFeatureHighlight.BACKUP_RESTORE)
+                            } else {
+                                showCsvGuideDialog = true
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Import CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilledTonalButton(
-                    onClick = soundClick {
-                        val fileName = "transactions_${System.currentTimeMillis()}.csv"
-                        exportCsvLauncher.launch(fileName)
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Filled.TableChart, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                    Text("Export CSV")
-                }
-
-                OutlinedButton(
-                    onClick = soundClick {
-                        if (!entitlement.hasProAccess) {
-                            onDismiss()
-                            launchPaywall(ProFeatureHighlight.BACKUP_RESTORE)
-                        } else {
-                            showCsvGuideDialog = true
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                    Text("Import CSV")
-                }
-            }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // --- Section: Danger Zone (Reset App) ---
-            Text("Danger Zone", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            SettingsExpandableCard(
+                title = "Danger Zone",
+                summary = "Reset app & erase all local data",
+                icon = Icons.Filled.Warning,
+                expanded = expandDangerSection,
+                onToggle = { expandDangerSection = !expandDangerSection },
+                accentColor = MaterialTheme.colorScheme.error,
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.Warning,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp).padding(end = 4.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        "Fully Reset Application",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
                 Text(
                     "Permanently delete all transactions, accounts, categories, credit cards, emergency funds, and SMS history, restoring default settings.",
                     style = MaterialTheme.typography.bodySmall,
@@ -790,10 +954,15 @@ fun SettingsSheet(
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // --- Section: Help & Tutorials ---
-            Text("Help & Tutorials", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Help & Tutorials",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() },
+            )
 
             ElevatedCard(
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = androidx.compose.material3.CardDefaults.elevatedCardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ),
@@ -844,7 +1013,7 @@ fun SettingsSheet(
                             onDismiss()
                             onNavigateToTutorial?.invoke()
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
                     ) {
                         Text("View")
                     }
@@ -854,14 +1023,18 @@ fun SettingsSheet(
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // --- Section: App Info & Updates ---
-            Text("About & Updates", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "About & Updates",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() },
+            )
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -869,7 +1042,7 @@ fun SettingsSheet(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .background(Color(0xFF10B981), androidx.compose.foundation.shape.CircleShape),
+                                .background(IncomeGreen, CircleShape),
                         )
                         Text("Aura Money", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                     }
@@ -881,70 +1054,44 @@ fun SettingsSheet(
                 }
 
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     FilledTonalButton(
                         onClick = soundClick {
-                            (context as? android.app.Activity)?.let { activity ->
-                                InAppReviewManager.launchReviewFlow(activity)
-                            } ?: InAppReviewManager.openPlayStore(context)
+                            AppSettings.markReviewCompleted()
+                            val hostActivity = context.findActivity()
+                            InAppReviewManager.openPlayStore(hostActivity ?: context)
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = null,
                             tint = AmberWarning,
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .size(16.dp),
+                            modifier = Modifier.size(16.dp),
                         )
-                        Text("Rate Us")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Rate Us", maxLines = 1, softWrap = false)
                     }
 
                     OutlinedButton(
                         onClick = soundClick { onCheckForUpdates() },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.padding(end = 4.dp).size(16.dp))
-                        Text("Update")
+                        Icon(
+                            imageVector = Icons.Filled.SystemUpdate,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Update", maxLines = 1, softWrap = false)
                     }
-                }
-            }
-
-            if (BuildConfig.DEBUG) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                Text("Developer · Trial Simulator", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.tertiary)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = soundClick { EntitlementManager.debugSimulateTrialDay(1) },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Day 1") }
-                    OutlinedButton(
-                        onClick = soundClick { EntitlementManager.debugSimulateTrialDay(12) },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Day 12") }
-                    OutlinedButton(
-                        onClick = soundClick { EntitlementManager.debugSimulateTrialDay(15) },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Day 15") }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = soundClick { EntitlementManager.debugSimulateProUnlocked(true) },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Sim Pro") }
-                    OutlinedButton(
-                        onClick = soundClick { EntitlementManager.debugResetTrial() },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Reset Trial") }
                 }
             }
 
@@ -994,7 +1141,7 @@ fun SettingsSheet(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1019,7 +1166,7 @@ fun SettingsSheet(
                     )
 
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1078,7 +1225,7 @@ fun SettingsSheet(
             text = { Text(errorMsg) },
             confirmButton = {
                 Button(onClick = { fileSizeError = null }) {
-                    Text("OK")
+                    Text("Got It")
                 }
             }
         )
@@ -1099,7 +1246,7 @@ fun SettingsSheet(
                     )
 
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1194,7 +1341,7 @@ fun SettingsSheet(
                     )
                     Text("The following will be permanently erased:")
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -1245,6 +1392,82 @@ fun SettingsSheet(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsExpandableCard(
+    title: String,
+    summary: String,
+    icon: ImageVector,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val reducedMotion = LocalReducedMotion.current
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = containerColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(onClick = soundClick(onToggle))
+                    .semantics(mergeDescendants = true) {}
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (accentColor == MaterialTheme.colorScheme.error) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (reducedMotion) EnterTransition.None else expandVertically() + fadeIn(),
+                exit = if (reducedMotion) ExitTransition.None else shrinkVertically() + fadeOut(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    content = content,
+                )
+            }
+        }
     }
 }
 

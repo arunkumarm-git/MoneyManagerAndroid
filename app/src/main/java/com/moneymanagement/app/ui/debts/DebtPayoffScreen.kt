@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -50,12 +53,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +89,8 @@ import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
+import com.moneymanagement.app.ui.theme.IncomeGreenContainer
+import com.moneymanagement.app.ui.theme.LocalAppColors
 
 private val DEBT_TYPES = listOf(
     "credit_card" to "Credit Card",
@@ -116,11 +121,11 @@ fun DebtPayoffScreen(
         factory = GenericViewModelFactory { DebtPayoffViewModel(repository) }
     )
 
-    val debts by viewModel.debts.collectAsState()
-    val strategy by viewModel.selectedStrategy.collectAsState()
-    val comparison by viewModel.comparison.collectAsState()
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
-    val entitlement by EntitlementManager.status.collectAsState()
+    val debts by viewModel.debts.collectAsStateWithLifecycle()
+    val strategy by viewModel.selectedStrategy.collectAsStateWithLifecycle()
+    val comparison by viewModel.comparison.collectAsStateWithLifecycle()
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -164,11 +169,17 @@ fun DebtPayoffScreen(
             )
         },
     ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
         if (debts.isEmpty()) {
             Box(
                 modifier = Modifier
+                    .widthIn(max = 840.dp)
                     .fillMaxSize()
-                    .padding(innerPadding)
                     .padding(16.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -209,8 +220,8 @@ fun DebtPayoffScreen(
         } else {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                    .widthIn(max = 840.dp)
+                    .fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -234,8 +245,8 @@ fun DebtPayoffScreen(
                             }
                         },
                         labels = mapOf(
-                            "avalanche" to "⚡ Avalanche (Highest APR)",
-                            "snowball" to "⛄ Snowball (Smallest Balance)",
+                            "avalanche" to "⚡ Avalanche",
+                            "snowball" to "⛄ Snowball",
                         ),
                     )
                 }
@@ -316,6 +327,7 @@ fun DebtPayoffScreen(
                 }
             }
         }
+        }
     }
 
     if (showAddDialog) {
@@ -355,19 +367,21 @@ fun DebtPayoffScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StrategyHeroCard(
     comparison: StrategyComparison,
     currentStrategy: DebtPayoffStrategy,
     currencySymbol: String,
 ) {
+    val appColors = LocalAppColors.current
     val activeResult = if (currentStrategy == DebtPayoffStrategy.AVALANCHE) comparison.avalanche else comparison.snowball
     val isAvalanche = currentStrategy == DebtPayoffStrategy.AVALANCHE
-    val cardColor = if (isAvalanche) Color(0xFF1E3A8A) else Color(0xFF0F766E)
+    val cardColor = if (isAvalanche) appColors.proHeroEnd else appColors.proHeroStart
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
     ) {
         Column(
@@ -375,32 +389,36 @@ private fun StrategyHeroCard(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(listOf(cardColor, cardColor.copy(alpha = 0.85f))),
-                    RoundedCornerShape(20.dp),
+                    MaterialTheme.shapes.large,
                 )
                 .padding(20.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     color = Color.White.copy(alpha = 0.2f),
+                    modifier = Modifier.align(Alignment.CenterVertically),
                 ) {
                     Text(
                         text = if (isAvalanche) "⚡ Avalanche Mode" else "⛄ Snowball Mode",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
 
                 if (comparison.interestSavingsDifference > 100.0) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = IncomeGreen.copy(alpha = 0.35f),
+                        modifier = Modifier.align(Alignment.CenterVertically),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -412,7 +430,9 @@ private fun StrategyHeroCard(
                                 "Avalanche saves $currencySymbol ${formatMoney(comparison.interestSavingsDifference, 0)} more",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFA7F3D0),
+                                color = IncomeGreenContainer,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -448,7 +468,7 @@ private fun StrategyHeroCard(
             ) {
                 Surface(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = Color.Black.copy(alpha = 0.25f),
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -464,7 +484,7 @@ private fun StrategyHeroCard(
 
                 Surface(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = Color.Black.copy(alpha = 0.25f),
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -473,7 +493,7 @@ private fun StrategyHeroCard(
                             "$currencySymbol ${formatMoney(activeResult.interestSavedVsMinimumOnly, 0)}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFA7F3D0),
+                            color = IncomeGreenContainer,
                         )
                     }
                 }
@@ -494,7 +514,7 @@ private fun MonthlyBudgetCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -555,6 +575,7 @@ private fun MonthlyBudgetCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActionPlanCard(
     payments: List<com.moneymanagement.app.data.DebtPaymentDetail>,
@@ -565,7 +586,7 @@ private fun ActionPlanCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -587,7 +608,7 @@ private fun ActionPlanCard(
             payments.forEachIndexed { index, p ->
                 val isPriorityTarget = index == 0 && payments.size > 1 && p.amountPaid > (p.interestCharged + 50.0)
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = if (isPriorityTarget) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surface,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -597,18 +618,28 @@ private fun ActionPlanCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(p.debtName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    p.debtName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.align(Alignment.CenterVertically),
+                                )
                                 if (isPriorityTarget) {
-                                    Spacer(modifier = Modifier.width(6.dp))
                                     Surface(
-                                        shape = RoundedCornerShape(4.dp),
+                                        shape = MaterialTheme.shapes.extraSmall,
                                         color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.align(Alignment.CenterVertically),
                                     ) {
                                         Text(
                                             "Target Card",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimary,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         )
                                     }
@@ -643,7 +674,7 @@ private fun DebtCardItem(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -705,7 +736,7 @@ private fun DebtCardItem(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {
                     Text(
@@ -837,7 +868,7 @@ private fun DebtEditSheet(
                 },
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Save")
+                Text(if (debt != null) "Save Changes" else "Add Debt")
             }
         }
     }

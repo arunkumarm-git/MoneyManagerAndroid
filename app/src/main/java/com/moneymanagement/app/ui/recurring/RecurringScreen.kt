@@ -1,5 +1,6 @@
 package com.moneymanagement.app.ui.recurring
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,10 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -44,7 +45,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,18 +55,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.RecurringTransaction
 import com.moneymanagement.app.settings.AppSettings
-import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
-import com.moneymanagement.app.ui.pro.ProFeatureHighlight
-import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.AppDatePickerField
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
@@ -74,6 +73,9 @@ import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import kotlinx.coroutines.launch
@@ -99,17 +101,17 @@ private fun daysUntilLabel(nextDueDateStr: String): String {
 
 private val FREQUENCY_ORDER = listOf("daily", "weekly", "monthly", "yearly")
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun RecurringScreen(
     repository: MoneyRepository,
     onBack: (() -> Unit)? = null,
 ) {
-    val items by repository.recurringTransactions.collectAsState(initial = emptyList())
-    val accounts by repository.accounts.collectAsState(initial = emptyList())
-    val categories by repository.categories.collectAsState(initial = emptyList())
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
-    val entitlement by EntitlementManager.status.collectAsState()
+    val items by repository.recurringTransactions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val categories by repository.categories.collectAsStateWithLifecycle(initialValue = emptyList())
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
     val scope = rememberCoroutineScope()
 
@@ -119,6 +121,14 @@ fun RecurringScreen(
 
     val gateRecurringEdit: (() -> Unit) -> Unit = { action ->
         if (entitlement.hasProAccess) action() else launchPaywall(ProFeatureHighlight.RECURRING)
+    }
+
+    val accountById = remember(accounts) { accounts.associateBy { it.id } }
+    val categoryById = remember(categories) { categories.associateBy { it.id } }
+    val grouped = remember(items) {
+        FREQUENCY_ORDER
+            .mapNotNull { freq -> items.filter { it.frequency == freq }.takeIf { it.isNotEmpty() }?.let { freq to it } }
+            .toMap()
     }
 
     Scaffold(
@@ -143,75 +153,82 @@ fun RecurringScreen(
             )
         },
     ) { innerPadding ->
-        if (items.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (!entitlement.hasProAccess) {
-                    ProPausedBanner(
-                        title = "Recurring Auto-Apply · Pro",
-                        subtitle = "Unlock Pro to schedule automated recurring bills, rent, and salary.",
-                        onUnlockClick = { launchPaywall(ProFeatureHighlight.RECURRING) },
-                    )
-                }
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyState(
-                        icon = Icons.Filled.Autorenew,
-                        title = "No recurring transactions",
-                        subtitle = "Set up recurring rent, salary, Netflix, utility bills, or subscriptions!",
-                    )
-                }
-            }
-        } else {
-            // Group by frequency in canonical order
-            val grouped = FREQUENCY_ORDER
-                .mapNotNull { freq -> items.filter { it.frequency == freq }.takeIf { it.isNotEmpty() }?.let { freq to it } }
-                .toMap()
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (!entitlement.hasProAccess) {
-                    item(key = "pro-paused-banner") {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (items.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 840.dp)
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!entitlement.hasProAccess) {
                         ProPausedBanner(
-                            title = "Recurring Auto-Apply Paused",
-                            subtitle = "Saved rules are preserved. Unlock Pro to resume automatic logging and edit rules.",
+                            title = "Recurring Auto-Apply · Pro",
+                            subtitle = "Unlock Pro to schedule automated recurring bills, rent, and salary.",
                             onUnlockClick = { launchPaywall(ProFeatureHighlight.RECURRING) },
                         )
                     }
-                }
-                grouped.forEach { (freq, freqItems) ->
-                    item(key = "header-$freq") {
-                        SectionHeader(
-                            title = freq.replaceFirstChar { it.uppercase() },
-                            modifier = Modifier.padding(vertical = 6.dp),
-                        )
-                    }
-                    items(freqItems, key = { it.id }) { item ->
-                        val acc = accounts.find { it.id == item.accountId }
-                        val cat = categories.find { it.id == item.categoryId }
-                        RecurringCard(
-                            item = item,
-                            accountName = acc?.name ?: "Account",
-                            categoryName = cat?.name ?: item.type.replaceFirstChar { it.uppercase() },
-                            currencySymbol = currencySymbol,
-                            onToggleActive = { active ->
-                                gateRecurringEdit {
-                                    scope.launch { repository.toggleRecurringActive(item.id, active) }
-                                }
-                            },
-                            onEdit = { gateRecurringEdit { editingItem = item } },
-                            onDelete = { deletingItem = item },
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        EmptyState(
+                            icon = Icons.Filled.Autorenew,
+                            title = "No recurring transactions",
+                            subtitle = "Automate rent, salary, subscriptions, and regular utility bills.",
+                            actionLabel = "Add Rule",
+                            onAction = { gateRecurringEdit { showAddDialog = true } },
                         )
                     }
                 }
-                item { Spacer(modifier = Modifier.height(72.dp)) }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .widthIn(max = 840.dp)
+                        .fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!entitlement.hasProAccess) {
+                        item(key = "pro-paused-banner") {
+                            ProPausedBanner(
+                                title = "Recurring Auto-Apply Paused",
+                                subtitle = "Saved rules are preserved. Unlock Pro to resume automatic logging and edit rules.",
+                                onUnlockClick = { launchPaywall(ProFeatureHighlight.RECURRING) },
+                            )
+                        }
+                    }
+                    grouped.forEach { (freq, freqItems) ->
+                        item(key = "header-$freq") {
+                            SectionHeader(
+                                title = freq.replaceFirstChar { it.uppercase() },
+                                modifier = Modifier.padding(vertical = 6.dp),
+                            )
+                        }
+                        items(freqItems, key = { it.id }) { item ->
+                            val acc = accountById[item.accountId]
+                            val cat = categoryById[item.categoryId]
+                            RecurringCard(
+                                item = item,
+                                accountName = acc?.name ?: "Account",
+                                categoryName = cat?.name ?: item.type.replaceFirstChar { it.uppercase() },
+                                currencySymbol = currencySymbol,
+                                onToggleActive = { active ->
+                                    gateRecurringEdit {
+                                        scope.launch { repository.toggleRecurringActive(item.id, active) }
+                                    }
+                                },
+                                onEdit = { gateRecurringEdit { editingItem = item } },
+                                onDelete = { deletingItem = item },
+                                modifier = Modifier.animateItemPlacement(),
+                            )
+                        }
+                    }
+                    item(key = "fab_spacer") { Spacer(modifier = Modifier.height(72.dp)) }
+                }
             }
         }
     }
@@ -293,6 +310,7 @@ private fun RecurringCard(
     onToggleActive: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
@@ -302,20 +320,19 @@ private fun RecurringCard(
         ExpenseRed.copy(alpha = 0.7f) to ExpenseRed
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // Left accent border with gradient
+            // Left accent border clipped cleanly by Card shape
             Box(
                 modifier = Modifier
                     .width(4.dp)
                     .height(88.dp)
-                    .background(
-                        Brush.verticalGradient(listOf(accentStart, accentEnd)),
-                        RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
-                    ),
+                    .background(Brush.verticalGradient(listOf(accentStart, accentEnd))),
             )
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp).fillMaxWidth(),
@@ -359,11 +376,10 @@ private fun RecurringCard(
                         Switch(
                             checked = item.isActive,
                             onCheckedChange = { onToggleActive(it) },
-                            modifier = Modifier.size(width = 44.dp, height = 28.dp),
                         )
                         Box {
-                            IconButton(onClick = soundClick { showMenu = true }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "Options", modifier = Modifier.size(18.dp))
+                            IconButton(onClick = soundClick { showMenu = true }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Options", modifier = Modifier.size(20.dp))
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                                 DropdownMenuItem(
@@ -396,7 +412,7 @@ private fun RecurringCard(
                 ) {
                     // Countdown label
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Text(
@@ -407,7 +423,7 @@ private fun RecurringCard(
                     }
                     if (item.autoApply) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = MaterialTheme.shapes.extraSmall,
                             color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
                             Text(

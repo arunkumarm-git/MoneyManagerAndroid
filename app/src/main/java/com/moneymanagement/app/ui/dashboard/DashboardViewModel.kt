@@ -8,6 +8,7 @@ import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.EmergencyFundAnalysis
+import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.settings.AppSettings
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class DashboardUiState(
+    val isLoading: Boolean = true,
     val totalBalance: Double = 0.0,
     val monthIncome: Double = 0.0,
     val monthExpense: Double = 0.0,
@@ -31,6 +33,8 @@ data class DashboardUiState(
     val creditCards: List<CreditCard> = emptyList(),
     val emergencyAnalysis: EmergencyFundAnalysis? = null,
     val emergencyFundsCount: Int = 0,
+    val frameworkSnapshot: FrameworkMonthlySnapshot? = null,
+    val isFrameworkConfigured: Boolean = false,
 )
 
 class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() {
@@ -43,7 +47,9 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         AppSettings.emergencyTargetMonths,
         AppSettings.emergencyCustomTarget,
         AppSettings.emergencyExpenseOverride,
-    ) { args: Array<Any> ->
+        repository.observeCurrentMonthFrameworkSnapshot(),
+        AppSettings.isFrameworkConfigured,
+    ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val accounts = args[0] as List<Account>
         @Suppress("UNCHECKED_CAST")
@@ -57,6 +63,8 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         val targetMonths = args[5] as Int
         val customTarget = args[6] as Double
         val expenseOverride = args[7] as Double
+        val fwSnapshot = args[8] as FrameworkMonthlySnapshot?
+        val isFrameworkConfigured = args[9] as Boolean
 
         val today = LocalDate.now()
         val total = Calculations.totalBalance(accounts, txns)
@@ -74,6 +82,7 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         )
 
         DashboardUiState(
+            isLoading = false,
             totalBalance = total,
             monthIncome = income,
             monthExpense = expense,
@@ -86,6 +95,8 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
             creditCards = cards,
             emergencyAnalysis = efAnalysis,
             emergencyFundsCount = emergencyFunds.size,
+            frameworkSnapshot = fwSnapshot,
+            isFrameworkConfigured = isFrameworkConfigured,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardUiState())
 
@@ -101,6 +112,22 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
     ) {
         viewModelScope.launch {
             repository.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+        }
+    }
+
+    fun updateTransaction(
+        id: Long,
+        accountId: Long?,
+        type: String,
+        amount: Double,
+        txnDate: String,
+        categoryId: Long?,
+        toAccountId: Long?,
+        creditCardId: Long? = null,
+        note: String,
+    ) {
+        viewModelScope.launch {
+            repository.updateTransaction(id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
         }
     }
 }

@@ -23,13 +23,14 @@ class MoneyManagerApplication : Application() {
         super.onCreate()
         // Initialize EntitlementManager before AppSettings.init() so legacy-user detection runs accurately
         EntitlementManager.init(this)
+        AppSettings.init(this)
 
         val db = AppDatabase.getInstance(this)
         repository = MoneyRepository(db)
         applicationScope.launch {
             try {
                 repository.seedDefaultsIfNeeded()
-                EntitlementManager.refreshWithDatabaseAsync(repository)
+                EntitlementManager.refreshWithDatabase(repository)
                 repository.processDueRecurringTransactions()
             } catch (e: Exception) {
                 android.util.Log.e("MoneyManagerApp", "Startup initialization error", e)
@@ -38,8 +39,8 @@ class MoneyManagerApplication : Application() {
 
         NotificationHelper.createChannel(this)
         ReminderScheduler.scheduleDailyReminders(this)
+        EntitlementManager.syncTrialReminderSchedule()
 
-        AppSettings.init(this)
         ClickSound.init(this)
     }
 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CreditCard
+import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.SmsInbox
 import com.moneymanagement.app.sms.SmsSyncManager
@@ -47,6 +48,9 @@ class SmsInboxViewModel(private val repository: MoneyRepository) : ViewModel() {
 
     val creditCards: StateFlow<List<CreditCard>> = repository.creditCards
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val frameworkSnapshot: StateFlow<FrameworkMonthlySnapshot?> = repository.observeCurrentMonthFrameworkSnapshot()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun setScanDays(days: Int) {
         _selectedScanDays.value = days

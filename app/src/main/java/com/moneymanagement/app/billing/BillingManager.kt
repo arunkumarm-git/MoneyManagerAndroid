@@ -2,6 +2,7 @@ package com.moneymanagement.app.billing
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
@@ -13,6 +14,7 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import com.android.billingclient.api.UnfetchedProduct
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,34 +23,109 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
+
+enum class ProPlanOption {
+    ANNUAL,
+    LIFETIME,
+}
+
+data class PlanOfferUi(
+    val option: ProPlanOption,
+    val formattedPrice: String,
+    val priceAmountMicros: Long,
+)
+
+enum class OfferUnavailableReason {
+    NOT_FOUND,
+    NO_ELIGIBLE_OFFER,
+    PLAY_UNAVAILABLE,
+    ERROR,
+}
+
+sealed interface OfferLoadState {
+    data object Loading : OfferLoadState
+    data class Loaded(val offer: PlanOfferUi) : OfferLoadState
+    data class Unavailable(
+        val reason: OfferUnavailableReason,
+        val message: String,
+        val isRetryable: Boolean = true,
+    ) : OfferLoadState
+}
+
+data class BillingNotice(
+    val message: String,
+    val id: Long,
+)
+
+data class VerifiedPurchaseState(
+    val hasLifetime: Boolean = false,
+    val hasAnnual: Boolean = false,
+    val isAnnualAutoRenewing: Boolean = false,
+) {
+    val hasAnyPro: Boolean get() = hasLifetime || hasAnnual
+}
 
 /**
- * Handles Google Play Billing for the one-time Aura Pro lifetime unlock.
+ * Handles Google Play Billing for Aura Pro across both the Annual Subscription
+ * (`ProductType.SUBS`) and One-Time Lifetime Unlock (`ProductType.INAPP`).
  * Communicates with Google Play Store via Binder IPC (no INTERNET permission required).
  */
 class BillingManager(
     context: Context,
-    private val onProStatusVerified: (isOwned: Boolean) -> Unit,
+    private val onPurchaseStateVerified: (VerifiedPurchaseState) -> Unit,
 ) : PurchasesUpdatedListener {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val purchaseLock = Any()
+    private val noticeCounter = AtomicLong(0L)
 
-    private val _formattedPrice = MutableStateFlow(DEFAULT_DISPLAY_PRICE)
-    val formattedPrice: StateFlow<String> = _formattedPrice.asStateFlow()
+    private val _lifetimeOffer = MutableStateFlow<PlanOfferUi?>(null)
+    val lifetimeOffer: StateFlow<PlanOfferUi?> = _lifetimeOffer.asStateFlow()
+
+    private val _annualOffer = MutableStateFlow<PlanOfferUi?>(null)
+    val annualOffer: StateFlow<PlanOfferUi?> = _annualOffer.asStateFlow()
+
+    private val _lifetimeOfferState = MutableStateFlow<OfferLoadState>(OfferLoadState.Loading)
+    val lifetimeOfferState: StateFlow<OfferLoadState> = _lifetimeOfferState.asStateFlow()
+
+    private val _annualOfferState = MutableStateFlow<OfferLoadState>(OfferLoadState.Loading)
+    val annualOfferState: StateFlow<OfferLoadState> = _annualOfferState.asStateFlow()
 
     private val _isPurchasePending = MutableStateFlow(false)
     val isPurchasePending: StateFlow<Boolean> = _isPurchasePending.asStateFlow()
 
-    private val _billingNotice = MutableStateFlow<String?>(null)
-    val billingNotice: StateFlow<String?> = _billingNotice.asStateFlow()
+    private val _billingNotice = MutableStateFlow<BillingNotice?>(null)
+    val billingNotice: StateFlow<BillingNotice?> = _billingNotice.asStateFlow()
 
     @Volatile
-    private var proProductDetails: ProductDetails? = null
+    private var lifetimeDetails: ProductDetails? = null
+    @Volatile
+    private var lifetimeOfferToken: String? = null
+    @Volatile
+    private var annualDetails: ProductDetails? = null
+    @Volatile
+    private var annualOfferToken: String? = null
+
+    @Volatile
+    private var isQueryingLifetime = false
+    @Volatile
+    private var isQueryingAnnual = false
+    private var lifetimeRetryCount = 0
+    private var annualRetryCount = 0
+
+    private var inAppQueried = false
+    private var subsQueried = false
+    private var inAppPurchasesCache: List<Purchase> = emptyList()
+    private var subsPurchasesCache: List<Purchase> = emptyList()
+    private var lastVerifiedState = VerifiedPurchaseState()
+
     private var reconnectAttempt = 0
     private var isConnecting = false
 
     private val billingClient: BillingClient = BillingClient.newBuilder(context.applicationContext)
         .setListener(this)
+        .enableAutoServiceReconnection()
         .enablePendingPurchases(
             PendingPurchasesParams.newBuilder()
                 .enableOneTimeProducts()
@@ -56,9 +133,13 @@ class BillingManager(
         )
         .build()
 
+    private fun postNotice(message: String) {
+        _billingNotice.value = BillingNotice(message = message, id = noticeCounter.incrementAndGet())
+    }
+
     fun connectAndQuery() {
         if (billingClient.isReady) {
-            queryProductDetails()
+            queryMissingProductDetails(resetRetries = false)
             queryExistingPurchases(userInitiatedRestore = false)
             return
         }
@@ -70,8 +151,18 @@ class BillingManager(
                 isConnecting = false
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     reconnectAttempt = 0
-                    queryProductDetails()
+                    queryMissingProductDetails(resetRetries = true)
                     queryExistingPurchases(userInitiatedRestore = false)
+                } else {
+                    Log.w(TAG, "Billing setup failed: code=${result.responseCode}, msg=${result.debugMessage}")
+                    val retryable = isRetryableResponseCode(result.responseCode)
+                    if (retryable && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
+                        scheduleReconnect()
+                    } else {
+                        val failure = classifyBillingFailure(result.responseCode, result.debugMessage, planLabel = "Aura Pro")
+                        if (_lifetimeOffer.value == null) _lifetimeOfferState.value = failure
+                        if (_annualOffer.value == null) _annualOfferState.value = failure
+                    }
                 }
             }
 
@@ -82,39 +173,82 @@ class BillingManager(
         })
     }
 
-    fun launchPurchaseFlow(activity: Activity) {
+    fun refreshProductDetailsIfNeeded() {
+        if (_lifetimeOffer.value != null && lifetimeDetails != null &&
+            _annualOffer.value != null && annualDetails != null
+        ) {
+            return
+        }
+        if (billingClient.isReady) {
+            queryMissingProductDetails(resetRetries = true)
+        } else {
+            connectAndQuery()
+        }
+    }
+
+    fun retryProductDetails() {
+        if (_lifetimeOffer.value == null) {
+            _lifetimeOfferState.value = OfferLoadState.Loading
+        }
+        if (_annualOffer.value == null) {
+            _annualOfferState.value = OfferLoadState.Loading
+        }
+        reconnectAttempt = 0
+        if (billingClient.isReady) {
+            queryMissingProductDetails(resetRetries = true)
+        } else {
+            connectAndQuery()
+        }
+    }
+
+    fun launchPurchaseFlow(activity: Activity, plan: ProPlanOption = ProPlanOption.LIFETIME) {
         if (!billingClient.isReady) {
-            _billingNotice.value = "Connecting to Google Play Store. Please try again in a moment."
+            postNotice("Connecting to Google Play Store. Please try again in a moment.")
             connectAndQuery()
             return
         }
 
-        val details = proProductDetails
-        if (details == null) {
-            _billingNotice.value = "Loading price from Google Play. Please tap Unlock again."
-            queryProductDetails()
+        if (plan == ProPlanOption.ANNUAL && synchronized(purchaseLock) { lastVerifiedState.hasLifetime }) {
+            postNotice("You already own Aura Pro Lifetime.")
             return
         }
 
-        val productParams = BillingFlowParams.ProductDetailsParams.newBuilder()
+        val (details, offerToken, offerUi, loadState) = when (plan) {
+            ProPlanOption.LIFETIME -> Quad(lifetimeDetails, lifetimeOfferToken, _lifetimeOffer.value, _lifetimeOfferState.value)
+            ProPlanOption.ANNUAL -> Quad(annualDetails, annualOfferToken, _annualOffer.value, _annualOfferState.value)
+        }
+
+        if (details == null || offerUi == null || (plan == ProPlanOption.ANNUAL && offerToken.isNullOrBlank())) {
+            val noticeMsg = when (loadState) {
+                is OfferLoadState.Unavailable -> loadState.message
+                else -> "Loading price from Google Play. Please tap again in a moment."
+            }
+            postNotice(noticeMsg)
+            retryProductDetails()
+            return
+        }
+
+        val productParamsBuilder = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(details)
-            .build()
+        offerToken?.takeIf { it.isNotBlank() }?.let { token ->
+            productParamsBuilder.setOfferToken(token)
+        }
 
         val flowParams = BillingFlowParams.newBuilder()
-            .setProductDetailsParamsList(listOf(productParams))
+            .setProductDetailsParamsList(listOf(productParamsBuilder.build()))
             .build()
 
         val result = billingClient.launchBillingFlow(activity, flowParams)
         if (result.responseCode != BillingClient.BillingResponseCode.OK &&
             result.responseCode != BillingClient.BillingResponseCode.USER_CANCELED
         ) {
-            _billingNotice.value = "Could not start Play Store checkout (${result.debugMessage.ifBlank { "Error ${result.responseCode}" }})."
+            postNotice("Could not start Play Store checkout (${result.debugMessage.ifBlank { "Error ${result.responseCode}" }}).")
         }
     }
 
     fun restorePurchases() {
         if (!billingClient.isReady) {
-            _billingNotice.value = "Connecting to Google Play to check purchases..."
+            postNotice("Connecting to Google Play to check purchases...")
             connectAndQuery()
             return
         }
@@ -129,7 +263,7 @@ class BillingManager(
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> {
                 if (!purchases.isNullOrEmpty()) {
-                    handlePurchases(purchases, userInitiatedRestore = false)
+                    handleUpdatedPurchases(purchases)
                 }
             }
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
@@ -139,85 +273,417 @@ class BillingManager(
                 // No intrusive message needed on cancel
             }
             else -> {
-                _billingNotice.value = "Purchase did not complete (${result.debugMessage.ifBlank { "Code ${result.responseCode}" }})."
+                postNotice("Purchase did not complete (${result.debugMessage.ifBlank { "Code ${result.responseCode}" }}).")
             }
         }
     }
 
-    private fun queryProductDetails() {
-        val productList = listOf(
-            QueryProductDetailsParams.Product.newBuilder()
-                .setProductId(PRO_PRODUCT_ID)
-                .setProductType(BillingClient.ProductType.INAPP)
-                .build()
+    private fun queryMissingProductDetails(resetRetries: Boolean) {
+        if (lifetimeDetails == null || _lifetimeOffer.value == null) {
+            queryOneTimeProductDetails(resetRetries = resetRetries)
+        }
+        if (annualDetails == null || _annualOffer.value == null) {
+            querySubscriptionProductDetails(resetRetries = resetRetries)
+        }
+    }
+
+    private fun scheduleQueryRetry(
+        isLifetime: Boolean,
+        retryAction: () -> Unit,
+    ): Boolean {
+        val currentRetry = if (isLifetime) lifetimeRetryCount else annualRetryCount
+        if (currentRetry >= MAX_QUERY_RETRIES) return false
+        val delayMs = 1500L * (1 shl currentRetry)
+        if (isLifetime) lifetimeRetryCount++ else annualRetryCount++
+        scope.launch {
+            delay(delayMs)
+            if (billingClient.isReady) retryAction()
+        }
+        return true
+    }
+
+    private fun handleQueryError(
+        isLifetime: Boolean,
+        billingResult: BillingResult,
+        planLabel: String,
+        cachedOffer: PlanOfferUi?,
+        stateFlow: MutableStateFlow<OfferLoadState>,
+        retryAction: () -> Unit,
+    ) {
+        Log.w(TAG, "$planLabel query failed: code=${billingResult.responseCode}, msg=${billingResult.debugMessage}")
+        if (isRetryableResponseCode(billingResult.responseCode) && scheduleQueryRetry(isLifetime, retryAction)) {
+            return
+        }
+        if (cachedOffer == null) {
+            stateFlow.value = classifyBillingFailure(
+                responseCode = billingResult.responseCode,
+                debugMessage = billingResult.debugMessage,
+                planLabel = planLabel,
+            )
+        }
+    }
+
+    private fun handleMissingProduct(
+        isLifetime: Boolean,
+        productId: String,
+        planLabel: String,
+        unfetchedList: List<UnfetchedProduct>,
+        offerFlow: MutableStateFlow<PlanOfferUi?>,
+        stateFlow: MutableStateFlow<OfferLoadState>,
+        clearCachedDetails: () -> Unit,
+        retryAction: () -> Unit,
+    ) {
+        val unfetched = unfetchedList.firstOrNull { it.productId == productId }
+        Log.w(TAG, "$planLabel missing; unfetchedStatus=${unfetched?.statusCode}, unfetched=$unfetched")
+        if ((unfetched == null || unfetched.statusCode == UnfetchedProduct.StatusCode.UNKNOWN) &&
+            scheduleQueryRetry(isLifetime, retryAction)
+        ) {
+            return
+        }
+        clearCachedDetails()
+        offerFlow.value = null
+        stateFlow.value = classifyUnfetchedProduct(
+            statusCode = unfetched?.statusCode,
+            planLabel = planLabel,
         )
-        val params = QueryProductDetailsParams.newBuilder()
-            .setProductList(productList)
+    }
+
+    private fun queryOneTimeProductDetails(resetRetries: Boolean = false) {
+        if (resetRetries) lifetimeRetryCount = 0
+        if (isQueryingLifetime) return
+        isQueryingLifetime = true
+        if (_lifetimeOffer.value == null) {
+            _lifetimeOfferState.value = OfferLoadState.Loading
+        }
+
+        val params = buildQueryProductParams(LIFETIME_PRODUCT_ID, BillingClient.ProductType.INAPP)
+        billingClient.queryProductDetailsAsync(params) { billingResult, result ->
+            isQueryingLifetime = false
+            if (billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
+                handleQueryError(
+                    isLifetime = true,
+                    billingResult = billingResult,
+                    planLabel = "Lifetime Pro",
+                    cachedOffer = _lifetimeOffer.value,
+                    stateFlow = _lifetimeOfferState,
+                    retryAction = { queryOneTimeProductDetails(resetRetries = false) },
+                )
+                return@queryProductDetailsAsync
+            }
+
+            val match = result.productDetailsList.firstOrNull { it.productId == LIFETIME_PRODUCT_ID }
+            if (match == null) {
+                handleMissingProduct(
+                    isLifetime = true,
+                    productId = LIFETIME_PRODUCT_ID,
+                    planLabel = "Lifetime Pro",
+                    unfetchedList = result.unfetchedProductList,
+                    offerFlow = _lifetimeOffer,
+                    stateFlow = _lifetimeOfferState,
+                    clearCachedDetails = {
+                        lifetimeDetails = null
+                        lifetimeOfferToken = null
+                    },
+                    retryAction = { queryOneTimeProductDetails(resetRetries = false) },
+                )
+                return@queryProductDetailsAsync
+            }
+
+            val candidates = match.oneTimePurchaseOfferDetailsList
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOfNotNull(match.oneTimePurchaseOfferDetails)
+            val preferred = selectPreferredOffer(
+                candidates.map { offer ->
+                    OneTimeOfferCandidate(
+                        formattedPrice = offer.formattedPrice,
+                        priceAmountMicros = offer.priceAmountMicros,
+                        offerToken = offer.offerToken,
+                    )
+                }
+            )
+            if (preferred == null) {
+                Log.w(TAG, "Lifetime product returned without eligible offer details: $match")
+                lifetimeDetails = null
+                lifetimeOfferToken = null
+                _lifetimeOffer.value = null
+                _lifetimeOfferState.value = OfferLoadState.Unavailable(
+                    reason = OfferUnavailableReason.NO_ELIGIBLE_OFFER,
+                    message = "Lifetime offer is not available for this account or region right now.",
+                    isRetryable = true,
+                )
+                return@queryProductDetailsAsync
+            }
+
+            lifetimeDetails = match
+            lifetimeOfferToken = preferred.offerToken?.takeIf { it.isNotBlank() }
+            val offerUi = PlanOfferUi(
+                option = ProPlanOption.LIFETIME,
+                formattedPrice = preferred.formattedPrice,
+                priceAmountMicros = preferred.priceAmountMicros,
+            )
+            _lifetimeOffer.value = offerUi
+            _lifetimeOfferState.value = OfferLoadState.Loaded(offerUi)
+        }
+    }
+
+    private fun querySubscriptionProductDetails(resetRetries: Boolean = false) {
+        if (resetRetries) annualRetryCount = 0
+        if (isQueryingAnnual) return
+        isQueryingAnnual = true
+        if (_annualOffer.value == null) {
+            _annualOfferState.value = OfferLoadState.Loading
+        }
+
+        val params = buildQueryProductParams(ANNUAL_PRODUCT_ID, BillingClient.ProductType.SUBS)
+        billingClient.queryProductDetailsAsync(params) { billingResult, result ->
+            isQueryingAnnual = false
+            if (billingResult.responseCode != BillingClient.BillingResponseCode.OK) {
+                handleQueryError(
+                    isLifetime = false,
+                    billingResult = billingResult,
+                    planLabel = "Annual Pro",
+                    cachedOffer = _annualOffer.value,
+                    stateFlow = _annualOfferState,
+                    retryAction = { querySubscriptionProductDetails(resetRetries = false) },
+                )
+                return@queryProductDetailsAsync
+            }
+
+            val match = result.productDetailsList.firstOrNull { it.productId == ANNUAL_PRODUCT_ID }
+            if (match == null) {
+                handleMissingProduct(
+                    isLifetime = false,
+                    productId = ANNUAL_PRODUCT_ID,
+                    planLabel = "Annual Pro",
+                    unfetchedList = result.unfetchedProductList,
+                    offerFlow = _annualOffer,
+                    stateFlow = _annualOfferState,
+                    clearCachedDetails = {
+                        annualDetails = null
+                        annualOfferToken = null
+                    },
+                    retryAction = { querySubscriptionProductDetails(resetRetries = false) },
+                )
+                return@queryProductDetailsAsync
+            }
+
+            val candidates = match.subscriptionOfferDetails.orEmpty().mapNotNull { offer ->
+                val phaseList = offer.pricingPhases.pricingPhaseList
+                val displayPhase = phaseList.firstOrNull { it.priceAmountMicros > 0L && it.formattedPrice.isNotBlank() }
+                    ?: phaseList.lastOrNull { it.formattedPrice.isNotBlank() }
+                    ?: return@mapNotNull null
+                SubscriptionOfferCandidate(
+                    basePlanId = offer.basePlanId,
+                    offerId = offer.offerId,
+                    formattedPrice = displayPhase.formattedPrice,
+                    priceAmountMicros = displayPhase.priceAmountMicros,
+                    billingPeriod = displayPhase.billingPeriod,
+                    offerToken = offer.offerToken,
+                )
+            }
+            val preferred = selectPreferredSubscriptionOffer(candidates)
+            if (preferred == null) {
+                Log.w(TAG, "Annual product returned without eligible subscription offer: $match")
+                annualDetails = null
+                annualOfferToken = null
+                _annualOffer.value = null
+                _annualOfferState.value = OfferLoadState.Unavailable(
+                    reason = OfferUnavailableReason.NO_ELIGIBLE_OFFER,
+                    message = "Annual plan is not available for this account or region right now.",
+                    isRetryable = true,
+                )
+                return@queryProductDetailsAsync
+            }
+
+            annualDetails = match
+            annualOfferToken = preferred.offerToken.takeIf { it.isNotBlank() }
+            val offerUi = PlanOfferUi(
+                option = ProPlanOption.ANNUAL,
+                formattedPrice = preferred.formattedPrice,
+                priceAmountMicros = preferred.priceAmountMicros,
+            )
+            _annualOffer.value = offerUi
+            _annualOfferState.value = OfferLoadState.Loaded(offerUi)
+        }
+    }
+
+    private fun buildQueryProductParams(productId: String, productType: String): QueryProductDetailsParams =
+        QueryProductDetailsParams.newBuilder()
+            .setProductList(
+                listOf(
+                    QueryProductDetailsParams.Product.newBuilder()
+                        .setProductId(productId)
+                        .setProductType(productType)
+                        .build()
+                )
+            )
             .build()
 
-        billingClient.queryProductDetailsAsync(params) { billingResult, productDetailsList ->
-            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                val match = productDetailsList.firstOrNull { it.productId == PRO_PRODUCT_ID }
-                if (match != null) {
-                    proProductDetails = match
-                    match.oneTimePurchaseOfferDetails?.formattedPrice?.let { price ->
-                        _formattedPrice.value = price
-                    }
-                }
-            }
-        }
+    private class RestoreBatch(val userInitiatedRestore: Boolean) {
+        var completedCount = 0
+        var anyError = false
     }
 
     private fun queryExistingPurchases(userInitiatedRestore: Boolean) {
+        val batch = RestoreBatch(userInitiatedRestore)
+        queryPurchasesForType(BillingClient.ProductType.INAPP, batch)
+        queryPurchasesForType(BillingClient.ProductType.SUBS, batch)
+    }
+
+    private fun queryPurchasesForType(productType: String, batch: RestoreBatch) {
         val params = QueryPurchasesParams.newBuilder()
-            .setProductType(BillingClient.ProductType.INAPP)
+            .setProductType(productType)
             .build()
 
         billingClient.queryPurchasesAsync(params) { billingResult, purchases ->
-            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                handlePurchases(purchases, userInitiatedRestore)
-            } else if (userInitiatedRestore) {
-                _billingNotice.value = "Could not verify purchases with Google Play right now."
+            var finalizeNotice = false
+            var anyError = false
+            synchronized(purchaseLock) {
+                if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    if (productType == BillingClient.ProductType.INAPP) {
+                        inAppPurchasesCache = purchases.filter { it.products.contains(LIFETIME_PRODUCT_ID) }
+                        inAppQueried = true
+                    } else {
+                        subsPurchasesCache = purchases.filter { it.products.contains(ANNUAL_PRODUCT_ID) }
+                        subsQueried = true
+                    }
+                } else {
+                    batch.anyError = true
+                }
+                batch.completedCount++
+                finalizeNotice = batch.userInitiatedRestore && batch.completedCount >= 2
+                anyError = batch.anyError
+            }
+
+            acknowledgePendingPurchases(purchases)
+            val state = recomputeAndDispatchState(emitEvenIfPartial = false)
+
+            if (finalizeNotice) {
+                val hasPending = synchronized(purchaseLock) {
+                    (inAppPurchasesCache + subsPurchasesCache).any { it.purchaseState == Purchase.PurchaseState.PENDING }
+                }
+                postNotice(
+                    when {
+                        state.hasAnyPro -> "Aura Pro purchase restored!"
+                        hasPending -> "Payment is pending confirmation (UPI/Bank). Aura Pro will unlock automatically once Google Play confirms it."
+                        anyError -> "Could not verify purchases with Google Play right now."
+                        else -> "No prior Aura Pro purchase found on this Google account."
+                    }
+                )
             }
         }
     }
 
-    private fun handlePurchases(purchases: List<Purchase>, userInitiatedRestore: Boolean) {
-        val matchingPurchases = purchases.filter { it.products.contains(PRO_PRODUCT_ID) }
-        val purchased = matchingPurchases.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
-        val pending = matchingPurchases.any { it.purchaseState == Purchase.PurchaseState.PENDING }
+    private fun handleUpdatedPurchases(purchases: List<Purchase>) {
+        val lifetimeList = purchases.filter { it.products.contains(LIFETIME_PRODUCT_ID) }
+        val annualList = purchases.filter { it.products.contains(ANNUAL_PRODUCT_ID) }
+        if (lifetimeList.isEmpty() && annualList.isEmpty()) return
 
-        _isPurchasePending.value = pending && purchased == null
-
-        if (purchased != null) {
-            if (!purchased.isAcknowledged) {
-                val ackParams = AcknowledgePurchaseParams.newBuilder()
-                    .setPurchaseToken(purchased.purchaseToken)
-                    .build()
-                billingClient.acknowledgePurchase(ackParams) { ackResult ->
-                    if (ackResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                        onProStatusVerified(true)
-                        _billingNotice.value = "Aura Pro unlocked! Thank you for supporting an offline app."
-                    }
-                }
-            } else {
-                onProStatusVerified(true)
-                if (userInitiatedRestore) {
-                    _billingNotice.value = "Aura Pro purchase restored!"
-                }
+        synchronized(purchaseLock) {
+            if (lifetimeList.isNotEmpty()) {
+                inAppPurchasesCache = lifetimeList
+                inAppQueried = true
             }
-        } else {
-            onProStatusVerified(false)
-            if (pending) {
-                _billingNotice.value = "Payment is pending confirmation (UPI/Bank). Aura Pro will unlock automatically once Google Play confirms it."
-            } else if (userInitiatedRestore) {
-                _billingNotice.value = "No prior Aura Pro purchase found on this Google account."
+            if (annualList.isNotEmpty()) {
+                subsPurchasesCache = annualList
+                subsQueried = true
             }
         }
+
+        val justPurchasedLifetime = lifetimeList.any { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        val justPending = (lifetimeList + annualList).any { it.purchaseState == Purchase.PurchaseState.PENDING }
+
+        acknowledgePendingPurchases(lifetimeList + annualList) { newlyUnlocked ->
+            val state = recomputeAndDispatchState(emitEvenIfPartial = true)
+            if (newlyUnlocked) {
+                postNotice(
+                    when {
+                        justPurchasedLifetime && state.isAnnualAutoRenewing ->
+                            "Lifetime Pro unlocked! Remember to cancel your old Annual renewal in Google Play."
+                        justPurchasedLifetime ->
+                            "Lifetime Pro unlocked! Thank you for supporting an offline app."
+                        else ->
+                            "Annual Pro activated! All Aura Pro features are now unlocked."
+                    }
+                )
+            }
+        }
+
+        val state = recomputeAndDispatchState(emitEvenIfPartial = true)
+        if (justPending && !state.hasAnyPro) {
+            postNotice("Payment is pending confirmation (UPI/Bank). Aura Pro will unlock automatically once Google Play confirms it.")
+        }
+    }
+
+    private fun acknowledgePendingPurchases(
+        purchases: List<Purchase>,
+        onAckComplete: ((newlyUnlocked: Boolean) -> Unit)? = null,
+    ) {
+        val unacknowledged = purchases.filter {
+            it.purchaseState == Purchase.PurchaseState.PURCHASED && !it.isAcknowledged
+        }
+        if (unacknowledged.isEmpty()) {
+            onAckComplete?.invoke(false)
+            return
+        }
+
+        unacknowledged.forEach { purchase ->
+            val ackParams = AcknowledgePurchaseParams.newBuilder()
+                .setPurchaseToken(purchase.purchaseToken)
+                .build()
+            billingClient.acknowledgePurchase(ackParams) { ackResult ->
+                if (ackResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    val isNewlyOwned = synchronized(purchaseLock) {
+                        if (purchase.products.contains(LIFETIME_PRODUCT_ID)) {
+                            inAppPurchasesCache = replaceWithAcknowledged(inAppPurchasesCache, purchase)
+                        }
+                        if (purchase.products.contains(ANNUAL_PRODUCT_ID)) {
+                            subsPurchasesCache = replaceWithAcknowledged(subsPurchasesCache, purchase)
+                        }
+                        true
+                    }
+                    recomputeAndDispatchState(emitEvenIfPartial = true)
+                    onAckComplete?.invoke(isNewlyOwned)
+                }
+            }
+        }
+    }
+
+    private fun replaceWithAcknowledged(current: List<Purchase>, updated: Purchase): List<Purchase> =
+        if (current.any { it.purchaseToken == updated.purchaseToken }) current else current + updated
+
+    private fun recomputeAndDispatchState(emitEvenIfPartial: Boolean): VerifiedPurchaseState {
+        var dispatchState: VerifiedPurchaseState? = null
+        val computed: VerifiedPurchaseState
+        val pending: Boolean
+
+        synchronized(purchaseLock) {
+            val activeLifetime = inAppPurchasesCache.any { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+            val activeAnnualPurchase = subsPurchasesCache.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+            val activeAnnual = activeAnnualPurchase != null
+            val annualRenewing = activeAnnualPurchase?.isAutoRenewing == true
+            pending = (inAppPurchasesCache + subsPurchasesCache).any { it.purchaseState == Purchase.PurchaseState.PENDING }
+
+            computed = VerifiedPurchaseState(
+                hasLifetime = activeLifetime,
+                hasAnnual = activeAnnual,
+                isAnnualAutoRenewing = annualRenewing,
+            )
+            lastVerifiedState = computed
+
+            // Wait until both INAPP and SUBS have responded before revoking ownership so partial query doesn't lock users out.
+            if (computed.hasAnyPro || emitEvenIfPartial || (inAppQueried && subsQueried)) {
+                dispatchState = computed
+            }
+        }
+
+        _isPurchasePending.value = pending && !computed.hasAnyPro
+        dispatchState?.let(onPurchaseStateVerified)
+        return computed
     }
 
     private fun scheduleReconnect() {
-        if (reconnectAttempt >= 3) return
+        if (reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) return
         val delayMs = 1500L * (1 shl reconnectAttempt)
         reconnectAttempt++
         scope.launch {
@@ -226,8 +692,123 @@ class BillingManager(
         }
     }
 
+    private data class Quad<A, B, C, D>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
+    )
+
+    internal data class OneTimeOfferCandidate(
+        val formattedPrice: String,
+        val priceAmountMicros: Long,
+        val offerToken: String?,
+    )
+
+    internal data class SubscriptionOfferCandidate(
+        val basePlanId: String,
+        val offerId: String?,
+        val formattedPrice: String,
+        val priceAmountMicros: Long,
+        val billingPeriod: String,
+        val offerToken: String,
+    )
+
     companion object {
-        const val PRO_PRODUCT_ID = "aura_pro_lifetime"
-        const val DEFAULT_DISPLAY_PRICE = "₹99"
+        private const val TAG = "BillingManager"
+        private const val MAX_RECONNECT_ATTEMPTS = 3
+        private const val MAX_QUERY_RETRIES = 2
+
+        const val LIFETIME_PRODUCT_ID = "aura_pro_lifetime"
+        const val PRO_PRODUCT_ID = LIFETIME_PRODUCT_ID
+        const val ANNUAL_PRODUCT_ID = "aura_pro_annual"
+        const val ANNUAL_BASE_PLAN_ID = "annual-autorenewing"
+
+        @Suppress("DEPRECATION")
+        internal fun isRetryableResponseCode(responseCode: Int): Boolean =
+            responseCode == BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE ||
+                responseCode == BillingClient.BillingResponseCode.SERVICE_DISCONNECTED ||
+                responseCode == BillingClient.BillingResponseCode.SERVICE_TIMEOUT ||
+                responseCode == BillingClient.BillingResponseCode.NETWORK_ERROR ||
+                responseCode == BillingClient.BillingResponseCode.ERROR
+
+        @Suppress("DEPRECATION")
+        internal fun classifyBillingFailure(
+            responseCode: Int,
+            debugMessage: String?,
+            planLabel: String,
+        ): OfferLoadState.Unavailable = when (responseCode) {
+            BillingClient.BillingResponseCode.BILLING_UNAVAILABLE,
+            BillingClient.BillingResponseCode.FEATURE_NOT_SUPPORTED -> OfferLoadState.Unavailable(
+                reason = OfferUnavailableReason.PLAY_UNAVAILABLE,
+                message = "Google Play Billing is unavailable on this device or account.",
+                isRetryable = false,
+            )
+            BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
+            BillingClient.BillingResponseCode.SERVICE_DISCONNECTED,
+            BillingClient.BillingResponseCode.SERVICE_TIMEOUT,
+            BillingClient.BillingResponseCode.NETWORK_ERROR -> OfferLoadState.Unavailable(
+                reason = OfferUnavailableReason.PLAY_UNAVAILABLE,
+                message = "Couldn't reach Google Play to load $planLabel price. Check your connection and retry.",
+                isRetryable = true,
+            )
+            else -> OfferLoadState.Unavailable(
+                reason = OfferUnavailableReason.ERROR,
+                message = "Could not load $planLabel from Google Play${debugMessage?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}.",
+                isRetryable = isRetryableResponseCode(responseCode),
+            )
+        }
+
+        internal fun classifyUnfetchedProduct(
+            statusCode: Int?,
+            planLabel: String,
+        ): OfferLoadState.Unavailable = when (statusCode) {
+            UnfetchedProduct.StatusCode.PRODUCT_NOT_FOUND -> OfferLoadState.Unavailable(
+                reason = OfferUnavailableReason.NOT_FOUND,
+                message = "$planLabel is not yet published or active in Google Play for this build.",
+                isRetryable = true,
+            )
+            UnfetchedProduct.StatusCode.NO_ELIGIBLE_OFFER -> OfferLoadState.Unavailable(
+                reason = OfferUnavailableReason.NO_ELIGIBLE_OFFER,
+                message = "$planLabel has no active purchase offer for your Google account or region.",
+                isRetryable = true,
+            )
+            UnfetchedProduct.StatusCode.INVALID_PRODUCT_ID_FORMAT -> OfferLoadState.Unavailable(
+                reason = OfferUnavailableReason.ERROR,
+                message = "Invalid Play Store product configuration for $planLabel.",
+                isRetryable = false,
+            )
+            else -> OfferLoadState.Unavailable(
+                reason = OfferUnavailableReason.NOT_FOUND,
+                message = "$planLabel could not be fetched from Google Play right now. Tap Retry.",
+                isRetryable = true,
+            )
+        }
+
+        /**
+         * Selects the lowest-priced eligible one-time offer with a valid localized price string so
+         * regional PPP prices, Play Console Price Experiments, and eligible discounts
+         * resolve consistently across Play Billing 8+ multi-offer and legacy products.
+         */
+        internal fun selectPreferredOffer(
+            candidates: List<OneTimeOfferCandidate>,
+        ): OneTimeOfferCandidate? =
+            candidates
+                .filter { it.formattedPrice.isNotBlank() }
+                .minByOrNull { it.priceAmountMicros }
+
+        /**
+         * Selects the lowest-priced eligible subscription offer, preferring [preferredBasePlanId]
+         * when multiple base plans exist while adapting automatically to Play Console Price Experiments.
+         */
+        internal fun selectPreferredSubscriptionOffer(
+            candidates: List<SubscriptionOfferCandidate>,
+            preferredBasePlanId: String = ANNUAL_BASE_PLAN_ID,
+        ): SubscriptionOfferCandidate? {
+            val valid = candidates.filter { it.formattedPrice.isNotBlank() && it.offerToken.isNotBlank() }
+            val matchingBase = valid.filter { it.basePlanId == preferredBasePlanId }
+            val pool = matchingBase.ifEmpty { valid }
+            return pool.minByOrNull { it.priceAmountMicros }
+        }
     }
 }

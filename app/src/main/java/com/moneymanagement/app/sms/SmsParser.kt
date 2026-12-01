@@ -125,6 +125,18 @@ object SmsParser {
             "apollo", "netmeds", "pharmeasy", "1mg", "hospital", "pharmacy", "clinic",
             "doctor", "medplus", "dental", "healthcare", "diagnostics", "lab",
         ),
+        "Investments & SIP" to listOf(
+            "zerodha", "groww", "kuvera", "upstox", "mutual fund", "mutualfund",
+            "coin by", "indian clearing", "iccl", "ppf", "nps",
+        ),
+        "Learning & Gifts" to listOf(
+            "udemy", "coursera", "bookstore", "crossword", "tuition", "academy",
+            "flower", "ferns", "archies",
+        ),
+        "Charity / Dāna" to listOf(
+            "charity", "milaap", "ketto", "donate", "donation", "temple", "trust",
+            "foundation", "giveindia",
+        ),
         "Salary" to listOf(
             "salary", "payroll", "stipend", "bonus", "wages",
         ),
@@ -286,6 +298,8 @@ object SmsParser {
         return true
     }
 
+    private val SIP_WORD_PATTERN = Pattern.compile("(?i)\\bsip\\b")
+
     private fun inferCategory(text: String, type: String): String {
         val lower = text.lowercase(Locale.getDefault())
         if (type == "income") {
@@ -301,6 +315,9 @@ object SmsParser {
                     return category
                 }
             }
+        }
+        if (SIP_WORD_PATTERN.matcher(text).find()) {
+            return "Investments & SIP"
         }
         return "Other"
     }

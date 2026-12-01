@@ -39,28 +39,41 @@ import androidx.compose.ui.unit.sp
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.theme.DarkGradientEnd
 import com.moneymanagement.app.ui.theme.DarkGradientStart
+import com.moneymanagement.app.ui.theme.LocalAppColors
+import com.moneymanagement.app.ui.theme.LocalReducedMotion
 
 @Composable
 fun AppLockScreen(onUnlockClick: () -> Unit) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pulse_scale",
-    )
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 0.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pulse_alpha",
-    )
+    val appColors = LocalAppColors.current
+    val reduceMotion = LocalReducedMotion.current
+    val pulseScale: Float
+    val pulseAlpha: Float
+    if (reduceMotion) {
+        pulseScale = 1f
+        pulseAlpha = 0.2f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+        val animScale by infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "pulse_scale",
+        )
+        val animAlpha by infiniteTransition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 0.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "pulse_alpha",
+        )
+        pulseScale = animScale
+        pulseAlpha = animAlpha
+    }
 
     Box(
         modifier = Modifier
@@ -70,7 +83,7 @@ fun AppLockScreen(onUnlockClick: () -> Unit) {
                     colors = listOf(
                         DarkGradientEnd,
                         DarkGradientStart,
-                        Color(0xFF09091A),
+                        appColors.lockVoidBottom,
                     ),
                 )
             ),
@@ -118,8 +131,8 @@ fun AppLockScreen(onUnlockClick: () -> Unit) {
                         .background(
                             Brush.linearGradient(
                                 listOf(
-                                    Color(0xFF5C6BC0),
-                                    Color(0xFF7B5EA7),
+                                    appColors.lockPulseStart,
+                                    appColors.lockPulseEnd,
                                 )
                             )
                         ),

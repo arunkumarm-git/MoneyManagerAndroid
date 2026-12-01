@@ -1,22 +1,24 @@
 package com.moneymanagement.app.ui.nav
 
 import android.widget.Toast
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Flag
@@ -25,11 +27,14 @@ import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,16 +42,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -55,27 +60,29 @@ import androidx.navigation.compose.rememberNavController
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.billing.EntitlementStatus
 import com.moneymanagement.app.data.MoneyRepository
-import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.data.ProUsageSummary
+import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.accounts.AccountsScreen
-import com.moneymanagement.app.ui.categories.CategoriesScreen
-import com.moneymanagement.app.ui.dashboard.DashboardScreen
-import com.moneymanagement.app.ui.reports.ReportsScreen
-import com.moneymanagement.app.ui.transactions.TransactionsScreen
 import com.moneymanagement.app.ui.cards.CreditCardsScreen
-import com.moneymanagement.app.ui.goals.SavingsGoalsScreen
-import com.moneymanagement.app.ui.emergency.EmergencyFundScreen
-import com.moneymanagement.app.ui.recurring.RecurringScreen
-import com.moneymanagement.app.ui.sms.SmsInboxScreen
+import com.moneymanagement.app.ui.categories.CategoriesScreen
+import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.dashboard.DashboardScreen
 import com.moneymanagement.app.ui.debts.DebtPayoffScreen
+import com.moneymanagement.app.ui.emergency.EmergencyFundScreen
+import com.moneymanagement.app.ui.framework.FrameworkPlannerScreen
+import com.moneymanagement.app.ui.goals.SavingsGoalsScreen
 import com.moneymanagement.app.ui.onboarding.OnboardingScreen
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.PaywallBottomSheet
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.TrialEndedDialog
-import com.moneymanagement.app.settings.AppSettings
-import androidx.compose.runtime.collectAsState
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.moneymanagement.app.ui.recurring.RecurringScreen
+import com.moneymanagement.app.ui.reports.ReportsScreen
+import com.moneymanagement.app.ui.sms.SmsInboxScreen
+import com.moneymanagement.app.ui.theme.AppMotion
+import com.moneymanagement.app.ui.theme.LocalReducedMotion
+import com.moneymanagement.app.ui.transactions.TransactionsScreen
+import kotlinx.coroutines.launch
 
 private data class BottomNavItem(val route: String, val label: String, val icon: ImageVector)
 
@@ -91,26 +98,58 @@ private val bottomNavItems = listOf(
 fun AppRoot(
     repository: MoneyRepository,
     initialRoute: String? = null,
+    openPaywallSignal: Boolean = false,
+    onPaywallSignalConsumed: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val navController = rememberNavController()
-    val hasCompletedOnboarding by AppSettings.hasCompletedOnboarding.collectAsState()
-    val entitlementStatus by EntitlementManager.status.collectAsState()
-    val billingNotice by EntitlementManager.billingNotice.collectAsState()
+    val scope = rememberCoroutineScope()
+    val hasCompletedOnboarding by AppSettings.hasCompletedOnboarding.collectAsStateWithLifecycle()
+    val entitlementStatus by EntitlementManager.status.collectAsStateWithLifecycle()
+    val billingNotice by EntitlementManager.billingNotice.collectAsStateWithLifecycle()
     var activePaywallFeature by remember { mutableStateOf<ProFeatureHighlight?>(null) }
 
-    val txns by repository.transactions.collectAsState(initial = emptyList())
-    val accounts by repository.accounts.collectAsState(initial = emptyList())
-    val goals by repository.savingsGoals.collectAsState(initial = emptyList())
+    val txns by repository.transactions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val goals by repository.savingsGoals.collectAsStateWithLifecycle(initialValue = emptyList())
+    val detectedSmsCount by repository.detectedSmsCount.collectAsStateWithLifecycle(initialValue = 0)
+    val recurringList by repository.recurringTransactions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val creditCards by repository.creditCards.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val usageSummary = remember(
+        detectedSmsCount,
+        accounts.size,
+        goals.size,
+        recurringList,
+        creditCards.size,
+        txns.size,
+    ) {
+        ProUsageSummary(
+            detectedSmsCount = detectedSmsCount,
+            accountsCount = accounts.size,
+            goalsCount = goals.size,
+            activeRecurringCount = recurringList.count { it.isActive },
+            creditCardsCount = creditCards.size,
+            transactionCount = txns.size,
+        )
+    }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val isTutorialRoute = currentRoute == "onboarding" || currentRoute == "tutorial_guide"
+    val useNavRail = LocalConfiguration.current.screenWidthDp >= 600
+    val navigateToTopLevel: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
-    LaunchedEffect(billingNotice) {
-        billingNotice?.let { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+    LaunchedEffect(billingNotice?.id) {
+        billingNotice?.let { notice ->
+            Toast.makeText(context, notice.message, Toast.LENGTH_LONG).show()
             EntitlementManager.clearBillingNotice()
         }
     }
@@ -118,6 +157,12 @@ fun AppRoot(
     LaunchedEffect(entitlementStatus) {
         if (entitlementStatus is EntitlementStatus.ProUnlocked) {
             activePaywallFeature = null
+        }
+    }
+
+    LaunchedEffect(hasCompletedOnboarding) {
+        if (hasCompletedOnboarding) {
+            EntitlementManager.syncTrialReminderSchedule()
         }
     }
 
@@ -129,34 +174,103 @@ fun AppRoot(
         }
     }
 
+    LaunchedEffect(openPaywallSignal, hasCompletedOnboarding, entitlementStatus) {
+        if (openPaywallSignal && hasCompletedOnboarding) {
+            if (entitlementStatus !is EntitlementStatus.ProUnlocked) {
+                activePaywallFeature = ProFeatureHighlight.GENERAL
+            }
+            onPaywallSignalConsumed()
+        }
+    }
+
     CompositionLocalProvider(
         LocalPaywallLauncher provides { feature -> activePaywallFeature = feature }
     ) {
         Scaffold(
             bottomBar = {
-                if (!isTutorialRoute) {
-                    AnimatedBottomNav(
+                if (!isTutorialRoute && !useNavRail) {
+                    AppBottomBar(
                         items = bottomNavItems,
                         currentRoute = currentRoute,
-                        onNavigate = { route ->
-                            navController.navigate(route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        onNavigate = navigateToTopLevel,
                     )
                 }
             },
         ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = if (hasCompletedOnboarding) "dashboard" else "onboarding",
-                modifier = if (!isTutorialRoute) androidx.compose.ui.Modifier.padding(innerPadding) else androidx.compose.ui.Modifier,
-            ) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (!isTutorialRoute && useNavRail) {
+                    AppNavRail(
+                        items = bottomNavItems,
+                        currentRoute = currentRoute,
+                        onNavigate = navigateToTopLevel,
+                    )
+                }
+                val reduceMotion = LocalReducedMotion.current
+                val topLevelRoutes = remember { bottomNavItems.map { it.route }.toSet() }
+                NavHost(
+                    navController = navController,
+                    startDestination = if (hasCompletedOnboarding) "dashboard" else "onboarding",
+                    modifier = if (!isTutorialRoute) Modifier.weight(1f).padding(innerPadding) else Modifier.fillMaxSize(),
+                    enterTransition = {
+                        when {
+                            reduceMotion -> EnterTransition.None
+                            targetState.destination.route in topLevelRoutes -> fadeIn(
+                                animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedDecelerate)
+                            ) + scaleIn(
+                                initialScale = 0.97f,
+                                animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedDecelerate),
+                            )
+                            else -> slideInHorizontally(
+                                initialOffsetX = { it / 5 },
+                                animationSpec = tween(AppMotion.MEDIUM_1, easing = AppMotion.EmphasizedDecelerate),
+                            ) + fadeIn(tween(AppMotion.SHORT_4))
+                        }
+                    },
+                    exitTransition = {
+                        when {
+                            reduceMotion -> ExitTransition.None
+                            targetState.destination.route in topLevelRoutes -> fadeOut(
+                                animationSpec = tween(AppMotion.SHORT_3, easing = AppMotion.EmphasizedAccelerate)
+                            )
+                            else -> slideOutHorizontally(
+                                targetOffsetX = { -it / 8 },
+                                animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedAccelerate),
+                            ) + fadeOut(tween(AppMotion.SHORT_3))
+                        }
+                    },
+                    popEnterTransition = {
+                        when {
+                            reduceMotion -> EnterTransition.None
+                            initialState.destination.route in topLevelRoutes && targetState.destination.route in topLevelRoutes -> fadeIn(
+                                animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedDecelerate)
+                            )
+                            else -> slideInHorizontally(
+                                initialOffsetX = { -it / 6 },
+                                animationSpec = tween(AppMotion.MEDIUM_1, easing = AppMotion.EmphasizedDecelerate),
+                            ) + fadeIn(tween(AppMotion.SHORT_4))
+                        }
+                    },
+                    popExitTransition = {
+                        when {
+                            reduceMotion -> ExitTransition.None
+                            initialState.destination.route in topLevelRoutes && targetState.destination.route in topLevelRoutes -> fadeOut(
+                                animationSpec = tween(AppMotion.SHORT_3, easing = AppMotion.EmphasizedAccelerate)
+                            )
+                            else -> slideOutHorizontally(
+                                targetOffsetX = { it / 4 },
+                                animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedAccelerate),
+                            ) + fadeOut(tween(AppMotion.SHORT_3))
+                        }
+                    },
+                ) {
             composable("onboarding") {
                 OnboardingScreen(
                     isReplayMode = false,
+                    onFrameworkConfirmed = { frameworkId ->
+                        scope.launch {
+                            repository.seedStarterCategoriesForFramework(frameworkId)
+                        }
+                    },
                     onFinish = {
                         navController.navigate("dashboard") {
                             popUpTo("onboarding") { inclusive = true }
@@ -175,6 +289,7 @@ fun AppRoot(
             composable("dashboard") {
                 DashboardScreen(
                     repository = repository,
+                    usageSummary = usageSummary,
                     onSeeAllTransactions = {
                         navController.navigate("transactions") {
                             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -191,11 +306,17 @@ fun AppRoot(
                     onNavigateToCategories = {
                         navController.navigate("categories")
                     },
+                    onNavigateToAccounts = {
+                        navController.navigate("accounts")
+                    },
                     onNavigateToEmergencyFund = {
                         navController.navigate("emergency_fund")
                     },
                     onNavigateToDebtPayoff = {
                         navController.navigate("debt_payoff")
+                    },
+                    onNavigateToFramework = {
+                        navController.navigate("budget_framework")
                     },
                     onNavigateToTutorial = {
                         navController.navigate("tutorial_guide")
@@ -209,11 +330,12 @@ fun AppRoot(
                     onNavigateToSms = { navController.navigate("sms_inbox") },
                 )
             }
-            composable("accounts") { AccountsScreen(repository) }
+            composable("accounts") { AccountsScreen(repository = repository, onBack = { navController.popBackStack() }) }
             composable("categories") {
                 CategoriesScreen(
                     repository = repository,
                     onBack = { navController.popBackStack() },
+                    onNavigateToFramework = { navController.navigate("budget_framework") },
                 )
             }
             composable("goals") {
@@ -223,7 +345,12 @@ fun AppRoot(
                 )
             }
             composable("recurring") { RecurringScreen(repository) }
-            composable("reports") { ReportsScreen(repository) }
+            composable("reports") {
+                ReportsScreen(
+                    repository = repository,
+                    onNavigateToFramework = { navController.navigate("budget_framework") },
+                )
+            }
             composable("emergency_fund") {
                 EmergencyFundScreen(
                     repository = repository,
@@ -249,7 +376,14 @@ fun AppRoot(
                     onBack = { navController.popBackStack() },
                 )
             }
+            composable("budget_framework") {
+                FrameworkPlannerScreen(
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
+            }
     }
 
         val freeStatus = entitlementStatus as? EntitlementStatus.FreeTier
@@ -259,6 +393,7 @@ fun AppRoot(
                 accountCount = accounts.size,
                 goalCount = goals.size,
                 clockTampered = freeStatus.clockTampered,
+                usageSummary = usageSummary,
                 onUnlockClick = {
                     EntitlementManager.markExpirySheetShown()
                     activePaywallFeature = ProFeatureHighlight.GENERAL
@@ -272,6 +407,7 @@ fun AppRoot(
         activePaywallFeature?.let { feature ->
             PaywallBottomSheet(
                 feature = feature,
+                usageSummary = usageSummary,
                 onDismiss = { activePaywallFeature = null },
             )
         }
@@ -279,88 +415,109 @@ fun AppRoot(
 }
 
 /**
- * Animated bottom navigation bar with:
- * - Pill-shaped active indicator that slides between items
- * - Icon scale animation on selection (spring physics)
- * - Label shown only for selected item (Occam's Razor — reduce visual noise)
+ * Material 3 bottom navigation bar with persistent concise labels, selected indicator pill,
+ * and standard accessible touch targets.
  */
 @Composable
-private fun AnimatedBottomNav(
+private fun AppBottomBar(
     items: List<BottomNavItem>,
     currentRoute: String?,
     onNavigate: (String) -> Unit,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp,
-    ) {
+    Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .height(64.dp)
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 0.dp,
         ) {
             items.forEach { item ->
                 val selected = currentRoute == item.route
-                val iconScale by animateFloatAsState(
-                    targetValue = if (selected) 1.18f else 1f,
-                    animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f),
-                    label = "icon_scale_${item.route}",
-                )
-                val labelAlpha by animateFloatAsState(
-                    targetValue = if (selected) 1f else 0f,
-                    label = "label_alpha_${item.route}",
-                )
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = soundClick { onNavigate(item.route) },
-                        )
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        // Pill indicator behind icon
-                        if (selected) {
-                            Box(
-                                modifier = Modifier
-                                    .width(56.dp)
-                                    .height(32.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                            )
-                        }
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = soundClick { onNavigate(item.route) },
+                    alwaysShowLabel = true,
+                    icon = {
                         Icon(
                             imageVector = item.icon,
                             contentDescription = item.label,
-                            tint = if (selected)
-                                MaterialTheme.colorScheme.primary
-                            else
-                                MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .scale(iconScale),
+                            modifier = Modifier.size(22.dp),
                         )
-                    }
-                    // Label only visible for selected (smooth fade)
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = labelAlpha),
-                        maxLines = 1,
-                    )
-                }
+                    },
+                    label = {
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                )
             }
         }
+    }
+}
+
+/**
+ * Adaptive navigation rail shown on tablet and foldable widths (>= 600dp).
+ */
+@Composable
+private fun AppNavRail(
+    items: List<BottomNavItem>,
+    currentRoute: String?,
+    onNavigate: (String) -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxHeight()) {
+        NavigationRail(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.width(84.dp),
+        ) {
+            Spacer(modifier = Modifier.weight(1f))
+            items.forEach { item ->
+                val selected = currentRoute == item.route
+                NavigationRailItem(
+                    selected = selected,
+                    onClick = soundClick { onNavigate(item.route) },
+                    alwaysShowLabel = true,
+                    icon = {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+        }
+        HorizontalDivider(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(1.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        )
     }
 }

@@ -1,5 +1,6 @@
 package com.moneymanagement.app.ui.accounts
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Delete
@@ -34,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +47,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
@@ -58,6 +62,7 @@ import com.moneymanagement.app.ui.common.AccountTypeAvatar
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
+import com.moneymanagement.app.ui.common.ListScreenSkeleton
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
@@ -74,12 +79,15 @@ import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import com.moneymanagement.app.ui.theme.LocalAppColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun AccountsScreen(repository: MoneyRepository) {
+fun AccountsScreen(
+    repository: MoneyRepository,
+    onBack: (() -> Unit)? = null,
+) {
     val viewModel: AccountsViewModel = viewModel(factory = GenericViewModelFactory { AccountsViewModel(repository) })
-    val state by viewModel.uiState.collectAsState()
-    val entitlement by EntitlementManager.status.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -95,6 +103,13 @@ fun AccountsScreen(repository: MoneyRepository) {
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
+                },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = soundClick(onBack)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
                 },
             )
         },
@@ -114,42 +129,65 @@ fun AccountsScreen(repository: MoneyRepository) {
             )
         },
     ) { innerPadding ->
-        if (state.accounts.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                EmptyState(
-                    icon = Icons.Filled.AccountBalanceWallet,
-                    title = "No accounts yet",
-                    subtitle = "Add a cash, bank, or card account to start tracking balances.",
-                    modifier = Modifier.padding(16.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            if (state.isLoading) {
+                ListScreenSkeleton(
+                    modifier = Modifier
+                        .widthIn(max = 840.dp)
+                        .padding(top = 8.dp),
                 )
-            }
-        } else {
-            val total = state.balances.values.sum()
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (!entitlement.hasProAccess && state.accounts.size >= 2) {
-                    item {
-                        ProPausedBanner(
-                            title = "Free Plan: 2 Accounts Included",
-                            subtitle = "All existing accounts stay active. Unlock Pro to add more accounts.",
-                            onUnlockClick = { launchPaywall(ProFeatureHighlight.ACCOUNTS) },
-                        )
-                    }
-                }
-                item { TotalBalanceHeroCard(total) }
-                items(state.accounts, key = { it.id }) { acc ->
-                    val balance = state.balances[acc.id] ?: 0.0
-                    AccountRow(
-                        account = acc,
-                        balance = balance,
-                        onEdit = { editingAccount = acc },
-                        onDelete = { deletingAccount = acc },
+            } else if (state.accounts.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 840.dp)
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EmptyState(
+                        icon = Icons.Filled.AccountBalanceWallet,
+                        title = "No accounts yet",
+                        subtitle = "Add a cash, bank, or card account to start tracking balances.",
+                        actionLabel = "Add Account",
+                        onAction = { showAddDialog = true },
+                        modifier = Modifier.padding(16.dp),
                     )
                 }
-                item { Spacer(modifier = Modifier.height(72.dp)) }
+            } else {
+                val total = state.balances.values.sum()
+                LazyColumn(
+                    modifier = Modifier
+                        .widthIn(max = 840.dp)
+                        .fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!entitlement.hasProAccess && state.accounts.size >= 2) {
+                        item {
+                            ProPausedBanner(
+                                title = "Free Plan: 2 Accounts Included",
+                                subtitle = "All existing accounts stay active. Unlock Pro to add more accounts.",
+                                onUnlockClick = { launchPaywall(ProFeatureHighlight.ACCOUNTS) },
+                            )
+                        }
+                    }
+                    item { TotalBalanceHeroCard(total) }
+                    items(state.accounts, key = { it.id }) { acc ->
+                        val balance = state.balances[acc.id] ?: 0.0
+                        AccountRow(
+                            account = acc,
+                            balance = balance,
+                            onEdit = { editingAccount = acc },
+                            onDelete = { deletingAccount = acc },
+                            modifier = Modifier.animateItemPlacement(),
+                        )
+                    }
+                    item { Spacer(modifier = Modifier.height(72.dp)) }
+                }
             }
         }
     }
@@ -170,7 +208,9 @@ fun AccountsScreen(repository: MoneyRepository) {
     }
     deletingAccount?.let { acc ->
         ConfirmDeleteDialog(
+            title = "Delete Account?",
             message = "Delete '${acc.name}'? Transactions linked to it will also be removed.",
+            confirmLabel = "Delete Account",
             onConfirm = { viewModel.deleteAccount(acc.id) },
             onDismiss = { deletingAccount = null },
         )
@@ -232,12 +272,20 @@ private fun accountTypeGradient(type: String): Pair<Color, Color> = when (type) 
 }
 
 @Composable
-private fun AccountRow(account: Account, balance: Double, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun AccountRow(
+    account: Account,
+    balance: Double,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var menuOpen by remember { mutableStateOf(false) }
     val (gradStart, gradEnd) = accountTypeGradient(account.type)
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {

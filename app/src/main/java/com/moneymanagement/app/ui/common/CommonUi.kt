@@ -1,5 +1,9 @@
 package com.moneymanagement.app.ui.common
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -20,12 +24,15 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Sms
@@ -38,6 +45,8 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,11 +71,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -94,7 +109,11 @@ fun DropdownField(
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
-            modifier = Modifier.menuAnchor(),
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(),
         )
         ExposedDropdownMenu(
             expanded = expanded,
@@ -121,13 +140,19 @@ fun AmountField(
     modifier: Modifier = Modifier,
     isError: Boolean = false,
     supportingText: String? = null,
+    imeAction: ImeAction = ImeAction.Done,
 ) {
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
-        leadingIcon = { Text("₹", style = MaterialTheme.typography.titleMedium) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        leadingIcon = { Text(currencySymbol, style = MaterialTheme.typography.titleMedium) },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Decimal,
+            imeAction = imeAction,
+        ),
+        singleLine = true,
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
         modifier = modifier,
@@ -137,7 +162,8 @@ fun AmountField(
 @Composable
 fun ConfirmDeleteDialog(
     message: String,
-    title: String = "Delete?",
+    title: String = "Delete item?",
+    confirmLabel: String = "Delete",
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -148,11 +174,11 @@ fun ConfirmDeleteDialog(
         text = { Text(message) },
         confirmButton = {
             TextButton(onClick = soundClick { onConfirm(); onDismiss() }) {
-                Text("Delete", color = MaterialTheme.colorScheme.error)
+                Text(confirmLabel, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
-            TextButton(onClick = soundClick(onDismiss)) { Text("Cancel") }
+            TextButton(onClick = soundClick(onDismiss)) { Text("Keep") }
         },
     )
 }
@@ -178,7 +204,7 @@ fun SectionHeader(
                 modifier = Modifier
                     .width(3.dp)
                     .height(18.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary),
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -186,6 +212,7 @@ fun SectionHeader(
                 title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
             )
         }
         trailing?.invoke()
@@ -194,7 +221,7 @@ fun SectionHeader(
 
 /**
  * Empty state with a pulsing icon animation — Doherty Threshold principle:
- * keeping the UI alive even when there's no data.
+ * keeping the UI alive even when there's no data, while respecting reduced motion.
  */
 @Composable
 fun EmptyState(
@@ -202,25 +229,33 @@ fun EmptyState(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "empty_pulse")
-    val scale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "icon_scale",
-    )
+    val reduceMotion = LocalReducedMotion.current
+    val scale = if (reduceMotion) {
+        1f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "empty_pulse")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1200),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "icon_scale",
+        )
+        animated
+    }
 
     Column(
-        modifier = modifier.fillMaxWidth().padding(vertical = 32.dp),
+        modifier = modifier.fillMaxWidth().padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
-                .size(72.dp)
+                .size(68.dp)
                 .scale(scale)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
             contentAlignment = Alignment.Center,
@@ -229,11 +264,11 @@ fun EmptyState(
                 icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(30.dp),
             )
         }
         Column(
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -249,6 +284,12 @@ fun EmptyState(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 6.dp, start = 16.dp, end = 16.dp),
                 )
+            }
+            if (actionLabel != null && onAction != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                FilledTonalButton(onClick = soundClick(onAction)) {
+                    Text(actionLabel)
+                }
             }
         }
     }
@@ -318,7 +359,7 @@ fun AppDatePickerField(
                         onChange(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
                     }
                     showPicker = false
-                }) { Text("OK") }
+                }) { Text("Select Date") }
             },
             dismissButton = {
                 TextButton(onClick = soundClick { showPicker = false }) { Text("Cancel") }
@@ -358,31 +399,156 @@ fun EditSheet(
                     .padding(top = 12.dp, bottom = 4.dp)
                     .width(40.dp)
                     .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.outlineVariant),
             )
         },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            if (title != null) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (title != null) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                content(dismiss)
             }
-            content(dismiss)
         }
     }
+}
+
+/**
+ * Animated M3 shimmer placeholder box that degrades cleanly to a static tonal container
+ * when reduced motion is enabled.
+ */
+@Composable
+fun ShimmerBox(
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.medium,
+) {
+    val reduceMotion = LocalReducedMotion.current
+    val baseColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val highlightColor = MaterialTheme.colorScheme.surfaceContainerHighest
+
+    if (reduceMotion) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(baseColor),
+        )
+        return
+    }
+
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val translateX by transition.animateFloat(
+        initialValue = -300f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "shimmer_x",
+    )
+    val brush = Brush.linearGradient(
+        colors = listOf(baseColor, highlightColor, baseColor),
+        start = Offset(translateX, 0f),
+        end = Offset(translateX + 320f, 180f),
+    )
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(brush),
+    )
+}
+
+@Composable
+fun DashboardSkeleton(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(210.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+        )
+        ShimmerBox(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(124.dp),
+            shape = MaterialTheme.shapes.large,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            repeat(3) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp),
+                    shape = MaterialTheme.shapes.medium,
+                )
+            }
+        }
+        repeat(3) {
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp),
+                shape = MaterialTheme.shapes.large,
+            )
+        }
+    }
+}
+
+@Composable
+fun ListScreenSkeleton(
+    itemCount: Int = 5,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        repeat(itemCount) {
+            ShimmerBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(76.dp),
+                shape = MaterialTheme.shapes.large,
+            )
+        }
+    }
+}
+
+/**
+ * Validates a required or optional numeric balance/budget input string cleanly.
+ */
+internal fun parseValidatedDouble(raw: String, allowZero: Boolean = false): Double? {
+    val parsed = raw.trim().toDoubleOrNull() ?: return null
+    if (!parsed.isFinite()) return null
+    return if (allowZero) parsed else parsed.takeIf { it > 0.0 }
 }
 
 /**
@@ -423,4 +589,13 @@ fun BadgedSmsIconButton(
             Icon(Icons.Filled.Sms, contentDescription = "SMS Transactions")
         }
     }
+}
+
+/**
+ * Unwraps nested [ContextWrapper] instances to find the hosting [Activity], if present.
+ */
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -51,11 +52,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +84,7 @@ import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.theme.AmberWarning
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import java.time.LocalDate
@@ -109,10 +111,10 @@ fun CreditCardsScreen(
         factory = GenericViewModelFactory { CreditCardsViewModel(repository) }
     )
 
-    val cards by viewModel.cards.collectAsState()
-    val accounts by viewModel.accounts.collectAsState()
-    val transactions by viewModel.transactions.collectAsState()
-    val entitlement by EntitlementManager.status.collectAsState()
+    val cards by viewModel.cards.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val transactions by viewModel.transactions.collectAsStateWithLifecycle()
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -152,11 +154,17 @@ fun CreditCardsScreen(
             )
         },
     ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
         if (cards.isEmpty()) {
             Column(
                 modifier = Modifier
+                    .widthIn(max = 840.dp)
                     .fillMaxSize()
-                    .padding(innerPadding)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -176,8 +184,8 @@ fun CreditCardsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
+                    .widthIn(max = 840.dp)
+                    .fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -194,7 +202,7 @@ fun CreditCardsScreen(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
                         ),
@@ -305,6 +313,7 @@ fun CreditCardsScreen(
                 }
             }
         }
+        }
     }
 
     if (showAddDialog) {
@@ -334,7 +343,9 @@ fun CreditCardsScreen(
 
     deletingCard?.let { card ->
         ConfirmDeleteDialog(
+            title = "Delete Card?",
             message = "Delete '${card.cardName}'? Tracked bill reminders for this card will be removed.",
+            confirmLabel = "Delete Card",
             onConfirm = {
                 viewModel.deleteCard(card.id)
                 deletingCard = null
@@ -476,7 +487,7 @@ private fun CreditCardItem(
     onPay: () -> Unit,
     onTogglePaid: (Boolean) -> Unit,
 ) {
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     val cardColor = parseHexColor(card.colorHex)
     val risk = Calculations.evaluateCreditCardRisk(card, accounts, transactions)
     val daysUntilDue = calculateDaysUntil(card.dueDate)
@@ -501,15 +512,15 @@ private fun CreditCardItem(
             // Over-limit alert banner
             if (risk.isOverLimit) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF7F1D1D).copy(alpha = 0.90f),
+                    shape = MaterialTheme.shapes.small,
+                    color = androidx.compose.ui.graphics.lerp(ExpenseRed, Color.Black, 0.55f).copy(alpha = 0.92f),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = androidx.compose.ui.graphics.lerp(ExpenseRed, Color.White, 0.45f), modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             "🚨 OVER LIMIT by $currencySymbol ${formatMoney(risk.overLimitAmount, 0)} (${(risk.utilizationPct * 100).toInt()}% used). Pay down to avoid penalty fees.",
@@ -524,15 +535,15 @@ private fun CreditCardItem(
             // Linked bank account deficit alert banner
             if (risk.isBankDeficit) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF78350F).copy(alpha = 0.90f),
+                    shape = MaterialTheme.shapes.small,
+                    color = androidx.compose.ui.graphics.lerp(AmberWarning, Color.Black, 0.60f).copy(alpha = 0.92f),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Info, contentDescription = null, tint = Color(0xFFFDE68A), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Info, contentDescription = null, tint = androidx.compose.ui.graphics.lerp(AmberWarning, Color.White, 0.50f), modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             "⚠️ Low Bank Balance: ${risk.linkedAccountName ?: "Linked account"} has $currencySymbol ${formatMoney(risk.linkedAccountBalance ?: 0.0, 0)} (Short of bill by $currencySymbol ${formatMoney(risk.deficitAmount, 0)}).",
@@ -613,39 +624,40 @@ private fun CreditCardItem(
                         .fillMaxWidth()
                         .padding(vertical = 6.dp)
                         .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
+                        .clip(CircleShape),
                     color = when {
-                        risk.isOverLimit -> Color(0xFFEF4444)
-                        risk.isHighUtilization -> ExpenseRed
-                        risk.utilizationPct >= 0.30 -> Color(0xFFF59E0B)
+                        risk.isOverLimit || risk.isHighUtilization -> ExpenseRed
+                        risk.utilizationPct >= 0.30 -> AmberWarning
                         else -> IncomeGreen
                     },
                     trackColor = Color.White.copy(alpha = 0.2f),
                 )
 
                 if (risk.isOverLimit) {
+                    val overLimitTint = androidx.compose.ui.graphics.lerp(ExpenseRed, Color.White, 0.45f)
                     Row(
                         modifier = Modifier.padding(top = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFCA5A5), modifier = Modifier.size(14.dp))
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = overLimitTint, modifier = Modifier.size(14.dp))
                         Text(
                             " Over Limit (${(risk.utilizationPct * 100).toInt()}%). Reduce balance below limit immediately.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFF8A80),
+                            color = overLimitTint,
                             fontWeight = FontWeight.Bold,
                         )
                     }
                 } else if (risk.isHighUtilization) {
+                    val highUtilTint = androidx.compose.ui.graphics.lerp(ExpenseRed, Color.White, 0.45f)
                     Row(
                         modifier = Modifier.padding(top = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Warning, contentDescription = null, tint = ExpenseRed, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = highUtilTint, modifier = Modifier.size(14.dp))
                         Text(
                             " High Utilization (${(risk.utilizationPct * 100).toInt()}%). Pay down to boost credit score.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFFF8A80),
+                            color = highUtilTint,
                         )
                     }
                 }
@@ -655,7 +667,7 @@ private fun CreditCardItem(
 
             // Bill & Due Date Section
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 color = Color.Black.copy(alpha = 0.25f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -692,7 +704,7 @@ private fun CreditCardItem(
                             )
                             if (card.isPaid) {
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = MaterialTheme.shapes.extraSmall,
                                     color = IncomeGreen.copy(alpha = 0.3f),
                                     modifier = Modifier.padding(top = 4.dp),
                                 ) {
@@ -711,16 +723,17 @@ private fun CreditCardItem(
                                     daysUntilDue == 1L -> "Due Tomorrow"
                                     else -> "Due in ${daysUntilDue}d"
                                 }
-                                val tagColor = if (daysUntilDue <= 3) ExpenseRed else Color(0xFFF59E0B)
+                                val tagColor = if (daysUntilDue <= 3) ExpenseRed else AmberWarning
+                                val tagTextTint = androidx.compose.ui.graphics.lerp(tagColor, Color.White, 0.50f)
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = MaterialTheme.shapes.extraSmall,
                                     color = tagColor.copy(alpha = 0.3f),
                                     modifier = Modifier.padding(top = 4.dp),
                                 ) {
                                     Text(
                                         dueTag,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (daysUntilDue <= 3) Color(0xFFFF8A80) else Color(0xFFFDE68A),
+                                        color = tagTextTint,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
@@ -782,7 +795,7 @@ private fun PayBillDialog(
     onDismiss: () -> Unit,
     onConfirmPay: (fromAccountId: Long?, amount: Double) -> Unit,
 ) {
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id) }
     var payAmountText by remember { mutableStateOf(card.totalDue.toString()) }
     var showDeficitConfirmDialog by remember { mutableStateOf(false) }

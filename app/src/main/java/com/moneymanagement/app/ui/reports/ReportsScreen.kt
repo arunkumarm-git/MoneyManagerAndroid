@@ -1,6 +1,7 @@
 package com.moneymanagement.app.ui.reports
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,12 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -68,7 +69,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,14 +78,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.CategoryTotal
+import com.moneymanagement.app.data.FrameworkPeriodMix
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.PeriodMetrics
 import com.moneymanagement.app.data.SmartInsight
@@ -96,6 +100,7 @@ import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.CategoryAvatar
+import com.moneymanagement.app.ui.common.DashboardSkeleton
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
@@ -103,9 +108,11 @@ import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoney
+import com.moneymanagement.app.ui.common.parseHexColor
 import com.moneymanagement.app.ui.common.relativeDateLabel
 import com.moneymanagement.app.ui.common.signedAmountText
 import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.theme.AmberWarning
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import java.time.LocalDate
@@ -113,14 +120,21 @@ import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun ReportsScreen(repository: MoneyRepository) {
+fun ReportsScreen(
+    repository: MoneyRepository,
+    onNavigateToFramework: (() -> Unit)? = null,
+) {
     val viewModel: ReportsViewModel = viewModel(factory = GenericViewModelFactory { ReportsViewModel(repository) })
-    val state by viewModel.uiState.collectAsState()
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
-    val entitlement by EntitlementManager.status.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
+
+    val totalFilteredExpense = remember(state.filteredTransactions) {
+        state.filteredTransactions.filter { it.txn.type == "expense" }.sumOf { it.txn.amount }
+    }
 
     LaunchedEffect(entitlement.hasProAccess) {
         if (!entitlement.hasProAccess && state.timeRangePreset != TimeRangePreset.THIS_MONTH) {
@@ -154,13 +168,26 @@ fun ReportsScreen(repository: MoneyRepository) {
             )
         },
     ) { innerPadding ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            if (state.isLoading) {
+                DashboardSkeleton(
+                    modifier = Modifier
+                        .widthIn(max = 840.dp)
+                        .padding(top = 8.dp),
+                )
+            } else {
+            LazyColumn(
+                modifier = Modifier
+                    .widthIn(max = 840.dp)
+                    .fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
             // 1. Time Range Presets Bar
             item {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -268,7 +295,7 @@ fun ReportsScreen(repository: MoneyRepository) {
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.small,
                     )
                 }
             }
@@ -594,7 +621,7 @@ fun ReportsScreen(repository: MoneyRepository) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -631,7 +658,7 @@ fun ReportsScreen(repository: MoneyRepository) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -661,7 +688,7 @@ fun ReportsScreen(repository: MoneyRepository) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -720,7 +747,7 @@ fun ReportsScreen(repository: MoneyRepository) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -738,13 +765,26 @@ fun ReportsScreen(repository: MoneyRepository) {
                 }
             }
 
+            // 10b. Framework Target vs Actual Mix
+            val fwMix = state.frameworkMix
+            if (fwMix != null && (fwMix.totalIncome > 0.0 || fwMix.totalExpense > 0.0)) {
+                item {
+                    FrameworkMixComparisonCard(
+                        mix = fwMix,
+                        currencySymbol = currencySymbol,
+                        onNavigateToFramework = onNavigateToFramework,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+
             // 11. Budget Watch
             item {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text("Monthly Budget Health", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -780,7 +820,7 @@ fun ReportsScreen(repository: MoneyRepository) {
                                                 .fillMaxWidth()
                                                 .height(6.dp)
                                                 .padding(top = 4.dp)
-                                                .clip(RoundedCornerShape(3.dp)),
+                                                .clip(CircleShape),
                                             color = if (over) ExpenseRed else if (pct > 0.85f) MaterialTheme.colorScheme.tertiary else IncomeGreen,
                                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                         )
@@ -800,7 +840,7 @@ fun ReportsScreen(repository: MoneyRepository) {
                         trailing = {
                             if (state.filteredTransactions.isNotEmpty()) {
                                 Text(
-                                    "Total: $currencySymbol${formatMoney(state.filteredTransactions.filter { it.txn.type == "expense" }.sumOf { it.txn.amount }, 0)}",
+                                    "Total: $currencySymbol${formatMoney(totalFilteredExpense, 0)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -824,6 +864,8 @@ fun ReportsScreen(repository: MoneyRepository) {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateItemPlacement()
+                            .semantics(mergeDescendants = true) {}
                             .padding(horizontal = 16.dp),
                         shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -859,6 +901,8 @@ fun ReportsScreen(repository: MoneyRepository) {
                         }
                     }
                 }
+            }
+            }
             }
         }
     }
@@ -914,8 +958,10 @@ fun ReportsScreen(repository: MoneyRepository) {
                     ) {
                         items(filteredTxns, key = { "drill-${it.txn.id}" }) { row ->
                             Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics(mergeDescendants = true) {},
+                                shape = MaterialTheme.shapes.small,
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1022,8 +1068,10 @@ private fun KeyMetricsScorecard(
 
             // Expense Card
             Card(
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -1056,8 +1104,10 @@ private fun KeyMetricsScorecard(
 
             // Income Card
             Card(
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
@@ -1091,8 +1141,10 @@ private fun KeyMetricsScorecard(
 
         // Net Savings & Stats Row
         Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {},
+            shape = MaterialTheme.shapes.medium,
             colors = CardDefaults.cardColors(
                 containerColor = if (metrics.netSavings >= 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                 else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
@@ -1173,8 +1225,10 @@ private fun QuickMetricItem(
 @Composable
 private fun SmartInsightCard(insight: SmartInsight) {
     Card(
-        modifier = Modifier.width(260.dp),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .width(260.dp)
+            .semantics(mergeDescendants = true) {},
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = when (insight.type) {
                 SmartInsight.InsightType.POSITIVE -> IncomeGreen.copy(alpha = 0.12f)
@@ -1214,3 +1268,118 @@ private fun SmartInsightCard(insight: SmartInsight) {
 
 private fun monthName(month: Int): String =
     Month.of(month).getDisplayName(TextStyle.FULL, Locale.getDefault())
+
+@Composable
+private fun FrameworkMixComparisonCard(
+    mix: FrameworkPeriodMix,
+    currencySymbol: String,
+    onNavigateToFramework: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${mix.framework.name} · Target vs Actual",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = if (mix.usesExpenseDenominator) {
+                            "Share of period spending (no income in range)"
+                        } else {
+                            "Share of period income"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (onNavigateToFramework != null) {
+                    TextButton(onClick = soundClick(onNavigateToFramework)) {
+                        Text("Planner →")
+                    }
+                }
+            }
+
+            mix.rows.forEach { row ->
+                val baseColor = parseHexColor(row.bucket.colorHex, MaterialTheme.colorScheme.primary)
+                val barColor = when {
+                    !row.role.isProtected && row.actualPercent > row.targetPercent + 2.0 -> ExpenseRed
+                    row.role.isProtected && row.actualPercent >= row.targetPercent -> IncomeGreen
+                    row.role.isProtected && row.actualPercent < row.targetPercent -> AmberWarning
+                    else -> baseColor
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(baseColor),
+                            )
+                            Text(
+                                text = row.bucket.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Text(
+                            text = "${row.actualPercent.toInt()}% actual · ${row.targetPercent.toInt()}% target ($currencySymbol${formatMoney(row.actualAmount, 0)})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { (row.targetPercent / 100.0).toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape),
+                        color = baseColor.copy(alpha = 0.35f),
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        strokeCap = StrokeCap.Round,
+                    )
+                    LinearProgressIndicator(
+                        progress = { (row.actualPercent / 100.0).toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(CircleShape),
+                        color = barColor,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        strokeCap = StrokeCap.Round,
+                    )
+                }
+            }
+
+            if (mix.unmappedExpense > 0.0) {
+                Text(
+                    text = "Uncategorized / unmapped spending: $currencySymbol${formatMoney(mix.unmappedExpense, 0)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

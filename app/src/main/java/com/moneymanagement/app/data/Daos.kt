@@ -2,6 +2,7 @@ package com.moneymanagement.app.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
@@ -110,6 +111,9 @@ interface TransactionDao {
     @Query("DELETE FROM transactions")
     suspend fun deleteAll()
 
+    @Query("SELECT COUNT(*) FROM transactions")
+    suspend fun count(): Int
+
     @Query("SELECT MIN(createdAt) FROM transactions")
     suspend fun getEarliestCreatedAt(): String?
 
@@ -156,6 +160,9 @@ interface RecurringTransactionDao {
     @Query("SELECT * FROM recurring_transactions ORDER BY id")
     suspend fun getAll(): List<RecurringTransaction>
 
+    @Query("SELECT COUNT(*) FROM recurring_transactions WHERE isActive = 1")
+    suspend fun countActive(): Int
+
     @Insert
     suspend fun insertAll(list: List<RecurringTransaction>)
 
@@ -182,6 +189,9 @@ interface SavingsGoalDao {
 
     @Query("SELECT * FROM savings_goals ORDER BY id ASC")
     suspend fun getAll(): List<SavingsGoal>
+
+    @Query("SELECT COUNT(*) FROM savings_goals")
+    suspend fun count(): Int
 
     @Insert
     suspend fun insertAll(list: List<SavingsGoal>)
@@ -212,6 +222,12 @@ interface SmsInboxDao {
 
     @Query("SELECT COUNT(*) FROM sms_inbox WHERE status = 'PENDING'")
     fun countPending(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM sms_inbox WHERE status != 'DISMISSED'")
+    fun countDetectedNonDismissed(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM sms_inbox WHERE status != 'DISMISSED'")
+    suspend fun countDetectedNonDismissedOnce(): Int
 
     @Query("SELECT * FROM sms_inbox ORDER BY id")
     suspend fun getAll(): List<SmsInbox>
@@ -268,6 +284,9 @@ interface CreditCardDao {
 
     @Query("SELECT * FROM credit_cards ORDER BY id ASC")
     suspend fun getAll(): List<CreditCard>
+
+    @Query("SELECT COUNT(*) FROM credit_cards")
+    suspend fun count(): Int
 
     @Query("SELECT * FROM credit_cards WHERE lastFourDigits = :last4 LIMIT 1")
     suspend fun findByLastFour(last4: String): CreditCard?
@@ -381,6 +400,121 @@ interface DebtDao {
 
     @Query("SELECT COUNT(*) FROM debts")
     suspend fun count(): Int
+}
+
+@Dao
+interface BudgetFrameworkDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(framework: BudgetFramework)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(frameworks: List<BudgetFramework>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllReplace(frameworks: List<BudgetFramework>)
+
+    @Query("UPDATE budget_frameworks SET name=:name, description=:description WHERE id=:id")
+    suspend fun update(id: String, name: String, description: String)
+
+    @Query("DELETE FROM budget_frameworks WHERE id=:id")
+    suspend fun delete(id: String)
+
+    @Query("SELECT * FROM budget_frameworks ORDER BY isBuiltIn DESC, createdAt ASC")
+    fun observeAll(): Flow<List<BudgetFramework>>
+
+    @Query("SELECT * FROM budget_frameworks ORDER BY isBuiltIn DESC, createdAt ASC")
+    suspend fun getAll(): List<BudgetFramework>
+
+    @Query("SELECT * FROM budget_frameworks WHERE id=:id LIMIT 1")
+    suspend fun getById(id: String): BudgetFramework?
+
+    @Query("SELECT COUNT(*) FROM budget_frameworks")
+    suspend fun count(): Int
+
+    @Query("DELETE FROM budget_frameworks")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface FrameworkBucketDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(bucket: FrameworkBucket): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(buckets: List<FrameworkBucket>)
+
+    @Query(
+        """
+        UPDATE framework_buckets
+        SET bucketKey=:bucketKey, name=:name, subtitle=:subtitle, targetPercent=:targetPercent,
+            role=:role, colorHex=:colorHex, sortOrder=:sortOrder
+        WHERE id=:id
+        """
+    )
+    suspend fun update(
+        id: Long,
+        bucketKey: String,
+        name: String,
+        subtitle: String,
+        targetPercent: Double,
+        role: String,
+        colorHex: String,
+        sortOrder: Int,
+    )
+
+    @Query("DELETE FROM framework_buckets WHERE frameworkId=:frameworkId")
+    suspend fun deleteByFramework(frameworkId: String)
+
+    @Query("DELETE FROM framework_buckets WHERE id=:id")
+    suspend fun delete(id: Long)
+
+    @Query("SELECT * FROM framework_buckets ORDER BY frameworkId ASC, sortOrder ASC, id ASC")
+    fun observeAll(): Flow<List<FrameworkBucket>>
+
+    @Query("SELECT * FROM framework_buckets WHERE frameworkId=:frameworkId ORDER BY sortOrder ASC, id ASC")
+    fun observeForFramework(frameworkId: String): Flow<List<FrameworkBucket>>
+
+    @Query("SELECT * FROM framework_buckets WHERE frameworkId=:frameworkId ORDER BY sortOrder ASC, id ASC")
+    suspend fun getForFramework(frameworkId: String): List<FrameworkBucket>
+
+    @Query("SELECT * FROM framework_buckets ORDER BY id ASC")
+    suspend fun getAll(): List<FrameworkBucket>
+
+    @Query("DELETE FROM framework_buckets")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface CategoryBucketMappingDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(mapping: CategoryBucketMapping)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(mappings: List<CategoryBucketMapping>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(mappings: List<CategoryBucketMapping>)
+
+    @Query("DELETE FROM category_bucket_mappings WHERE frameworkId=:frameworkId AND categoryId=:categoryId")
+    suspend fun deleteForCategory(frameworkId: String, categoryId: Long)
+
+    @Query("DELETE FROM category_bucket_mappings WHERE frameworkId=:frameworkId")
+    suspend fun deleteForFramework(frameworkId: String)
+
+    @Query("SELECT * FROM category_bucket_mappings")
+    fun observeAll(): Flow<List<CategoryBucketMapping>>
+
+    @Query("SELECT * FROM category_bucket_mappings WHERE frameworkId=:frameworkId")
+    fun observeForFramework(frameworkId: String): Flow<List<CategoryBucketMapping>>
+
+    @Query("SELECT * FROM category_bucket_mappings WHERE frameworkId=:frameworkId")
+    suspend fun getForFramework(frameworkId: String): List<CategoryBucketMapping>
+
+    @Query("SELECT * FROM category_bucket_mappings")
+    suspend fun getAll(): List<CategoryBucketMapping>
+
+    @Query("DELETE FROM category_bucket_mappings")
+    suspend fun deleteAll()
 }
 
 

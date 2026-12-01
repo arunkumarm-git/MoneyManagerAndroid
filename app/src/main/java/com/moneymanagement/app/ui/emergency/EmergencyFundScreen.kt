@@ -2,6 +2,7 @@ package com.moneymanagement.app.ui.emergency
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -11,6 +12,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -62,12 +66,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +97,11 @@ import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.DropdownField
+import com.moneymanagement.app.ui.common.parseHexColor
+import com.moneymanagement.app.ui.theme.AppMotion
+import com.moneymanagement.app.ui.theme.EmergencyCyan
+import com.moneymanagement.app.ui.theme.LocalAppColors
+import com.moneymanagement.app.ui.theme.LocalReducedMotion
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.SectionHeader
@@ -112,10 +121,10 @@ fun EmergencyFundScreen(
         }
     ),
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val currencySymbol by AppSettings.currencySymbol.collectAsState()
-    val privacyMode by AppSettings.privacyModeEnabled.collectAsState()
-    val entitlement by EntitlementManager.status.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -136,14 +145,14 @@ fun EmergencyFundScreen(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF06B6D4).copy(alpha = 0.15f)),
+                                .clip(MaterialTheme.shapes.small)
+                                .background(EmergencyCyan.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Shield,
                                 contentDescription = null,
-                                tint = Color(0xFF06B6D4),
+                                tint = EmergencyCyan,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
@@ -189,13 +198,19 @@ fun EmergencyFundScreen(
             )
         },
     ) { innerPadding ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            LazyColumn(
+                modifier = Modifier
+                    .widthIn(max = 840.dp)
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             if (!entitlement.hasProAccess) {
                 item {
                     ProPausedBanner(
@@ -289,6 +304,7 @@ fun EmergencyFundScreen(
             item {
                 LiquidityGuideCard(recommendation = state.analysis.recommendation)
             }
+            }
         }
     }
 
@@ -371,27 +387,30 @@ private fun EmergencyHeroCard(
     privacyMode: Boolean,
     onConfigureClick: () -> Unit,
 ) {
+    val appColors = LocalAppColors.current
+    val reduceMotion = LocalReducedMotion.current
     val animatedProgress by animateFloatAsState(
         targetValue = (analysis.progressPercent / 100f).coerceIn(0f, 1f),
-        animationSpec = tween(700),
+        animationSpec = if (reduceMotion) snap() else tween(AppMotion.LONG_2, easing = AppMotion.EmphasizedEasing),
         label = "hero_progress",
     )
 
     val gradientBrush = Brush.linearGradient(
         colors = listOf(
-            Color(0xFF0F172A), // Dark slate
-            Color(0xFF1E293B), // Elevated navy
-            Color(0xFF093744), // Subtle cyan glow
+            appColors.safetyNetStart,
+            appColors.safetyNetMid,
+            appColors.safetyNetEnd,
         )
     )
+    val healthTint = parseHexColor(analysis.healthStatus.colorHex, appColors.safetyNetAccent)
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .shadow(elevation = 10.dp, shape = RoundedCornerShape(24.dp), ambientColor = Color(0xFF06B6D4)),
+            .clip(MaterialTheme.shapes.large)
+            .shadow(elevation = 10.dp, shape = MaterialTheme.shapes.large, ambientColor = EmergencyCyan),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.large,
     ) {
         Box(
             modifier = Modifier
@@ -418,20 +437,20 @@ private fun EmergencyHeroCard(
                             text = "SAFETY NET RUNWAY",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF94A3B8),
+                            color = Color.White.copy(alpha = 0.72f),
                             letterSpacing = 1.2.sp,
                         )
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(android.graphics.Color.parseColor(analysis.healthStatus.colorHex)).copy(alpha = 0.2f),
+                        shape = MaterialTheme.shapes.small,
+                        color = healthTint.copy(alpha = 0.22f),
                     ) {
                         Text(
                             text = analysis.healthStatus.label,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(android.graphics.Color.parseColor(analysis.healthStatus.colorHex)),
+                            color = healthTint,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
@@ -453,17 +472,17 @@ private fun EmergencyHeroCard(
                         Text(
                             text = "Target: ${if (privacyMode) "••••••" else "$currencySymbol ${formatMoney(analysis.targetAmount, 0)}"}",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFCBD5E1),
+                            color = Color.White.copy(alpha = 0.85f),
                         )
                         Text(
                             text = "•",
-                            color = Color(0xFF64748B),
+                            color = Color.White.copy(alpha = 0.45f),
                         )
                         Text(
                             text = "${analysis.progressPercent.toInt()}% funded",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF38BDF8),
+                            color = appColors.safetyNetAccent,
                         )
                     }
                 }
@@ -475,9 +494,9 @@ private fun EmergencyHeroCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(10.dp)
-                            .clip(RoundedCornerShape(5.dp)),
-                        color = Color(0xFF06B6D4),
-                        trackColor = Color(0xFF334155),
+                            .clip(CircleShape),
+                        color = appColors.safetyNetAccent,
+                        trackColor = Color.White.copy(alpha = 0.18f),
                         strokeCap = StrokeCap.Round,
                     )
 
@@ -488,17 +507,17 @@ private fun EmergencyHeroCard(
                         Text(
                             text = "0 mo",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF94A3B8),
+                            color = Color.White.copy(alpha = 0.72f),
                         )
                         Text(
                             text = "3 mo (Halfway)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF94A3B8),
+                            color = Color.White.copy(alpha = 0.72f),
                         )
                         Text(
                             text = "${analysis.targetMonths} mo (Target)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF94A3B8),
+                            color = Color.White.copy(alpha = 0.72f),
                         )
                     }
                 }
@@ -507,8 +526,8 @@ private fun EmergencyHeroCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF0B132B).copy(alpha = 0.6f))
+                        .clip(MaterialTheme.shapes.small)
+                        .background(appColors.safetyNetSubPanel)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -518,18 +537,18 @@ private fun EmergencyHeroCard(
                             text = "${String.format("%.1f", analysis.coverageMonths)} Months of Living Expenses",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFF8FAFC),
+                            color = Color.White,
                         )
                         Text(
                             text = "Based on ${if (privacyMode) "••••••" else "$currencySymbol ${formatMoney(analysis.monthlyExpense, 0)}"}/mo spend",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF94A3B8),
+                            color = Color.White.copy(alpha = 0.72f),
                         )
                     }
 
                     TextButton(
                         onClick = onConfigureClick,
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF38BDF8)),
+                        colors = ButtonDefaults.textButtonColors(contentColor = appColors.safetyNetAccent),
                     ) {
                         Text("Edit Target", fontWeight = FontWeight.SemiBold)
                     }
@@ -551,7 +570,7 @@ private fun StorageBreakdownCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(
@@ -580,7 +599,7 @@ private fun StorageBreakdownCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(10.dp)
-                    .clip(RoundedCornerShape(5.dp)),
+                    .clip(CircleShape),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 breakdown.forEach { item ->
@@ -645,6 +664,7 @@ private fun StorageBreakdownCard(
 // Individual Allocation Item Card
 // ─────────────────────────────────────────────────────────
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AllocationCard(
     allocation: EmergencyFundAllocation,
@@ -660,7 +680,7 @@ private fun AllocationCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(
@@ -681,7 +701,7 @@ private fun AllocationCard(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(Color(android.graphics.Color.parseColor(meta.colorHex)).copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -696,25 +716,29 @@ private fun AllocationCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
                                 text = allocation.institution.ifBlank { meta.displayName },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterVertically),
                             )
                             if (allocation.returnRate != null && allocation.returnRate > 0.0) {
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = MaterialTheme.shapes.extraSmall,
                                     color = IncomeGreen.copy(alpha = 0.15f),
+                                    modifier = Modifier.align(Alignment.CenterVertically),
                                 ) {
                                     Text(
                                         text = "${allocation.returnRate}% p.a.",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = IncomeGreen,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }
@@ -763,7 +787,7 @@ private fun AllocationCard(
             // Notes / Liquidity Info if provided
             if (!allocation.notes.isNullOrBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -798,7 +822,7 @@ private fun AllocationCard(
 
                 FilledTonalButton(
                     onClick = soundClick(onAdjust),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -818,7 +842,7 @@ private fun AllocationCard(
 private fun LiquidityGuideCard(recommendation: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(
@@ -848,7 +872,7 @@ private fun LiquidityGuideCard(recommendation: String) {
             )
 
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.small,
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             ) {
@@ -1075,7 +1099,7 @@ private fun QuickAdjustFundDialog(
                 val resultingAmount = if (isDeposit) allocation.amount + deltaVal else (allocation.amount - deltaVal).coerceAtLeast(0.0)
 
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.extraSmall,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1189,7 +1213,7 @@ private fun TargetConfigDialog(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {

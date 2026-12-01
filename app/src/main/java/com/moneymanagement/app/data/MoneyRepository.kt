@@ -1,7 +1,21 @@
 package com.moneymanagement.app.data
 
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+data class ProUsageSummary(
+    val detectedSmsCount: Int = 0,
+    val accountsCount: Int = 0,
+    val goalsCount: Int = 0,
+    val activeRecurringCount: Int = 0,
+    val creditCardsCount: Int = 0,
+    val transactionCount: Int = 0,
+)
 
 fun nowIso(): String = LocalDateTime.now().withNano(0).toString()
 
@@ -15,6 +29,10 @@ class MoneyRepository(private val db: AppDatabase) {
     private val creditCardDao = db.creditCardDao()
     private val emergencyFundDao = db.emergencyFundDao()
     private val debtDao = db.debtDao()
+    private val budgetFrameworkDao = db.budgetFrameworkDao()
+    private val frameworkBucketDao = db.frameworkBucketDao()
+    private val categoryBucketMappingDao = db.categoryBucketMappingDao()
+    private val frameworkInitMutex = Mutex()
 
     val accounts: Flow<List<Account>> = accountDao.observeAll()
     val categories: Flow<List<Category>> = categoryDao.observeAll()
@@ -23,11 +41,15 @@ class MoneyRepository(private val db: AppDatabase) {
     val savingsGoals: Flow<List<SavingsGoal>> = savingsGoalDao.observeAll()
     val pendingSms: Flow<List<SmsInbox>> = smsInboxDao.observePending()
     val pendingSmsCount: Flow<Int> = smsInboxDao.countPending()
+    val detectedSmsCount: Flow<Int> = smsInboxDao.countDetectedNonDismissed()
     val creditCards: Flow<List<CreditCard>> = creditCardDao.observeAll()
     val upcomingCreditCardBills: Flow<List<CreditCard>> = creditCardDao.observeUpcomingBills()
     val emergencyFunds: Flow<List<EmergencyFundAllocation>> = emergencyFundDao.observeAll()
     val totalEmergencyFundSaved: Flow<Double?> = emergencyFundDao.observeTotalSaved()
     val debts: Flow<List<Debt>> = debtDao.observeAll()
+    val budgetFrameworks: Flow<List<BudgetFramework>> = budgetFrameworkDao.observeAll()
+    val frameworkBuckets: Flow<List<FrameworkBucket>> = frameworkBucketDao.observeAll()
+    val categoryBucketMappings: Flow<List<CategoryBucketMapping>> = categoryBucketMappingDao.observeAll()
 
 
     suspend fun seedDefaultsIfNeeded() {
@@ -51,6 +73,7 @@ class MoneyRepository(private val db: AppDatabase) {
                 addCategory(name, "expense", budget)
             }
         }
+        ensureFrameworksSeededAndMapped()
     }
 
     // --- Accounts ---
@@ -63,11 +86,26 @@ class MoneyRepository(private val db: AppDatabase) {
     suspend fun deleteAccount(id: Long) = accountDao.delete(id)
 
     // --- Categories ---
-    suspend fun addCategory(name: String, type: String, monthlyBudget: Double?): Long =
-        categoryDao.insert(Category(name = name, type = type, monthlyBudget = monthlyBudget, createdAt = nowIso()))
+    suspend fun addCategory(name: String, type: String, monthlyBudget: Double?): Long {
+        val createdAt = nowIso()
+        val id = categoryDao.insert(Category(name = name, type = type, monthlyBudget = monthlyBudget, createdAt = createdAt))
+        if (type.equals("expense", ignoreCase = true)) {
+            autoMapCategoryAcrossFrameworks(Category(id = id, name = name, type = type, monthlyBudget = monthlyBudget, createdAt = createdAt))
+        }
+        return id
+    }
 
-    suspend fun updateCategory(id: Long, name: String, type: String, monthlyBudget: Double?) =
+    suspend fun updateCategory(id: Long, name: String, type: String, monthlyBudget: Double?) {
         categoryDao.update(id, name, type, monthlyBudget)
+        if (type.equals("expense", ignoreCase = true)) {
+            autoMapCategoryAcrossFrameworks(Category(id = id, name = name, type = type, monthlyBudget = monthlyBudget, createdAt = nowIso()))
+        } else {
+            val frameworks = budgetFrameworkDao.getAll()
+            for (fw in frameworks) {
+                categoryBucketMappingDao.deleteForCategory(fw.id, id)
+            }
+        }
+    }
 
     suspend fun deleteCategory(id: Long) = categoryDao.delete(id)
 
@@ -134,12 +172,18 @@ class MoneyRepository(private val db: AppDatabase) {
             transactions = transactionDao.getAll(),
             emergencyFunds = emergencyFundDao.getAll(),
             trialStartedAtMs = com.moneymanagement.app.billing.EntitlementManager.trialStartedAtMs,
+            budgetFrameworks = budgetFrameworkDao.getAll(),
+            frameworkBuckets = frameworkBucketDao.getAll(),
+            categoryBucketMappings = categoryBucketMappingDao.getAll(),
         )
     }
 
     suspend fun restoreBackupJson(jsonString: String) {
         val backup = com.moneymanagement.app.data.backup.JsonBackupHelper.parseFromJson(jsonString)
         // Clear all existing data
+        categoryBucketMappingDao.deleteAll()
+        frameworkBucketDao.deleteAll()
+        budgetFrameworkDao.deleteAll()
         emergencyFundDao.deleteAll()
         transactionDao.deleteAll()
         categoryDao.deleteAll()
@@ -152,6 +196,16 @@ class MoneyRepository(private val db: AppDatabase) {
         if (backup.emergencyFunds.isNotEmpty()) {
             emergencyFundDao.insertAll(backup.emergencyFunds)
         }
+        if (backup.budgetFrameworks.isNotEmpty()) {
+            budgetFrameworkDao.insertAllReplace(backup.budgetFrameworks)
+        }
+        if (backup.frameworkBuckets.isNotEmpty()) {
+            frameworkBucketDao.insertAll(backup.frameworkBuckets)
+        }
+        if (backup.categoryBucketMappings.isNotEmpty()) {
+            categoryBucketMappingDao.upsertAll(backup.categoryBucketMappings)
+        }
+        ensureFrameworksSeededAndMapped()
 
         val candidateTimestamps = buildList {
             backup.transactions.forEach { t ->
@@ -387,6 +441,15 @@ class MoneyRepository(private val db: AppDatabase) {
 
     // --- Credit Cards ---
     suspend fun getAllCreditCards(): List<CreditCard> = creditCardDao.getAll()
+
+    suspend fun getProUsageSummary(): ProUsageSummary = ProUsageSummary(
+        detectedSmsCount = smsInboxDao.countDetectedNonDismissedOnce(),
+        accountsCount = accountDao.count(),
+        goalsCount = savingsGoalDao.count(),
+        activeRecurringCount = recurringDao.countActive(),
+        creditCardsCount = creditCardDao.count(),
+        transactionCount = transactionDao.count(),
+    )
 
     suspend fun getPendingCreditCardBills(): List<CreditCard> = creditCardDao.getPendingBills()
 
@@ -636,8 +699,259 @@ class MoneyRepository(private val db: AppDatabase) {
         return syncedCount
     }
 
+    // --- Budgeting Frameworks & Category Mappings ---
+    suspend fun ensureFrameworksSeededAndMapped() = frameworkInitMutex.withLock {
+        val defs = FrameworkEngine.builtInFrameworks(nowIso())
+        budgetFrameworkDao.insertAllIgnore(defs.map { it.framework })
+        for (def in defs) {
+            val existingBuckets = frameworkBucketDao.getForFramework(def.framework.id)
+            if (existingBuckets.isEmpty()) {
+                frameworkBucketDao.insertAll(def.buckets)
+            } else {
+                val existingKeys = existingBuckets.map { it.bucketKey }.toSet()
+                val missing = def.buckets.filter { it.bucketKey !in existingKeys }
+                if (missing.isNotEmpty()) {
+                    frameworkBucketDao.insertAll(missing)
+                }
+            }
+        }
+
+        val allCategories = categoryDao.getAll()
+        if (allCategories.isEmpty()) return@withLock
+
+        val allFrameworks = budgetFrameworkDao.getAll()
+        for (fw in allFrameworks) {
+            val buckets = frameworkBucketDao.getForFramework(fw.id)
+            val defaultMappings = FrameworkEngine.buildDefaultMappings(fw.id, allCategories, buckets)
+            if (defaultMappings.isNotEmpty()) {
+                categoryBucketMappingDao.insertMissing(defaultMappings)
+            }
+        }
+    }
+
+    private suspend fun autoMapCategoryAcrossFrameworks(category: Category) {
+        val frameworks = budgetFrameworkDao.getAll()
+        if (frameworks.isEmpty()) return
+        val newMappings = frameworks.mapNotNull { fw ->
+            val buckets = frameworkBucketDao.getForFramework(fw.id)
+            val bucket = FrameworkEngine.suggestBucket(category, fw.id, buckets) ?: return@mapNotNull null
+            CategoryBucketMapping(frameworkId = fw.id, categoryId = category.id, bucketId = bucket.id)
+        }
+        if (newMappings.isNotEmpty()) {
+            categoryBucketMappingDao.insertMissing(newMappings)
+        }
+    }
+
+    suspend fun getFrameworkBuckets(frameworkId: String): List<FrameworkBucket> =
+        frameworkBucketDao.getForFramework(frameworkId)
+
+    suspend fun getCategoryMappingsForFramework(frameworkId: String): List<CategoryBucketMapping> =
+        categoryBucketMappingDao.getForFramework(frameworkId)
+
+    /**
+     * Observes a live [FrameworkMonthlySnapshot] for the current month using active framework settings.
+     */
+    fun observeCurrentMonthFrameworkSnapshot(): Flow<FrameworkMonthlySnapshot?> {
+        val settingsFlow = combine(
+            com.moneymanagement.app.settings.AppSettings.activeFrameworkId,
+            com.moneymanagement.app.settings.AppSettings.monthlyIncomeOverride,
+            com.moneymanagement.app.settings.AppSettings.safeToSpendCapByLiquidity,
+            com.moneymanagement.app.settings.AppSettings.safeToSpendIncludeBills,
+            com.moneymanagement.app.settings.AppSettings.countUnspentAsWealthBucket,
+        ) { activeId, override, capLiq, incBills, countUnspent ->
+            FrameworkSnapshotSettings(activeId, override, capLiq, incBills, countUnspent)
+        }
+
+        val coreFlow = combine(
+            accounts,
+            categories,
+            transactions,
+            recurringTransactions,
+            creditCards,
+        ) { accs, cats, txns, recs, cards ->
+            FrameworkSnapshotCore(accs, cats, txns, recs, cards)
+        }
+
+        val fwFlow = combine(
+            budgetFrameworks,
+            frameworkBuckets,
+            categoryBucketMappings,
+        ) { fws, bks, maps ->
+            Triple(fws, bks, maps)
+        }
+
+        return combine(settingsFlow, coreFlow, fwFlow) { settings, core, fwTriple ->
+            val (frameworks, allBuckets, mappings) = fwTriple
+            val activeFramework = frameworks.find { it.id == settings.activeFrameworkId }
+                ?: frameworks.firstOrNull()
+                ?: return@combine null
+            val buckets = allBuckets.filter { it.frameworkId == activeFramework.id }
+            if (buckets.isEmpty()) return@combine null
+
+            val today = LocalDate.now()
+            Calculations.evaluateFrameworkMonth(
+                framework = activeFramework,
+                buckets = buckets,
+                mappings = mappings,
+                categories = core.categories,
+                txns = core.transactions,
+                recurringTransactions = core.recurring,
+                creditCards = core.creditCards,
+                accounts = core.accounts,
+                year = today.year,
+                month = today.monthValue,
+                referenceDate = today,
+                incomeOverride = settings.incomeOverride,
+                includeUpcomingBills = settings.includeBills,
+                capByLiquidity = settings.capByLiquidity,
+                countUnspentAsWealthBucket = settings.countUnspentAsWealth,
+            )
+        }
+    }
+
+    private data class FrameworkSnapshotSettings(
+        val activeFrameworkId: String,
+        val incomeOverride: Double,
+        val capByLiquidity: Boolean,
+        val includeBills: Boolean,
+        val countUnspentAsWealth: Boolean,
+    )
+
+    private data class FrameworkSnapshotCore(
+        val accounts: List<Account>,
+        val categories: List<Category>,
+        val transactions: List<TransactionRow>,
+        val recurring: List<RecurringTransaction>,
+        val creditCards: List<CreditCard>,
+    )
+
+    suspend fun setCategoryBucketMapping(frameworkId: String, categoryId: Long, bucketId: Long) {
+        categoryBucketMappingDao.upsert(
+            CategoryBucketMapping(
+                frameworkId = frameworkId,
+                categoryId = categoryId,
+                bucketId = bucketId,
+            )
+        )
+    }
+
+    suspend fun seedStarterCategoriesForFramework(frameworkId: String): Int {
+        val starters = FrameworkEngine.starterCategoriesForFramework(frameworkId)
+        if (starters.isEmpty()) return 0
+        val existingExpenseNames = categoryDao.getAll()
+            .filter { it.type.equals("expense", ignoreCase = true) }
+            .map { it.name.trim().lowercase() }
+            .toSet()
+
+        var added = 0
+        for ((name, budget) in starters) {
+            if (name.trim().lowercase() !in existingExpenseNames) {
+                addCategory(name, "expense", budget)
+                added++
+            }
+        }
+        return added
+    }
+
+    suspend fun createCustomFramework(
+        name: String,
+        description: String,
+        buckets: List<FrameworkBucket>,
+    ): String {
+        val validation = FrameworkEngine.validateBuckets(buckets)
+        require(validation.isValid) { validation.errorMessage ?: "Invalid framework configuration" }
+
+        val fwId = "${FrameworkEngine.CUSTOM_FRAMEWORK_PREFIX}${UUID.randomUUID().toString().take(8)}"
+        budgetFrameworkDao.insert(
+            BudgetFramework(
+                id = fwId,
+                name = name.trim(),
+                description = description.trim(),
+                isBuiltIn = false,
+                createdAt = nowIso(),
+            )
+        )
+        val normalizedBuckets = buckets.mapIndexed { idx, bucket ->
+            bucket.copy(
+                id = 0L,
+                frameworkId = fwId,
+                bucketKey = bucket.bucketKey.ifBlank { "bucket_$idx" },
+                name = bucket.name.trim(),
+                subtitle = bucket.subtitle.trim(),
+                sortOrder = idx,
+            )
+        }
+        frameworkBucketDao.insertAll(normalizedBuckets)
+
+        val insertedBuckets = frameworkBucketDao.getForFramework(fwId)
+        val categories = categoryDao.getAll()
+        val mappings = FrameworkEngine.buildDefaultMappings(fwId, categories, insertedBuckets)
+        if (mappings.isNotEmpty()) {
+            categoryBucketMappingDao.upsertAll(mappings)
+        }
+        return fwId
+    }
+
+    suspend fun updateCustomFramework(
+        frameworkId: String,
+        name: String,
+        description: String,
+        buckets: List<FrameworkBucket>,
+    ) {
+        val validation = FrameworkEngine.validateBuckets(buckets)
+        require(validation.isValid) { validation.errorMessage ?: "Invalid framework configuration" }
+
+        val existingBuckets = frameworkBucketDao.getForFramework(frameworkId)
+        val existingMappings = categoryBucketMappingDao.getForFramework(frameworkId)
+        val oldBucketKeyById = existingBuckets.associate { it.id to it.bucketKey }
+        val mappedKeyByCategoryId = existingMappings.mapNotNull { m ->
+            oldBucketKeyById[m.bucketId]?.let { key -> m.categoryId to key }
+        }.toMap()
+
+        budgetFrameworkDao.update(frameworkId, name.trim(), description.trim())
+        frameworkBucketDao.deleteByFramework(frameworkId)
+
+        val updatedBuckets = buckets.mapIndexed { idx, bucket ->
+            bucket.copy(
+                id = 0L,
+                frameworkId = frameworkId,
+                bucketKey = bucket.bucketKey.ifBlank { "bucket_$idx" },
+                name = bucket.name.trim(),
+                subtitle = bucket.subtitle.trim(),
+                sortOrder = idx,
+            )
+        }
+        frameworkBucketDao.insertAll(updatedBuckets)
+
+        val insertedBuckets = frameworkBucketDao.getForFramework(frameworkId)
+        val bucketByKey = insertedBuckets.associateBy { it.bucketKey }
+        val categories = categoryDao.getAll()
+
+        val preservedAndDefaultMappings = categories.mapNotNull { cat ->
+            if (!cat.type.equals("expense", ignoreCase = true)) return@mapNotNull null
+            val preservedKey = mappedKeyByCategoryId[cat.id]
+            val targetBucket = (preservedKey?.let { bucketByKey[it] })
+                ?: FrameworkEngine.suggestBucket(cat, frameworkId, insertedBuckets)
+                ?: return@mapNotNull null
+            CategoryBucketMapping(frameworkId = frameworkId, categoryId = cat.id, bucketId = targetBucket.id)
+        }
+        if (preservedAndDefaultMappings.isNotEmpty()) {
+            categoryBucketMappingDao.upsertAll(preservedAndDefaultMappings)
+        }
+    }
+
+    suspend fun deleteCustomFramework(frameworkId: String) {
+        if (frameworkId == FrameworkEngine.FRAMEWORK_VEDIC_ID || frameworkId == FrameworkEngine.FRAMEWORK_50_30_20_ID) {
+            return
+        }
+        budgetFrameworkDao.delete(frameworkId)
+    }
+
     suspend fun resetAllData() {
         // Clear all tables in dependency-safe order
+        categoryBucketMappingDao.deleteAll()
+        frameworkBucketDao.deleteAll()
+        budgetFrameworkDao.deleteAll()
         transactionDao.deleteAll()
         recurringDao.deleteAll()
         savingsGoalDao.deleteAll()

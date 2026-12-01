@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class AccountsUiState(
+    val isLoading: Boolean = true,
     val accounts: List<Account> = emptyList(),
     val balances: Map<Long, Double> = emptyMap(),
 )
@@ -22,6 +23,7 @@ class AccountsViewModel(private val repository: MoneyRepository) : ViewModel() {
         repository.transactions,
     ) { accounts, txns ->
         AccountsUiState(
+            isLoading = false,
             accounts = accounts,
             balances = accounts.associate { it.id to Calculations.accountBalance(it, txns) },
         )

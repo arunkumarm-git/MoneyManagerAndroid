@@ -2,8 +2,11 @@ package com.moneymanagement.app.billing
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 class TrialEvaluatorTest {
 
@@ -283,5 +286,134 @@ class TrialEvaluatorTest {
         )
         assertFalse(revokedRecord.cachedProOwned)
         assertTrue(revokedStatus is EntitlementStatus.FreeTier)
+    }
+
+    @Test
+    fun computeTrialReminderDelayReturnsNullWhenExpired() {
+        assertNull(TrialEvaluator.computeTrialReminderDelayMs(trialEndMs = baseTime, nowMs = baseTime))
+        assertNull(TrialEvaluator.computeTrialReminderDelayMs(trialEndMs = baseTime - 1L, nowMs = baseTime))
+    }
+
+    @Test
+    fun computeTrialReminderDelayClampsOvernightTargetToDaytime() {
+        val zone = ZoneOffset.UTC
+        val installTime = LocalDateTime.of(2026, 11, 1, 14, 0).toInstant(zone).toEpochMilli()
+        val trialEndMs = installTime + TRIAL_DURATION_MS // Nov 15, 14:00 UTC
+        // 36 hours before Nov 15 14:00 is Nov 14 02:00 (overnight), so should shift to Nov 14 10:00 UTC
+        val expectedTarget = LocalDateTime.of(2026, 11, 14, 10, 0).toInstant(zone).toEpochMilli()
+
+        val delayMs = TrialEvaluator.computeTrialReminderDelayMs(
+            trialEndMs = trialEndMs,
+            nowMs = installTime,
+            zoneId = zone,
+        )
+
+        assertEquals(expectedTarget - installTime, delayMs)
+    }
+
+    @Test
+    fun computeTrialReminderDelayFiresImmediatelyNearExpiry() {
+        val zone = ZoneOffset.UTC
+        // Trial ends Nov 15 02:00 UTC; current time is Nov 14 22:00 UTC (evening before expiry)
+        val nowMs = LocalDateTime.of(2026, 11, 14, 22, 0).toInstant(zone).toEpochMilli()
+        val trialEndMs = LocalDateTime.of(2026, 11, 15, 2, 0).toInstant(zone).toEpochMilli()
+
+        val delayMs = TrialEvaluator.computeTrialReminderDelayMs(
+            trialEndMs = trialEndMs,
+            nowMs = nowMs,
+            zoneId = zone,
+        )
+
+        assertEquals(0L, delayMs)
+    }
+
+    @Test
+    fun annualSubscriptionUnlocksProOfflineAndDowngradesWhenExpired() {
+        val expiredRecord = TrialRecord(
+            trialStartMs = baseTime - (30 * DAY_MILLIS),
+            maxSeenTimeMs = baseTime,
+            lastElapsedRealtimeMs = 1_000L,
+            trialConsumed = true,
+        )
+
+        val (annualRecord, annualStatus) = TrialEvaluator.refreshAndEvaluate(
+            record = expiredRecord,
+            nowMs = baseTime,
+            elapsedRealtimeMs = 2_000L,
+            latestDbCreatedAtMs = null,
+            earliestDbRecordMs = null,
+            packageFirstInstallMs = baseTime - (30 * DAY_MILLIS),
+            billingVerified = true,
+            isProPurchased = true,
+            verifiedPurchaseState = VerifiedPurchaseState(
+                hasLifetime = false,
+                hasAnnual = true,
+                isAnnualAutoRenewing = true,
+            ),
+        )
+
+        val proStatus = annualStatus as EntitlementStatus.ProUnlocked
+        assertEquals(UnlockedPlanType.ANNUAL, proStatus.planType)
+        assertFalse(proStatus.isAnnualStillRenewing)
+        assertEquals(UnlockedPlanType.ANNUAL, annualRecord.cachedPlanType)
+
+        // Subsequent offline launch preserves Annual Pro plan type
+        val (_, offlineStatus) = TrialEvaluator.refreshAndEvaluate(
+            record = annualRecord,
+            nowMs = baseTime + DAY_MILLIS,
+            elapsedRealtimeMs = 3_000L,
+            latestDbCreatedAtMs = null,
+            earliestDbRecordMs = null,
+            packageFirstInstallMs = baseTime - (30 * DAY_MILLIS),
+            billingVerified = false,
+            isProPurchased = false,
+        )
+        assertEquals(UnlockedPlanType.ANNUAL, (offlineStatus as EntitlementStatus.ProUnlocked).planType)
+
+        // When subscription lapses/expires on Play Billing, gracefully reverts to FreeTier
+        val (lapsedRecord, lapsedStatus) = TrialEvaluator.refreshAndEvaluate(
+            record = annualRecord,
+            nowMs = baseTime + DAY_MILLIS,
+            elapsedRealtimeMs = 4_000L,
+            latestDbCreatedAtMs = null,
+            earliestDbRecordMs = null,
+            packageFirstInstallMs = baseTime - (30 * DAY_MILLIS),
+            billingVerified = true,
+            isProPurchased = false,
+            verifiedPurchaseState = VerifiedPurchaseState(),
+        )
+        assertFalse(lapsedRecord.cachedProOwned)
+        assertTrue(lapsedStatus is EntitlementStatus.FreeTier)
+    }
+
+    @Test
+    fun lifetimeTakesPriorityOverAnnualAndFlagsOverlap() {
+        val expiredRecord = TrialRecord(
+            trialStartMs = baseTime - (30 * DAY_MILLIS),
+            maxSeenTimeMs = baseTime,
+            lastElapsedRealtimeMs = 1_000L,
+            trialConsumed = true,
+        )
+
+        val (ownedRecord, status) = TrialEvaluator.refreshAndEvaluate(
+            record = expiredRecord,
+            nowMs = baseTime,
+            elapsedRealtimeMs = 2_000L,
+            latestDbCreatedAtMs = null,
+            earliestDbRecordMs = null,
+            packageFirstInstallMs = baseTime - (30 * DAY_MILLIS),
+            billingVerified = true,
+            isProPurchased = true,
+            verifiedPurchaseState = VerifiedPurchaseState(
+                hasLifetime = true,
+                hasAnnual = true,
+                isAnnualAutoRenewing = true,
+            ),
+        )
+
+        val proStatus = status as EntitlementStatus.ProUnlocked
+        assertEquals(UnlockedPlanType.LIFETIME, proStatus.planType)
+        assertTrue(proStatus.isAnnualStillRenewing)
+        assertEquals(UnlockedPlanType.LIFETIME, ownedRecord.cachedPlanType)
     }
 }

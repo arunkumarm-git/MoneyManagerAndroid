@@ -694,6 +694,7 @@ object Calculations {
         categoryId: Long? = null,
         searchQuery: String? = null,
         sortBy: String = "DATE_DESC", // "DATE_DESC", "DATE_ASC", "AMOUNT_DESC", "AMOUNT_ASC"
+        creditCardId: Long? = null,
     ): List<TransactionRow> {
         val q = searchQuery?.trim()?.lowercase(Locale.getDefault())
 
@@ -711,6 +712,9 @@ object Calculations {
             // Account
             if (accountId != null && t.accountId != accountId && t.toAccountId != accountId) return@filter false
 
+            // Credit Card
+            if (creditCardId != null && t.creditCardId != creditCardId) return@filter false
+
             // Category
             if (categoryId != null && t.categoryId != categoryId) return@filter false
 
@@ -720,8 +724,9 @@ object Calculations {
                 val matchesCat = row.categoryName?.lowercase(Locale.getDefault())?.contains(q) == true
                 val matchesAcc = row.accountName?.lowercase(Locale.getDefault())?.contains(q) == true
                 val matchesToAcc = row.toAccountName?.lowercase(Locale.getDefault())?.contains(q) == true
+                val matchesCard = row.creditCardName?.lowercase(Locale.getDefault())?.contains(q) == true
                 val matchesAmt = t.amount.toString().contains(q)
-                if (!matchesNote && !matchesCat && !matchesAcc && !matchesToAcc && !matchesAmt) {
+                if (!matchesNote && !matchesCat && !matchesAcc && !matchesToAcc && !matchesCard && !matchesAmt) {
                     return@filter false
                 }
             }
@@ -729,10 +734,10 @@ object Calculations {
             true
         }
 
-        return when (sortBy) {
+        return when (sortBy.uppercase(Locale.ROOT)) {
             "DATE_ASC" -> filtered.sortedWith(compareBy({ it.txn.txnDate }, { it.txn.id }))
-            "AMOUNT_DESC" -> filtered.sortedByDescending { it.txn.amount }
-            "AMOUNT_ASC" -> filtered.sortedBy { it.txn.amount }
+            "AMOUNT_DESC" -> filtered.sortedWith(compareByDescending<TransactionRow> { it.txn.amount }.thenByDescending { it.txn.txnDate })
+            "AMOUNT_ASC" -> filtered.sortedWith(compareBy<TransactionRow> { it.txn.amount }.thenByDescending { it.txn.txnDate })
             else -> filtered.sortedWith(compareByDescending<TransactionRow> { it.txn.txnDate }.thenByDescending { it.txn.id })
         }
     }
@@ -969,6 +974,79 @@ object Calculations {
         monthlyBudget: Double,
         startDate: LocalDate = LocalDate.now(),
     ): StrategyComparison = DebtPayoffEngine.compare(debts, monthlyBudget, startDate)
+
+    // --- Budgeting Frameworks & Safe-to-Spend Delegates ---
+
+    fun resolveMonthlyIncomeBasis(
+        txns: List<TransactionRow>,
+        recurringTransactions: List<RecurringTransaction>,
+        year: Int,
+        month: Int,
+        incomeOverride: Double = 0.0,
+    ): IncomeBasisResult = FrameworkEngine.resolveMonthlyIncomeBasis(
+        txns = txns,
+        recurringTransactions = recurringTransactions,
+        year = year,
+        month = month,
+        incomeOverride = incomeOverride,
+    )
+
+    fun evaluateFrameworkMonth(
+        framework: BudgetFramework,
+        buckets: List<FrameworkBucket>,
+        mappings: List<CategoryBucketMapping>,
+        categories: List<Category>,
+        txns: List<TransactionRow>,
+        recurringTransactions: List<RecurringTransaction> = emptyList(),
+        creditCards: List<CreditCard> = emptyList(),
+        accounts: List<Account> = emptyList(),
+        year: Int = LocalDate.now().year,
+        month: Int = LocalDate.now().monthValue,
+        referenceDate: LocalDate = LocalDate.now(),
+        incomeOverride: Double = 0.0,
+        includeUpcomingBills: Boolean = true,
+        capByLiquidity: Boolean = true,
+        countUnspentAsWealthBucket: Boolean = true,
+    ): FrameworkMonthlySnapshot = FrameworkEngine.evaluateFrameworkMonth(
+        framework = framework,
+        buckets = buckets,
+        mappings = mappings,
+        categories = categories,
+        txns = txns,
+        recurringTransactions = recurringTransactions,
+        creditCards = creditCards,
+        accounts = accounts,
+        year = year,
+        month = month,
+        referenceDate = referenceDate,
+        incomeOverride = incomeOverride,
+        includeUpcomingBills = includeUpcomingBills,
+        capByLiquidity = capByLiquidity,
+        countUnspentAsWealthBucket = countUnspentAsWealthBucket,
+    )
+
+    fun generateFrameworkInsights(
+        snapshot: FrameworkMonthlySnapshot,
+        currencySymbol: String = "₹",
+    ): List<SmartInsight> = FrameworkEngine.generateFrameworkInsights(snapshot, currencySymbol)
+
+    fun evaluateFrameworkPeriod(
+        framework: BudgetFramework,
+        buckets: List<FrameworkBucket>,
+        mappings: List<CategoryBucketMapping>,
+        txns: List<TransactionRow>,
+        startDate: String,
+        endDate: String,
+        countUnspentAsWealthBucket: Boolean = true,
+    ): FrameworkPeriodMix = FrameworkEngine.evaluateFrameworkPeriod(
+        framework = framework,
+        buckets = buckets,
+        mappings = mappings,
+        txns = txns,
+        startDate = startDate,
+        endDate = endDate,
+        countUnspentAsWealthBucket = countUnspentAsWealthBucket,
+    )
 }
 
 enum class CreditLimitCheckStatus {
