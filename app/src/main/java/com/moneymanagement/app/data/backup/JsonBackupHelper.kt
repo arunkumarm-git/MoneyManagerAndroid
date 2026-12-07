@@ -4,9 +4,15 @@ import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.BudgetFramework
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CategoryBucketMapping
+import com.moneymanagement.app.data.CreditCard
+import com.moneymanagement.app.data.Debt
 import com.moneymanagement.app.data.EmergencyFundAllocation
 import com.moneymanagement.app.data.FrameworkBucket
+import com.moneymanagement.app.data.RecurringTransaction
+import com.moneymanagement.app.data.SavingsGoal
 import com.moneymanagement.app.data.Transaction
+import com.moneymanagement.app.data.formatTransactionTags
+import com.moneymanagement.app.data.parseTransactionTags
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,6 +27,10 @@ data class DatabaseBackup(
     val budgetFrameworks: List<BudgetFramework> = emptyList(),
     val frameworkBuckets: List<FrameworkBucket> = emptyList(),
     val categoryBucketMappings: List<CategoryBucketMapping> = emptyList(),
+    val creditCards: List<CreditCard> = emptyList(),
+    val debts: List<Debt> = emptyList(),
+    val recurringTransactions: List<RecurringTransaction> = emptyList(),
+    val savingsGoals: List<SavingsGoal> = emptyList(),
 )
 
 object JsonBackupHelper {
@@ -34,9 +44,13 @@ object JsonBackupHelper {
         budgetFrameworks: List<BudgetFramework> = emptyList(),
         frameworkBuckets: List<FrameworkBucket> = emptyList(),
         categoryBucketMappings: List<CategoryBucketMapping> = emptyList(),
+        creditCards: List<CreditCard> = emptyList(),
+        debts: List<Debt> = emptyList(),
+        recurringTransactions: List<RecurringTransaction> = emptyList(),
+        savingsGoals: List<SavingsGoal> = emptyList(),
     ): String {
         val root = JSONObject()
-        root.put("version", 4)
+        root.put("version", 5)
         root.put("exportedAt", java.time.LocalDateTime.now().toString())
         if (trialStartedAtMs != null && trialStartedAtMs > 0L) {
             root.put("trialStartedAtMs", trialStartedAtMs)
@@ -77,14 +91,16 @@ object JsonBackupHelper {
         for (txn in transactions) {
             val obj = JSONObject()
             obj.put("id", txn.id)
-            obj.put("accountId", txn.accountId)
+            if (txn.accountId != null) obj.put("accountId", txn.accountId) else obj.put("accountId", JSONObject.NULL)
             if (txn.toAccountId != null) obj.put("toAccountId", txn.toAccountId) else obj.put("toAccountId", JSONObject.NULL)
             if (txn.categoryId != null) obj.put("categoryId", txn.categoryId) else obj.put("categoryId", JSONObject.NULL)
+            if (txn.creditCardId != null) obj.put("creditCardId", txn.creditCardId) else obj.put("creditCardId", JSONObject.NULL)
             obj.put("type", txn.type)
             obj.put("amount", txn.amount)
             if (txn.note != null) obj.put("note", txn.note) else obj.put("note", JSONObject.NULL)
             obj.put("txnDate", txn.txnDate)
             obj.put("createdAt", txn.createdAt)
+            obj.put("tags", txn.tags)
             txnArr.put(obj)
         }
         root.put("transactions", txnArr)
@@ -148,6 +164,82 @@ object JsonBackupHelper {
         }
         root.put("categoryBucketMappings", mapArr)
 
+        // Credit Cards
+        val ccArr = JSONArray()
+        for (cc in creditCards) {
+            val obj = JSONObject()
+            obj.put("id", cc.id)
+            obj.put("cardName", cc.cardName)
+            obj.put("bankName", cc.bankName)
+            if (cc.lastFourDigits != null) obj.put("lastFourDigits", cc.lastFourDigits) else obj.put("lastFourDigits", JSONObject.NULL)
+            obj.put("creditLimit", cc.creditLimit)
+            obj.put("currentBalance", cc.currentBalance)
+            obj.put("totalDue", cc.totalDue)
+            obj.put("minDue", cc.minDue)
+            if (cc.dueDate != null) obj.put("dueDate", cc.dueDate) else obj.put("dueDate", JSONObject.NULL)
+            obj.put("isPaid", cc.isPaid)
+            if (cc.billingCycleDay != null) obj.put("billingCycleDay", cc.billingCycleDay) else obj.put("billingCycleDay", JSONObject.NULL)
+            obj.put("colorHex", cc.colorHex)
+            if (cc.linkedAccountId != null) obj.put("linkedAccountId", cc.linkedAccountId) else obj.put("linkedAccountId", JSONObject.NULL)
+            obj.put("createdAt", cc.createdAt)
+            ccArr.put(obj)
+        }
+        root.put("creditCards", ccArr)
+
+        // Debts
+        val debtArr = JSONArray()
+        for (d in debts) {
+            val obj = JSONObject()
+            obj.put("id", d.id)
+            obj.put("name", d.name)
+            obj.put("debtType", d.debtType)
+            obj.put("balance", d.balance)
+            obj.put("interestRateApr", d.interestRateApr)
+            obj.put("minPayment", d.minPayment)
+            if (d.linkedCreditCardId != null) obj.put("linkedCreditCardId", d.linkedCreditCardId) else obj.put("linkedCreditCardId", JSONObject.NULL)
+            obj.put("colorHex", d.colorHex)
+            obj.put("createdAt", d.createdAt)
+            obj.put("updatedAt", d.updatedAt)
+            debtArr.put(obj)
+        }
+        root.put("debts", debtArr)
+
+        // Recurring Transactions
+        val recArr = JSONArray()
+        for (r in recurringTransactions) {
+            val obj = JSONObject()
+            obj.put("id", r.id)
+            obj.put("accountId", r.accountId)
+            if (r.toAccountId != null) obj.put("toAccountId", r.toAccountId) else obj.put("toAccountId", JSONObject.NULL)
+            if (r.categoryId != null) obj.put("categoryId", r.categoryId) else obj.put("categoryId", JSONObject.NULL)
+            obj.put("type", r.type)
+            obj.put("amount", r.amount)
+            obj.put("frequency", r.frequency)
+            obj.put("startDate", r.startDate)
+            obj.put("nextDueDate", r.nextDueDate)
+            if (r.note != null) obj.put("note", r.note) else obj.put("note", JSONObject.NULL)
+            obj.put("autoApply", r.autoApply)
+            obj.put("isActive", r.isActive)
+            obj.put("createdAt", r.createdAt)
+            recArr.put(obj)
+        }
+        root.put("recurringTransactions", recArr)
+
+        // Savings Goals
+        val goalArr = JSONArray()
+        for (g in savingsGoals) {
+            val obj = JSONObject()
+            obj.put("id", g.id)
+            obj.put("name", g.name)
+            obj.put("targetAmount", g.targetAmount)
+            obj.put("currentAmount", g.currentAmount)
+            if (g.targetDate != null) obj.put("targetDate", g.targetDate) else obj.put("targetDate", JSONObject.NULL)
+            obj.put("colorHex", g.colorHex)
+            obj.put("createdAt", g.createdAt)
+            goalArr.put(obj)
+        }
+        root.put("savingsGoals", goalArr)
+
         return root.toString(2)
     }
 
@@ -194,20 +286,25 @@ object JsonBackupHelper {
         val txnArr = root.optJSONArray("transactions") ?: JSONArray()
         for (i in 0 until txnArr.length()) {
             val obj = txnArr.getJSONObject(i)
-            val toAccId = if (obj.isNull("toAccountId")) null else obj.optLong("toAccountId")
-            val catId = if (obj.isNull("categoryId")) null else obj.optLong("categoryId")
-            val note = if (obj.isNull("note")) null else obj.optString("note")
+            val accId = if (!obj.has("accountId") || obj.isNull("accountId")) null else obj.optLong("accountId")
+            val toAccId = if (!obj.has("toAccountId") || obj.isNull("toAccountId")) null else obj.optLong("toAccountId")
+            val catId = if (!obj.has("categoryId") || obj.isNull("categoryId")) null else obj.optLong("categoryId")
+            val ccId = if (!obj.has("creditCardId") || obj.isNull("creditCardId")) null else obj.optLong("creditCardId")
+            val note = if (!obj.has("note") || obj.isNull("note")) null else obj.optString("note")
+            val tags = if (!obj.has("tags") || obj.isNull("tags")) "" else formatTransactionTags(parseTransactionTags(obj.optString("tags", "")))
             txnList.add(
                 Transaction(
                     id = obj.optLong("id", 0),
-                    accountId = obj.getLong("accountId"),
+                    accountId = accId,
                     toAccountId = toAccId,
                     categoryId = catId,
+                    creditCardId = ccId,
                     type = obj.getString("type"),
                     amount = obj.getDouble("amount"),
                     note = note,
                     txnDate = obj.getString("txnDate"),
                     createdAt = obj.optString("createdAt", ""),
+                    tags = tags,
                 )
             )
         }
@@ -282,6 +379,99 @@ object JsonBackupHelper {
             )
         }
 
+        val ccList = mutableListOf<CreditCard>()
+        val ccArr = root.optJSONArray("creditCards") ?: JSONArray()
+        for (i in 0 until ccArr.length()) {
+            val obj = ccArr.getJSONObject(i)
+            val last4 = if (!obj.has("lastFourDigits") || obj.isNull("lastFourDigits")) null else obj.optString("lastFourDigits")
+            val dueDate = if (!obj.has("dueDate") || obj.isNull("dueDate")) null else obj.optString("dueDate")
+            val billingDay = if (!obj.has("billingCycleDay") || obj.isNull("billingCycleDay")) null else obj.optInt("billingCycleDay")
+            val linkedAcc = if (!obj.has("linkedAccountId") || obj.isNull("linkedAccountId")) null else obj.optLong("linkedAccountId")
+            ccList.add(
+                CreditCard(
+                    id = obj.optLong("id", 0),
+                    cardName = obj.getString("cardName"),
+                    bankName = obj.optString("bankName", ""),
+                    lastFourDigits = last4,
+                    creditLimit = obj.optDouble("creditLimit", 0.0),
+                    currentBalance = obj.optDouble("currentBalance", 0.0),
+                    totalDue = obj.optDouble("totalDue", 0.0),
+                    minDue = obj.optDouble("minDue", 0.0),
+                    dueDate = dueDate,
+                    isPaid = obj.optBoolean("isPaid", false),
+                    billingCycleDay = billingDay,
+                    colorHex = obj.optString("colorHex", "#1E293B"),
+                    linkedAccountId = linkedAcc,
+                    createdAt = obj.optString("createdAt", ""),
+                )
+            )
+        }
+
+        val debtList = mutableListOf<Debt>()
+        val debtArr = root.optJSONArray("debts") ?: JSONArray()
+        for (i in 0 until debtArr.length()) {
+            val obj = debtArr.getJSONObject(i)
+            val linkedCcId = if (!obj.has("linkedCreditCardId") || obj.isNull("linkedCreditCardId")) null else obj.optLong("linkedCreditCardId")
+            debtList.add(
+                Debt(
+                    id = obj.optLong("id", 0),
+                    name = obj.getString("name"),
+                    debtType = obj.optString("debtType", "other"),
+                    balance = obj.optDouble("balance", 0.0),
+                    interestRateApr = obj.optDouble("interestRateApr", 0.0),
+                    minPayment = obj.optDouble("minPayment", 0.0),
+                    linkedCreditCardId = linkedCcId,
+                    colorHex = obj.optString("colorHex", "#3B82F6"),
+                    createdAt = obj.optString("createdAt", ""),
+                    updatedAt = obj.optString("updatedAt", ""),
+                )
+            )
+        }
+
+        val recList = mutableListOf<RecurringTransaction>()
+        val recArr = root.optJSONArray("recurringTransactions") ?: JSONArray()
+        for (i in 0 until recArr.length()) {
+            val obj = recArr.getJSONObject(i)
+            val toAccId = if (!obj.has("toAccountId") || obj.isNull("toAccountId")) null else obj.optLong("toAccountId")
+            val catId = if (!obj.has("categoryId") || obj.isNull("categoryId")) null else obj.optLong("categoryId")
+            val note = if (!obj.has("note") || obj.isNull("note")) null else obj.optString("note")
+            recList.add(
+                RecurringTransaction(
+                    id = obj.optLong("id", 0),
+                    accountId = obj.getLong("accountId"),
+                    toAccountId = toAccId,
+                    categoryId = catId,
+                    type = obj.getString("type"),
+                    amount = obj.getDouble("amount"),
+                    frequency = obj.optString("frequency", "monthly"),
+                    startDate = obj.optString("startDate", ""),
+                    nextDueDate = obj.optString("nextDueDate", ""),
+                    note = note,
+                    autoApply = obj.optBoolean("autoApply", true),
+                    isActive = obj.optBoolean("isActive", true),
+                    createdAt = obj.optString("createdAt", ""),
+                )
+            )
+        }
+
+        val goalList = mutableListOf<SavingsGoal>()
+        val goalArr = root.optJSONArray("savingsGoals") ?: JSONArray()
+        for (i in 0 until goalArr.length()) {
+            val obj = goalArr.getJSONObject(i)
+            val targetDate = if (!obj.has("targetDate") || obj.isNull("targetDate")) null else obj.optString("targetDate")
+            goalList.add(
+                SavingsGoal(
+                    id = obj.optLong("id", 0),
+                    name = obj.getString("name"),
+                    targetAmount = obj.optDouble("targetAmount", 0.0),
+                    currentAmount = obj.optDouble("currentAmount", 0.0),
+                    targetDate = targetDate,
+                    colorHex = obj.optString("colorHex", "#3B82F6"),
+                    createdAt = obj.optString("createdAt", ""),
+                )
+            )
+        }
+
         return DatabaseBackup(
             version = version,
             exportedAt = exportedAt,
@@ -293,6 +483,10 @@ object JsonBackupHelper {
             budgetFrameworks = fwList,
             frameworkBuckets = bucketList,
             categoryBucketMappings = mappingList,
+            creditCards = ccList,
+            debts = debtList,
+            recurringTransactions = recList,
+            savingsGoals = goalList,
         )
     }
 }

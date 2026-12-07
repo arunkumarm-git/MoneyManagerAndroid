@@ -1,5 +1,6 @@
 package com.moneymanagement.app.data
 
+import androidx.room.withTransaction
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
@@ -67,6 +68,7 @@ class MoneyRepository(private val db: AppDatabase) {
                 "Bills" to 4000.0,
                 "Entertainment" to 1500.0,
                 "Health" to 2000.0,
+                "Debt" to null,
                 "Other" to null,
             )
             for ((name, budget) in defaults) {
@@ -119,7 +121,9 @@ class MoneyRepository(private val db: AppDatabase) {
         toAccountId: Long?,
         creditCardId: Long? = null,
         note: String,
-    ): Long {
+        tags: String = "",
+    ): Long = db.withTransaction {
+        val normalizedTags = formatTransactionTags(parseTransactionTags(tags))
         val id = transactionDao.insert(
             Transaction(
                 accountId = accountId,
@@ -131,13 +135,19 @@ class MoneyRepository(private val db: AppDatabase) {
                 note = note,
                 txnDate = txnDate,
                 createdAt = nowIso(),
+                tags = normalizedTags,
             )
         )
-        // Auto-increment credit card balance when an expense is charged to the card
-        if (creditCardId != null && type == "expense") {
-            creditCardDao.addToBalance(creditCardId, amount)
+        val deltas = Calculations.creditCardBalanceDeltas(
+            oldTxn = null,
+            newType = type,
+            newAmount = amount,
+            newCreditCardId = creditCardId,
+        )
+        for ((cardId, delta) in deltas) {
+            creditCardDao.addToBalance(cardId, delta)
         }
-        return id
+        id
     }
 
     suspend fun updateTransaction(
@@ -150,9 +160,46 @@ class MoneyRepository(private val db: AppDatabase) {
         toAccountId: Long?,
         creditCardId: Long? = null,
         note: String,
-    ) = transactionDao.update(id, accountId, toAccountId, categoryId, creditCardId, type, amount, note, txnDate)
+        tags: String = "",
+    ) = db.withTransaction {
+        val oldTxn = transactionDao.getById(id)
+        transactionDao.update(
+            id = id,
+            accountId = accountId,
+            toAccountId = toAccountId,
+            categoryId = categoryId,
+            creditCardId = creditCardId,
+            type = type,
+            amount = amount,
+            note = note,
+            txnDate = txnDate,
+            tags = formatTransactionTags(parseTransactionTags(tags)),
+        )
+        val deltas = Calculations.creditCardBalanceDeltas(
+            oldTxn = oldTxn,
+            newType = type,
+            newAmount = amount,
+            newCreditCardId = creditCardId,
+        )
+        for ((cardId, delta) in deltas) {
+            creditCardDao.addToBalance(cardId, delta)
+        }
+        Unit
+    }
 
-    suspend fun deleteTransaction(id: Long) = transactionDao.delete(id)
+    suspend fun deleteTransaction(id: Long) = db.withTransaction {
+        val oldTxn = transactionDao.getById(id)
+        transactionDao.delete(id)
+        val deltas = Calculations.creditCardBalanceDeltas(
+            oldTxn = oldTxn,
+            newType = "expense",
+            newAmount = 0.0,
+            newCreditCardId = null,
+        )
+        for ((cardId, delta) in deltas) {
+            creditCardDao.addToBalance(cardId, delta)
+        }
+    }
 
     // --- Backup & Restore ---
     suspend fun getAllAccounts(): List<Account> = accountDao.getAll()
@@ -175,35 +222,41 @@ class MoneyRepository(private val db: AppDatabase) {
             budgetFrameworks = budgetFrameworkDao.getAll(),
             frameworkBuckets = frameworkBucketDao.getAll(),
             categoryBucketMappings = categoryBucketMappingDao.getAll(),
+            creditCards = creditCardDao.getAll(),
+            debts = debtDao.getAll(),
+            recurringTransactions = recurringDao.getAll(),
+            savingsGoals = savingsGoalDao.getAll(),
         )
     }
 
     suspend fun restoreBackupJson(jsonString: String) {
         val backup = com.moneymanagement.app.data.backup.JsonBackupHelper.parseFromJson(jsonString)
-        // Clear all existing data
-        categoryBucketMappingDao.deleteAll()
-        frameworkBucketDao.deleteAll()
-        budgetFrameworkDao.deleteAll()
-        emergencyFundDao.deleteAll()
-        transactionDao.deleteAll()
-        categoryDao.deleteAll()
-        accountDao.deleteAll()
+        db.withTransaction {
+            // Clear all user & framework tables in FK-safe dependency order
+            categoryBucketMappingDao.deleteAll()
+            frameworkBucketDao.deleteAll()
+            budgetFrameworkDao.deleteAll()
+            transactionDao.deleteAll()
+            recurringDao.deleteAll()
+            savingsGoalDao.deleteAll()
+            emergencyFundDao.deleteAll()
+            debtDao.deleteAll()
+            creditCardDao.deleteAll()
+            accountDao.deleteAll()
+            categoryDao.deleteAll()
 
-        // Re-insert backed up data
-        accountDao.insertAll(backup.accounts)
-        categoryDao.insertAll(backup.categories)
-        transactionDao.insertAll(backup.transactions)
-        if (backup.emergencyFunds.isNotEmpty()) {
-            emergencyFundDao.insertAll(backup.emergencyFunds)
-        }
-        if (backup.budgetFrameworks.isNotEmpty()) {
-            budgetFrameworkDao.insertAllReplace(backup.budgetFrameworks)
-        }
-        if (backup.frameworkBuckets.isNotEmpty()) {
-            frameworkBucketDao.insertAll(backup.frameworkBuckets)
-        }
-        if (backup.categoryBucketMappings.isNotEmpty()) {
-            categoryBucketMappingDao.upsertAll(backup.categoryBucketMappings)
+            // Re-insert parent entities before foreign-key dependents
+            if (backup.accounts.isNotEmpty()) accountDao.insertAll(backup.accounts)
+            if (backup.categories.isNotEmpty()) categoryDao.insertAll(backup.categories)
+            if (backup.creditCards.isNotEmpty()) creditCardDao.insertAll(backup.creditCards)
+            if (backup.transactions.isNotEmpty()) transactionDao.insertAll(backup.transactions)
+            if (backup.recurringTransactions.isNotEmpty()) recurringDao.insertAll(backup.recurringTransactions)
+            if (backup.savingsGoals.isNotEmpty()) savingsGoalDao.insertAll(backup.savingsGoals)
+            if (backup.emergencyFunds.isNotEmpty()) emergencyFundDao.insertAll(backup.emergencyFunds)
+            if (backup.debts.isNotEmpty()) debtDao.insertAll(backup.debts)
+            if (backup.budgetFrameworks.isNotEmpty()) budgetFrameworkDao.insertAllReplace(backup.budgetFrameworks)
+            if (backup.frameworkBuckets.isNotEmpty()) frameworkBucketDao.insertAll(backup.frameworkBuckets)
+            if (backup.categoryBucketMappings.isNotEmpty()) categoryBucketMappingDao.upsertAll(backup.categoryBucketMappings)
         }
         ensureFrameworksSeededAndMapped()
 
@@ -214,6 +267,12 @@ class MoneyRepository(private val db: AppDatabase) {
             }
             backup.accounts.forEach { a ->
                 com.moneymanagement.app.billing.EntitlementManager.parseIsoOrDateMillis(a.createdAt)?.let(::add)
+            }
+            backup.creditCards.forEach { cc ->
+                com.moneymanagement.app.billing.EntitlementManager.parseIsoOrDateMillis(cc.createdAt)?.let(::add)
+            }
+            backup.savingsGoals.forEach { g ->
+                com.moneymanagement.app.billing.EntitlementManager.parseIsoOrDateMillis(g.createdAt)?.let(::add)
             }
         }
         val earliestMs = candidateTimestamps.minOrNull()
@@ -233,15 +292,40 @@ class MoneyRepository(private val db: AppDatabase) {
 
         val currentAccounts = accountDao.getAll().toMutableList()
         val currentCategories = categoryDao.getAll().toMutableList()
+        val currentCards = creditCardDao.getAll().toMutableList()
 
         var count = 0
         for (row in rows) {
-            // Find or create account
-            var acc = currentAccounts.find { it.name.equals(row.accountName, ignoreCase = true) }
-            if (acc == null) {
-                val newId = addAccount(if (row.accountName.isBlank()) "Default" else row.accountName, "bank", 0.0)
-                acc = Account(id = newId, name = if (row.accountName.isBlank()) "Default" else row.accountName, type = "bank", initialBalance = 0.0, createdAt = nowIso())
-                currentAccounts.add(acc)
+            var matchedCard: CreditCard? = null
+            if (row.creditCardName.isNotBlank() && row.type == "expense") {
+                matchedCard = currentCards.find { it.cardName.equals(row.creditCardName, ignoreCase = true) }
+                if (matchedCard == null) {
+                    val newCardId = addCreditCard(
+                        cardName = row.creditCardName,
+                        bankName = row.creditCardName.substringBefore(' ').ifBlank { "Bank" },
+                        lastFourDigits = null,
+                        creditLimit = 0.0,
+                    )
+                    matchedCard = CreditCard(
+                        id = newCardId,
+                        cardName = row.creditCardName,
+                        bankName = row.creditCardName.substringBefore(' ').ifBlank { "Bank" },
+                        createdAt = nowIso(),
+                    )
+                    currentCards.add(matchedCard)
+                }
+            }
+
+            // Find or create account when not matched to a credit card
+            var acc: Account? = null
+            if (matchedCard == null) {
+                val targetName = if (row.accountName.isBlank()) "Default" else row.accountName
+                acc = currentAccounts.find { it.name.equals(targetName, ignoreCase = true) }
+                if (acc == null) {
+                    val newId = addAccount(targetName, "bank", 0.0)
+                    acc = Account(id = newId, name = targetName, type = "bank", initialBalance = 0.0, createdAt = nowIso())
+                    currentAccounts.add(acc)
+                }
             }
 
             // Find or create toAccount (for transfer)
@@ -267,13 +351,15 @@ class MoneyRepository(private val db: AppDatabase) {
             }
 
             addTransaction(
-                accountId = acc.id,
+                accountId = if (matchedCard != null) null else acc?.id,
                 type = row.type,
                 amount = row.amount,
                 txnDate = row.txnDate,
                 categoryId = cat?.id,
                 toAccountId = toAcc?.id,
+                creditCardId = matchedCard?.id,
                 note = row.note,
+                tags = row.tags,
             )
             count++
         }
@@ -412,6 +498,7 @@ class MoneyRepository(private val db: AppDatabase) {
         txnDate: String,
         note: String,
         creditCardId: Long? = null,
+        tags: String = "",
     ): Long {
         val txnId = addTransaction(
             accountId = accountId,
@@ -422,6 +509,7 @@ class MoneyRepository(private val db: AppDatabase) {
             toAccountId = toAccountId,
             creditCardId = creditCardId,
             note = note,
+            tags = tags,
         )
         smsInboxDao.updateStatus(smsId, "APPROVED")
         return txnId
@@ -513,12 +601,16 @@ class MoneyRepository(private val db: AppDatabase) {
         isPaid: Boolean,
         payFromAccountId: Long? = null,
         amount: Double? = null,
-    ) {
-        creditCardDao.updatePaidStatus(cardId, isPaid)
-        if (isPaid && payFromAccountId != null && amount != null && amount > 0) {
-            val cards = creditCardDao.getAll()
-            val card = cards.find { it.id == cardId }
-            val cardTitle = card?.cardName ?: "Credit Card"
+    ): Unit = db.withTransaction {
+        val card = creditCardDao.getById(cardId)
+        if (isPaid && payFromAccountId != null && amount != null && amount > 0 && card != null) {
+            val outcome = Calculations.applyCreditCardBillPayment(card, amount)
+            creditCardDao.updatePaymentProgress(
+                id = cardId,
+                currentBalance = outcome.newCurrentBalance,
+                totalDue = outcome.newTotalDue,
+                isPaid = outcome.newIsPaid,
+            )
             val billCat = categoryDao.getAll().find { it.name.contains("Bill", ignoreCase = true) }
             addTransaction(
                 accountId = payFromAccountId,
@@ -527,9 +619,12 @@ class MoneyRepository(private val db: AppDatabase) {
                 txnDate = java.time.LocalDate.now().toString(),
                 categoryId = billCat?.id,
                 toAccountId = null,
-                note = "Bill Payment: $cardTitle",
+                note = "Bill Payment: ${card.cardName}",
             )
+        } else {
+            creditCardDao.updatePaidStatus(cardId, isPaid)
         }
+        Unit
     }
 
     suspend fun deleteCreditCard(id: Long) = creditCardDao.delete(id)

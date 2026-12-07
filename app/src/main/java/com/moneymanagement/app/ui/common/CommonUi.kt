@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -47,6 +50,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -71,6 +76,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -80,7 +87,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moneymanagement.app.R
+import com.moneymanagement.app.data.parseTransactionTags
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -98,6 +109,26 @@ fun DropdownField(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    DropdownField(
+        label = label,
+        options = options,
+        selected = selected,
+        labelOf = { it },
+        onSelect = onSelect,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> DropdownField(
+    label: String,
+    options: List<T>,
+    selected: T?,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(
         expanded = expanded,
@@ -105,7 +136,7 @@ fun DropdownField(
         modifier = modifier,
     ) {
         OutlinedTextField(
-            value = selected,
+            value = selected?.let(labelOf) ?: "",
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
@@ -121,7 +152,7 @@ fun DropdownField(
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(option) },
+                    text = { Text(labelOf(option)) },
                     onClick = soundClick {
                         onSelect(option)
                         expanded = false
@@ -162,8 +193,8 @@ fun AmountField(
 @Composable
 fun ConfirmDeleteDialog(
     message: String,
-    title: String = "Delete item?",
-    confirmLabel: String = "Delete",
+    title: String = stringResource(R.string.dialog_delete_item_title),
+    confirmLabel: String = stringResource(R.string.action_delete),
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -178,7 +209,7 @@ fun ConfirmDeleteDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = soundClick(onDismiss)) { Text("Keep") }
+            TextButton(onClick = soundClick(onDismiss)) { Text(stringResource(R.string.action_keep)) }
         },
     )
 }
@@ -316,8 +347,6 @@ fun TypeSegmentedControl(
     }
 }
 
-private val DATE_FIELD_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDatePickerField(
@@ -326,8 +355,10 @@ fun AppDatePickerField(
     onChange: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    LocalConfiguration.current
     var showPicker by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
+    val dateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", LocaleHelper.currentLocale())
 
     LaunchedEffect(interactionSource) {
         interactionSource.interactions.collect { interaction ->
@@ -338,7 +369,7 @@ fun AppDatePickerField(
     }
 
     OutlinedTextField(
-        value = value.format(DATE_FIELD_FORMAT),
+        value = value.format(dateFormatter),
         onValueChange = {},
         readOnly = true,
         label = { Text(label) },
@@ -359,10 +390,82 @@ fun AppDatePickerField(
                         onChange(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
                     }
                     showPicker = false
-                }) { Text("Select Date") }
+                }) { Text(stringResource(R.string.action_select_date)) }
             },
             dismissButton = {
-                TextButton(onClick = soundClick { showPicker = false }) { Text("Cancel") }
+                TextButton(onClick = soundClick { showPicker = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        ) {
+            DatePicker(state = state)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OptionalAppDatePickerField(
+    label: String,
+    value: LocalDate?,
+    onChange: (LocalDate?) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    initialPickerDate: LocalDate = LocalDate.now(),
+) {
+    LocalConfiguration.current
+    var showPicker by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val dateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", LocaleHelper.currentLocale())
+
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collect { interaction ->
+            if (interaction is PressInteraction.Release) {
+                showPicker = true
+            }
+        }
+    }
+
+    OutlinedTextField(
+        value = value?.format(dateFormatter) ?: "",
+        onValueChange = {},
+        readOnly = true,
+        label = { Text(label) },
+        placeholder = { Text(placeholder) },
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (value != null) {
+                    IconButton(onClick = soundClick { onChange(null) }) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.action_clear_date),
+                        )
+                    }
+                }
+                IconButton(onClick = soundClick { showPicker = true }) {
+                    Icon(Icons.Filled.CalendarMonth, contentDescription = label)
+                }
+            }
+        },
+        interactionSource = interactionSource,
+        modifier = modifier,
+    )
+
+    if (showPicker) {
+        val seedDate = value ?: initialPickerDate
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = seedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(onClick = soundClick {
+                    state.selectedDateMillis?.let { millis ->
+                        onChange(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate())
+                    }
+                    showPicker = false
+                }) { Text(stringResource(R.string.action_select_date)) }
+            },
+            dismissButton = {
+                TextButton(onClick = soundClick { showPicker = false }) { Text(stringResource(R.string.action_cancel)) }
             },
         ) {
             DatePicker(state = state)
@@ -371,7 +474,7 @@ fun AppDatePickerField(
 }
 
 /**
- * EditSheet — modal bottom sheet with a drag handle, consistent padding, and IME-aware layout.
+ * EditSheet — modal bottom sheet with a drag handle, pinned title header, and IME-aware scrolling body.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -405,31 +508,92 @@ fun EditSheet(
         },
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
-                    .fillMaxWidth()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .fillMaxWidth(),
             ) {
                 if (title != null) {
                     Text(
-                        title,
+                        text = title,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 4.dp, bottom = 10.dp),
                     )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
-                content(dismiss)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(top = if (title != null) 14.dp else 4.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    content(dismiss)
+                }
             }
         }
     }
+}
+
+@Composable
+fun FormDraftRestoredBanner(
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.draft_restored_banner),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            TextButton(onClick = soundClick(onClear)) {
+                Text(stringResource(R.string.draft_clear_cta), fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+fun FormDiscardDraftDialog(
+    onKeepDraft: () -> Unit,
+    onDiscard: () -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        icon = { Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text(stringResource(R.string.draft_discard_title)) },
+        text = { Text(stringResource(R.string.draft_discard_msg)) },
+        confirmButton = {
+            TextButton(onClick = soundClick(onKeepDraft)) {
+                Text(stringResource(R.string.draft_keep_cta), fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = soundClick(onDiscard)) {
+                Text(stringResource(R.string.draft_discard_cta), color = MaterialTheme.colorScheme.error)
+            }
+        },
+    )
 }
 
 /**
@@ -586,7 +750,7 @@ fun BadgedSmsIconButton(
         },
     ) {
         IconButton(onClick = soundClick(onClick)) {
-            Icon(Icons.Filled.Sms, contentDescription = "SMS Transactions")
+            Icon(Icons.Filled.Sms, contentDescription = stringResource(R.string.common_sms_transactions))
         }
     }
 }
@@ -598,4 +762,49 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/**
+ * Renders compact pill badges for transaction tags, highlighting the "Debt" tag distinctly.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TransactionTagBadgesRow(
+    rawTags: String?,
+    modifier: Modifier = Modifier,
+) {
+    val tags = remember(rawTags) { parseTransactionTags(rawTags) }
+    if (tags.isEmpty()) return
+
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        tags.forEach { tag ->
+            val isDebt = tag.equals("Debt", ignoreCase = true)
+            val bgColor = if (isDebt) {
+                ExpenseRed.copy(alpha = 0.14f)
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer
+            }
+            val fgColor = if (isDebt) {
+                ExpenseRed
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            }
+            Surface(
+                shape = MaterialTheme.shapes.extraSmall,
+                color = bgColor,
+            ) {
+                Text(
+                    text = localizedTagName(tag),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = fgColor,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
 }

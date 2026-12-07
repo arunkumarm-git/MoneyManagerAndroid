@@ -18,13 +18,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.moneymanagement.app.R
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.FrameworkBucket
 import com.moneymanagement.app.data.FrameworkEngine
 import com.moneymanagement.app.ui.common.AmountField
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.TypeSegmentedControl
+import com.moneymanagement.app.ui.common.localizedBucketName
 import com.moneymanagement.app.ui.common.parseValidatedDouble
 import com.moneymanagement.app.ui.common.rememberHapticClick
 import com.moneymanagement.app.ui.common.soundClick
@@ -62,10 +65,12 @@ fun CategoryDialog(
     }
     var nameError by remember { mutableStateOf<String?>(null) }
     var budgetError by remember { mutableStateOf<String?>(null) }
+    val errNameMsg = stringResource(R.string.categories_error_name)
+    val errBudgetMsg = stringResource(R.string.categories_error_budget)
 
     EditSheet(onDismiss = onDismiss) { dismiss ->
         Text(
-            if (category != null) "Edit Category" else "Add Category",
+            stringResource(if (category != null) R.string.categories_edit_title else R.string.categories_add_title),
             style = MaterialTheme.typography.titleLarge,
         )
 
@@ -73,6 +78,10 @@ fun CategoryDialog(
             options = CATEGORY_TYPES,
             selected = type,
             onSelect = { type = it },
+            labels = mapOf(
+                "expense" to stringResource(R.string.type_expense),
+                "income" to stringResource(R.string.type_income),
+            ),
         )
 
         OutlinedTextField(
@@ -88,14 +97,14 @@ fun CategoryDialog(
                     )?.id
                 }
             },
-            label = { Text("Category name") },
+            label = { Text(stringResource(R.string.categories_field_name)) },
             isError = nameError != null,
             supportingText = nameError?.let { { Text(it) } },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         AmountField(
-            label = "Monthly budget (optional)",
+            label = stringResource(R.string.categories_field_budget),
             value = budgetText,
             onValueChange = { budgetText = it; budgetError = null },
             isError = budgetError != null,
@@ -106,7 +115,7 @@ fun CategoryDialog(
         if (type == "expense" && frameworkBuckets.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Framework Pillar (auto-tagged)",
+                    text = stringResource(R.string.categories_field_pillar),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -121,7 +130,7 @@ fun CategoryDialog(
                                 selectedBucketId = bucket.id
                                 hasManuallyPickedBucket = true
                             },
-                            label = { Text(bucket.name) },
+                            label = { Text(localizedBucketName(bucket)) },
                         )
                     }
                 }
@@ -133,8 +142,8 @@ fun CategoryDialog(
             val hasBudgetText = budgetText.isNotBlank()
             val parsedBudget = if (hasBudgetText) parseValidatedDouble(budgetText, allowZero = false) else null
 
-            nameError = if (trimmedName.isEmpty()) "Enter a category name" else null
-            budgetError = if (hasBudgetText && parsedBudget == null) "Enter a budget greater than 0" else null
+            nameError = if (trimmedName.isEmpty()) errNameMsg else null
+            budgetError = if (hasBudgetText && parsedBudget == null) errBudgetMsg else null
 
             if (nameError == null && budgetError == null) {
                 onSave(trimmedName, type, parsedBudget, if (type == "expense") selectedBucketId else null)
@@ -143,12 +152,12 @@ fun CategoryDialog(
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(onClick = soundClick(dismiss)) { Text("Cancel") }
+            TextButton(onClick = soundClick(dismiss)) { Text(stringResource(R.string.action_cancel)) }
             Button(
                 onClick = saveAction,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(if (category != null) "Save Changes" else "Add Category")
+                Text(stringResource(if (category != null) R.string.action_save_changes else R.string.categories_add_title))
             }
         }
     }

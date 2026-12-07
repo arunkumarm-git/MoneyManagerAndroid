@@ -103,10 +103,23 @@ import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
 import com.moneymanagement.app.ui.common.SectionHeader
+import com.moneymanagement.app.R
+import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
+import com.moneymanagement.app.ui.common.labelRes
+import com.moneymanagement.app.ui.common.localizedBucketName
+import com.moneymanagement.app.ui.common.localizedBucketSubtitle
+import com.moneymanagement.app.ui.common.localizedCategoryName
+import com.moneymanagement.app.ui.common.localizedFrameworkDescription
+import com.moneymanagement.app.ui.common.DisplayNameMapper
+import com.moneymanagement.app.ui.common.localizedFrameworkName
 import com.moneymanagement.app.ui.common.parseHexColor
 import com.moneymanagement.app.ui.common.soundClick
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import com.moneymanagement.app.ui.theme.AmberWarning
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
@@ -177,7 +190,7 @@ private fun FrameworkPlannerContent(
     onUpdateCustomFramework: (String, String, String, List<FrameworkBucket>) -> Unit,
     onDeleteCustomFramework: (String) -> Unit,
 ) {
-    var showSettingsSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var reassigningCategory by remember { mutableStateOf<Category?>(null) }
     var showCustomBuilder by remember { mutableStateOf(false) }
     var editingCustomFramework by remember { mutableStateOf<BudgetFramework?>(null) }
@@ -191,19 +204,19 @@ private fun FrameworkPlannerContent(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        "Framework & Safe-to-Spend",
+                        stringResource(R.string.fw_screen_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = soundClick(onBack)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = soundClick { showSettingsSheet = true }) {
-                        Icon(Icons.Filled.Tune, contentDescription = "Income & Safe-to-Spend Settings")
+                        Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.fw_income_settings_cd))
                     }
                 },
             )
@@ -249,7 +262,7 @@ private fun FrameworkPlannerContent(
                 // 3. Framework Switcher (Pre-built & Custom)
                 item(key = "framework_header") {
                     SectionHeader(
-                        title = "Choose Framework",
+                        title = stringResource(R.string.fw_choose_header),
                         trailing = {
                             TextButton(
                                 onClick = soundClick {
@@ -259,7 +272,7 @@ private fun FrameworkPlannerContent(
                             ) {
                                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Custom")
+                                Text(stringResource(R.string.fw_custom_btn))
                             }
                         },
                     )
@@ -298,7 +311,8 @@ private fun FrameworkPlannerContent(
                     item(key = "starter_categories") {
                         StarterCategoriesCard(
                             missingNames = state.missingStarterCategories,
-                            frameworkName = activeSnapshot?.framework?.name ?: "this framework",
+                            frameworkName = activeSnapshot?.framework?.let { localizedFrameworkName(it) }
+                                ?: stringResource(R.string.fw_this_framework),
                             onAddAll = onAddMissingStarterCategories,
                         )
                     }
@@ -318,10 +332,10 @@ private fun FrameworkPlannerContent(
                 if (activeSnapshot != null) {
                     item(key = "pillars_header") {
                         SectionHeader(
-                            title = "${activeSnapshot.framework.name} Pillars",
+                            title = stringResource(R.string.fw_pillars_header, localizedFrameworkName(activeSnapshot.framework)),
                             trailing = {
                                 Text(
-                                    "Tap category to move",
+                                    stringResource(R.string.fw_tap_to_move),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -349,8 +363,8 @@ private fun FrameworkPlannerContent(
         SafeToSpendSettingsSheet(
             currentOverride = state.incomeOverride,
             detectedBasis = activeSnapshot?.incomeBasis?.let {
-                "${it.source.label}: ${formatMoneyWithSymbol(it.amount, 0, privacyMode)}"
-            } ?: "Auto-detected from transactions",
+                "${stringResource(it.source.labelRes)}: ${formatMoneyWithSymbol(it.amount, 0, privacyMode)}"
+            } ?: stringResource(R.string.fw_auto_detected),
             capByLiquidity = state.capByLiquidity,
             includeUpcomingBills = state.includeUpcomingBills,
             countUnspentAsWealth = state.countUnspentAsWealthBucket,
@@ -410,8 +424,8 @@ private fun FrameworkPlannerContent(
 
     deletingCustomFramework?.let { fw ->
         ConfirmDeleteDialog(
-            title = "Delete Custom Framework?",
-            message = "Remove '${fw.name}'? Your transactions and categories will remain untouched.",
+            title = stringResource(R.string.fw_delete_title),
+            message = stringResource(R.string.fw_delete_msg, localizedFrameworkName(fw)),
             onConfirm = { onDeleteCustomFramework(fw.id) },
             onDismiss = { deletingCustomFramework = null },
         )
@@ -425,7 +439,7 @@ private fun MonthStepperCard(
     onPrev: () -> Unit,
     onNext: () -> Unit,
 ) {
-    val label = "${Month.of(month).getDisplayName(TextStyle.FULL, Locale.getDefault())} $year"
+    val label = "${Month.of(month).getDisplayName(TextStyle.FULL, LocaleHelper.currentLocale())} $year"
     Card(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -436,11 +450,11 @@ private fun MonthStepperCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = soundClick(onPrev)) {
-                Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month")
+                Icon(Icons.Filled.ChevronLeft, contentDescription = stringResource(R.string.fw_prev_month_cd))
             }
             Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             IconButton(onClick = soundClick(onNext)) {
-                Icon(Icons.Filled.ChevronRight, contentDescription = "Next month")
+                Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.fw_next_month_cd))
             }
         }
     }
@@ -480,13 +494,13 @@ private fun SafeToSpendHeroCard(
             ) {
                 Column {
                     Text(
-                        text = "SAFE TO SPEND TODAY",
+                        text = stringResource(R.string.fw_safe_today_header),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.78f),
                         letterSpacing = 0.8.sp,
                     )
                     Text(
-                        text = snapshot.framework.name,
+                        text = localizedFrameworkName(snapshot.framework),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
@@ -499,9 +513,9 @@ private fun SafeToSpendHeroCard(
                 ) {
                     Text(
                         text = if (sts.effectiveMonthlyIncome <= 0.0) {
-                            "Set Income →"
+                            stringResource(R.string.fw_set_income_cta)
                         } else {
-                            "Income: ${formatMoneyWithSymbol(sts.effectiveMonthlyIncome, 0, privacyMode)} ✎"
+                            stringResource(R.string.fw_income_pill, formatMoneyWithSymbol(sts.effectiveMonthlyIncome, 0, privacyMode))
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
@@ -513,13 +527,13 @@ private fun SafeToSpendHeroCard(
 
             if (sts.status == SafeToSpendStatus.NO_INCOME_BASELINE) {
                 Text(
-                    text = "No income baseline yet",
+                    text = stringResource(R.string.fw_no_income_title),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                 )
                 Text(
-                    text = "Log a salary/income transaction or tap 'Set Income' above to calculate your Safe-to-Spend allowance.",
+                    text = stringResource(R.string.fw_no_income_sub),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.85f),
                 )
@@ -534,9 +548,9 @@ private fun SafeToSpendHeroCard(
                 ) {
                     Text(
                         text = if (privacyMode) {
-                            "$currencySymbol ••••••/day"
+                            stringResource(R.string.dashboard_daily_rate_masked, currencySymbol)
                         } else {
-                            "${formatMoneyWithSymbol(sts.dailySafeToSpend, 0, false)}/day"
+                            stringResource(R.string.dashboard_daily_rate, formatMoneyWithSymbol(sts.dailySafeToSpend, 0, false))
                         },
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.ExtraBold,
@@ -544,13 +558,13 @@ private fun SafeToSpendHeroCard(
                     )
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = "${formatMoneyWithSymbol(sts.effectiveMonthlySafeToSpend, 0, privacyMode)} left",
+                            text = stringResource(R.string.fw_left_amount, formatMoneyWithSymbol(sts.effectiveMonthlySafeToSpend, 0, privacyMode)),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                         )
                         Text(
-                            text = "${sts.daysRemainingInMonth} days left in month",
+                            text = pluralStringResource(R.plurals.fw_days_left_month, sts.daysRemainingInMonth, sts.daysRemainingInMonth),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.78f),
                         )
@@ -567,7 +581,7 @@ private fun SafeToSpendHeroCard(
                         color = Color.White.copy(alpha = 0.15f),
                     ) {
                         Text(
-                            text = "Lifestyle (Kama/Wants): ${formatMoneyWithSymbol(sts.discretionaryDailySafeToSpend, 0, privacyMode)}/day",
+                            text = stringResource(R.string.fw_lifestyle_daily, formatMoneyWithSymbol(sts.discretionaryDailySafeToSpend, 0, privacyMode)),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -579,7 +593,7 @@ private fun SafeToSpendHeroCard(
                             color = AmberWarning.copy(alpha = 0.28f),
                         ) {
                             Text(
-                                text = "Cash Capped",
+                                text = stringResource(R.string.fw_cash_capped),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -602,7 +616,7 @@ private fun SafeToSpendHeroCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (showWaterfall) "Hide calculation" else "How is this calculated?",
+                        text = if (showWaterfall) stringResource(R.string.fw_hide_calc) else stringResource(R.string.fw_how_calc),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White.copy(alpha = 0.9f),
@@ -630,42 +644,42 @@ private fun SafeToSpendHeroCard(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             WaterfallRow(
-                                label = "Income Basis (${sts.incomeBasisSource.label})",
+                                label = stringResource(R.string.fw_waterfall_income_basis, stringResource(sts.incomeBasisSource.labelRes)),
                                 value = formatMoneyWithSymbol(sts.effectiveMonthlyIncome, 0, privacyMode),
                             )
                             WaterfallRow(
-                                label = "Protected Wealth & Giving",
+                                label = stringResource(R.string.fw_waterfall_protected),
                                 value = "-${formatMoneyWithSymbol(sts.protectedTargetAmount, 0, privacyMode)}",
                             )
                             WaterfallRow(
-                                label = "Living Pool (${formatMoney((sts.spendableMonthlyPool / sts.effectiveMonthlyIncome * 100.0).coerceIn(0.0, 100.0), 0)}%)",
+                                label = stringResource(R.string.fw_waterfall_living_pool, formatMoney((sts.spendableMonthlyPool / sts.effectiveMonthlyIncome * 100.0).coerceIn(0.0, 100.0), 0)),
                                 value = formatMoneyWithSymbol(sts.spendableMonthlyPool, 0, privacyMode),
                                 bold = true,
                             )
                             WaterfallRow(
-                                label = "Living Expenses Spent",
+                                label = stringResource(R.string.fw_waterfall_living_spent),
                                 value = "-${formatMoneyWithSymbol(sts.spentFromSpendable, 0, privacyMode)}",
                             )
                             if (sts.unmappedExpenseAmount > 0.0) {
                                 WaterfallRow(
-                                    label = "Uncategorized / Unmapped Spend",
+                                    label = stringResource(R.string.fw_waterfall_unmapped),
                                     value = "-${formatMoneyWithSymbol(sts.unmappedExpenseAmount, 0, privacyMode)}",
                                 )
                             }
                             if (sts.upcomingRecurringBills > 0.0) {
                                 WaterfallRow(
-                                    label = "Upcoming Recurring Bills",
+                                    label = stringResource(R.string.fw_waterfall_bills),
                                     value = "-${formatMoneyWithSymbol(sts.upcomingRecurringBills, 0, privacyMode)}",
                                 )
                             }
                             HorizontalDivider(color = Color.White.copy(alpha = 0.2f))
                             WaterfallRow(
-                                label = "Framework Allowance Left",
+                                label = stringResource(R.string.fw_waterfall_allowance_left),
                                 value = formatMoneyWithSymbol(sts.frameworkRemaining, 0, privacyMode),
                                 bold = true,
                             )
                             WaterfallRow(
-                                label = "Liquid Cash After Unpaid Card Bills",
+                                label = stringResource(R.string.fw_waterfall_liquid_cash),
                                 value = formatMoneyWithSymbol(sts.liquidityAvailableAfterBills, 0, privacyMode),
                             )
                         }
@@ -684,7 +698,7 @@ private fun SafeToSpendDescriptionBanner() {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text = "What it's used for: Tracks your daily guilt-free spending limit after setting aside savings and upcoming bills—so you stay on budget without touching your goals.",
+            text = stringResource(R.string.fw_desc_banner),
             style = MaterialTheme.typography.bodySmall,
             color = Color.White.copy(alpha = 0.92f),
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -756,7 +770,7 @@ private fun FrameworkOptionCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = framework.name,
+                    text = localizedFrameworkName(framework),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -766,7 +780,7 @@ private fun FrameworkOptionCard(
                 if (isSelected) {
                     Icon(
                         Icons.Filled.CheckCircle,
-                        contentDescription = "Selected",
+                        contentDescription = stringResource(R.string.fw_selected_cd),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),
                     )
@@ -774,7 +788,7 @@ private fun FrameworkOptionCard(
             }
 
             Text(
-                text = framework.description,
+                text = localizedFrameworkDescription(framework),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -787,7 +801,7 @@ private fun FrameworkOptionCard(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
                 ) {
                     Text(
-                        text = "Safe: ${formatMoneyWithSymbol(preview.safeToSpend.dailySafeToSpend, 0, privacyMode)}/day",
+                        text = stringResource(R.string.fw_safe_pill, formatMoneyWithSymbol(preview.safeToSpend.dailySafeToSpend, 0, privacyMode)),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
@@ -803,12 +817,12 @@ private fun FrameworkOptionCard(
                 ) {
                     if (onEdit != null) {
                         IconButton(onClick = soundClick(onEdit)) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Edit custom framework", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.fw_edit_custom_cd), modifier = Modifier.size(18.dp))
                         }
                     }
                     if (onDelete != null) {
                         IconButton(onClick = soundClick(onDelete)) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete custom framework", tint = ExpenseRed, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.fw_delete_custom_cd), tint = ExpenseRed, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -823,6 +837,7 @@ private fun StarterCategoriesCard(
     frameworkName: String,
     onAddAll: () -> Unit,
 ) {
+    val context = LocalContext.current
     Card(
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
@@ -843,18 +858,18 @@ private fun StarterCategoriesCard(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Add starter categories for $frameworkName?",
+                    text = stringResource(R.string.fw_starter_prompt, frameworkName),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = missingNames.joinToString(", "),
+                    text = missingNames.joinToString(", ") { DisplayNameMapper.categoryName(context, it) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             FilledTonalButton(onClick = soundClick(onAddAll)) {
-                Text("Add")
+                Text(stringResource(R.string.action_add))
             }
         }
     }
@@ -877,12 +892,12 @@ private fun UnmappedCategoriesCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Unmapped Categories (${categories.size})",
+                text = stringResource(R.string.fw_unmapped_header, categories.size),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "Tap any category below to assign it to a pillar:",
+                text = stringResource(R.string.fw_unmapped_sub),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -894,7 +909,7 @@ private fun UnmappedCategoriesCard(
                     FilterChip(
                         selected = false,
                         onClick = soundClick { onMapCategory(cat) },
-                        label = { Text("${cat.name} +") },
+                        label = { Text("${localizedCategoryName(cat.name)} +") },
                     )
                 }
             }
@@ -922,14 +937,14 @@ private fun BucketBreakdownCard(
 
     val statusText = if (status.role.isProtected) {
         when (status.health) {
-            BucketHealthStatus.FULFILLED -> "Goal fulfilled"
-            else -> "${formatMoneyWithSymbol((status.targetAmount - status.actualAmount).coerceAtLeast(0.0), 0, privacyMode)} left to allocate"
+            BucketHealthStatus.FULFILLED -> stringResource(R.string.fw_status_fulfilled)
+            else -> stringResource(R.string.fw_status_left_allocate, formatMoneyWithSymbol((status.targetAmount - status.actualAmount).coerceAtLeast(0.0), 0, privacyMode))
         }
     } else {
         if (status.remainingAmount < 0.0) {
-            "${formatMoneyWithSymbol(kotlin.math.abs(status.remainingAmount), 0, privacyMode)} over"
+            stringResource(R.string.fw_status_over, formatMoneyWithSymbol(kotlin.math.abs(status.remainingAmount), 0, privacyMode))
         } else {
-            "${formatMoneyWithSymbol(status.remainingAmount, 0, privacyMode)} left"
+            stringResource(R.string.fw_left_amount, formatMoneyWithSymbol(status.remainingAmount, 0, privacyMode))
         }
     }
 
@@ -960,13 +975,14 @@ private fun BucketBreakdownCard(
                     )
                     Column {
                         Text(
-                            text = "${bucket.name} · ${formatMoney(bucket.targetPercent, 0)}%",
+                            text = "${localizedBucketName(bucket)} · ${formatMoney(bucket.targetPercent, 0)}%",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
-                        if (bucket.subtitle.isNotBlank()) {
+                        val localizedSub = localizedBucketSubtitle(bucket)
+                        if (localizedSub.isNotBlank()) {
                             Text(
-                                text = bucket.subtitle,
+                                text = localizedSub,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -979,7 +995,7 @@ private fun BucketBreakdownCard(
                     color = barColor.copy(alpha = 0.14f),
                 ) {
                     Text(
-                        text = if (status.role.isProtected) "Protected" else "Spendable",
+                        text = if (status.role.isProtected) stringResource(R.string.fw_badge_protected) else stringResource(R.string.fw_badge_spendable),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = barColor,
@@ -1019,13 +1035,22 @@ private fun BucketBreakdownCard(
 
             if (status.retainedSurplusAmount > 0.0 && !privacyMode) {
                 Text(
-                    text = "Includes $currencySymbol ${formatMoney(status.trackedSpendAmount, 0)} tracked + $currencySymbol ${formatMoney(status.retainedSurplusAmount, 0)} retained surplus",
+                    text = stringResource(
+                        R.string.fw_tracked_plus_surplus,
+                        currencySymbol,
+                        formatMoney(status.trackedSpendAmount, 0),
+                        formatMoney(status.retainedSurplusAmount, 0),
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else if (status.upcomingCommittedAmount > 0.0 && !privacyMode) {
                 Text(
-                    text = "Reserves $currencySymbol ${formatMoney(status.upcomingCommittedAmount, 0)} for upcoming recurring bills",
+                    text = stringResource(
+                        R.string.fw_reserves_bills,
+                        currencySymbol,
+                        formatMoney(status.upcomingCommittedAmount, 0),
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1050,13 +1075,13 @@ private fun BucketBreakdownCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
-                                    text = cat.name,
+                                    text = localizedCategoryName(cat.name),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Icon(
                                     Icons.Filled.SwapHoriz,
-                                    contentDescription = "Move category",
+                                    contentDescription = stringResource(R.string.fw_move_category_cd),
                                     modifier = Modifier.size(12.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1067,9 +1092,9 @@ private fun BucketBreakdownCard(
             } else {
                 Text(
                     text = if (status.role == BucketRole.WEALTH_SAVINGS) {
-                        "Tracks investments, debt EMIs, or retained surplus automatically."
+                        stringResource(R.string.fw_empty_wealth_hint)
                     } else {
-                        "No categories mapped yet — tap any category in another pillar to move it here."
+                        stringResource(R.string.fw_empty_other_hint)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1096,15 +1121,15 @@ private fun SafeToSpendSettingsSheet(
         mutableStateOf(if (currentOverride > 0.0) currentOverride.toLong().toString() else "")
     }
 
-    EditSheet(onDismiss = onDismiss, title = "Safe-to-Spend & Income") { dismiss ->
+    EditSheet(onDismiss = onDismiss, title = stringResource(R.string.fw_settings_sheet_title)) { dismiss ->
         Text(
-            text = "Current basis: $detectedBasis",
+            text = stringResource(R.string.fw_current_basis, detectedBasis),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         AmountField(
-            label = "Expected monthly income (leave blank for Auto)",
+            label = stringResource(R.string.fw_expected_income_field),
             value = incomeText,
             onValueChange = { incomeText = it },
             modifier = Modifier.fillMaxWidth(),
@@ -1116,8 +1141,8 @@ private fun SafeToSpendSettingsSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Cap by Cash & Bank Balance", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text("Prevent overspending beyond actual liquid funds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.fw_cap_liquidity_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.fw_cap_liquidity_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = capByLiquidity, onCheckedChange = onToggleCapByLiquidity)
         }
@@ -1128,8 +1153,8 @@ private fun SafeToSpendSettingsSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Reserve Upcoming Bills", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text("Subtract scheduled recurring bills & due card statements", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.fw_reserve_bills_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.fw_reserve_bills_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = includeUpcomingBills, onCheckedChange = onToggleIncludeBills)
         }
@@ -1140,8 +1165,8 @@ private fun SafeToSpendSettingsSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Count Retained Cash as Wealth", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text("Include unspent salary buffer toward Artha / Savings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.fw_count_wealth_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.fw_count_wealth_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = countUnspentAsWealth, onCheckedChange = onToggleCountUnspent)
         }
@@ -1156,7 +1181,7 @@ private fun SafeToSpendSettingsSheet(
                     dismiss()
                 },
             ) {
-                Text("Use Auto")
+                Text(stringResource(R.string.fw_use_auto_btn))
             }
             Button(
                 onClick = soundClick {
@@ -1166,7 +1191,7 @@ private fun SafeToSpendSettingsSheet(
                 },
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Save Settings")
+                Text(stringResource(R.string.fw_save_settings_btn))
             }
         }
     }
@@ -1180,9 +1205,10 @@ private fun ReassignCategorySheet(
     onSelectBucket: (FrameworkBucket) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    EditSheet(onDismiss = onDismiss, title = "Move \"${category.name}\"") { dismiss ->
+    val catDisplayName = localizedCategoryName(category.name)
+    EditSheet(onDismiss = onDismiss, title = stringResource(R.string.fw_move_sheet_title, catDisplayName)) { dismiss ->
         Text(
-            text = "Choose which pillar tracks expenses from ${category.name}:",
+            text = stringResource(R.string.fw_move_sheet_prompt, catDisplayName),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1216,13 +1242,14 @@ private fun ReassignCategorySheet(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${bucket.name} (${formatMoney(bucket.targetPercent, 0)}%)",
+                            text = "${localizedBucketName(bucket)} (${formatMoney(bucket.targetPercent, 0)}%)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
-                        if (bucket.subtitle.isNotBlank()) {
+                        val localizedSub = localizedBucketSubtitle(bucket)
+                        if (localizedSub.isNotBlank()) {
                             Text(
-                                text = bucket.subtitle,
+                                text = localizedSub,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1254,6 +1281,7 @@ private fun CustomFrameworkBuilderSheet(
     onSave: (name: String, description: String, buckets: List<FrameworkBucket>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     var name by remember { mutableStateOf(existingFramework?.name ?: "") }
     val draftBuckets = remember {
         mutableStateListOf<DraftBucket>().apply {
@@ -1271,9 +1299,9 @@ private fun CustomFrameworkBuilderSheet(
                     }
                 )
             } else {
-                add(DraftBucket("essentials", "Essentials", "Bills, food & transport", "50", BucketRole.ESSENTIAL, PILLAR_COLORS[0]))
-                add(DraftBucket("wealth", "Wealth & Goals", "Investments & savings", "30", BucketRole.WEALTH_SAVINGS, PILLAR_COLORS[1]))
-                add(DraftBucket("lifestyle", "Lifestyle", "Fun, dining & wants", "20", BucketRole.DISCRETIONARY, PILLAR_COLORS[2]))
+                add(DraftBucket("essentials", context.getString(R.string.fw_draft_essentials_name), context.getString(R.string.fw_draft_essentials_sub), "50", BucketRole.ESSENTIAL, PILLAR_COLORS[0]))
+                add(DraftBucket("wealth", context.getString(R.string.fw_draft_wealth_name), context.getString(R.string.fw_draft_wealth_sub), "30", BucketRole.WEALTH_SAVINGS, PILLAR_COLORS[1]))
+                add(DraftBucket("lifestyle", context.getString(R.string.fw_draft_lifestyle_name), context.getString(R.string.fw_draft_lifestyle_sub), "20", BucketRole.DISCRETIONARY, PILLAR_COLORS[2]))
             }
         }
     }
@@ -1295,12 +1323,12 @@ private fun CustomFrameworkBuilderSheet(
 
     EditSheet(
         onDismiss = onDismiss,
-        title = if (existingFramework != null) "Edit Custom Framework" else "Create Custom Framework",
+        title = if (existingFramework != null) stringResource(R.string.fw_builder_edit_title) else stringResource(R.string.fw_builder_create_title),
     ) { dismiss ->
         OutlinedTextField(
             value = name,
             onValueChange = { name = it; errorText = null },
-            label = { Text("Framework name (e.g. Aggressive Saver)") },
+            label = { Text(stringResource(R.string.fw_builder_name_label)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1311,7 +1339,7 @@ private fun CustomFrameworkBuilderSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Total: ${formatMoney(validation.totalPercent, 1)}% / 100%",
+                text = stringResource(R.string.fw_builder_total_pct, formatMoney(validation.totalPercent, 1)),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = if (validation.isValid) IncomeGreen else AmberWarning,
@@ -1325,7 +1353,7 @@ private fun CustomFrameworkBuilderSheet(
                     }
                 },
             ) {
-                Text("Auto-Balance 100%")
+                Text(stringResource(R.string.fw_auto_balance))
             }
         }
 
@@ -1346,14 +1374,14 @@ private fun CustomFrameworkBuilderSheet(
                         OutlinedTextField(
                             value = item.name,
                             onValueChange = { draftBuckets[idx] = item.copy(name = it) },
-                            label = { Text("Pillar name") },
+                            label = { Text(stringResource(R.string.fw_pillar_name_label)) },
                             singleLine = true,
                             modifier = Modifier.weight(1.7f),
                         )
                         OutlinedTextField(
                             value = item.percentText,
                             onValueChange = { draftBuckets[idx] = item.copy(percentText = it) },
-                            label = { Text("%") },
+                            label = { Text(stringResource(R.string.fw_pillar_pct_label)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(0.9f),
@@ -1363,7 +1391,7 @@ private fun CustomFrameworkBuilderSheet(
                                 onClick = soundClick { draftBuckets.removeAt(idx) },
                                 modifier = Modifier.size(32.dp),
                             ) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Remove pillar", tint = ExpenseRed)
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.fw_remove_pillar_cd), tint = ExpenseRed)
                             }
                         }
                     }
@@ -1379,10 +1407,10 @@ private fun CustomFrameworkBuilderSheet(
                                 label = {
                                     Text(
                                         when (role) {
-                                            BucketRole.ESSENTIAL -> "Essential"
-                                            BucketRole.DISCRETIONARY -> "Lifestyle"
-                                            BucketRole.WEALTH_SAVINGS -> "Wealth (Protected)"
-                                            BucketRole.GIVING -> "Giving (Protected)"
+                                            BucketRole.ESSENTIAL -> stringResource(R.string.fw_role_chip_essential)
+                                            BucketRole.DISCRETIONARY -> stringResource(R.string.fw_role_chip_lifestyle)
+                                            BucketRole.WEALTH_SAVINGS -> stringResource(R.string.fw_role_chip_wealth)
+                                            BucketRole.GIVING -> stringResource(R.string.fw_role_chip_giving)
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                     )
@@ -1401,7 +1429,7 @@ private fun CustomFrameworkBuilderSheet(
                     draftBuckets.add(
                         DraftBucket(
                             key = "pillar_${System.currentTimeMillis()}_$idx",
-                            name = "Pillar ${idx + 1}",
+                            name = context.getString(R.string.fw_default_pillar_name, idx + 1),
                             subtitle = "",
                             percentText = "0",
                             role = BucketRole.DISCRETIONARY,
@@ -1413,11 +1441,11 @@ private fun CustomFrameworkBuilderSheet(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Add Pillar (${draftBuckets.size}/6)")
+                Text(stringResource(R.string.fw_add_pillar_btn, draftBuckets.size))
             }
         }
 
-        val displayError = errorText ?: if (!validation.isValid) validation.errorMessage else null
+        val displayError = errorText ?: if (!validation.isValid) validation.errorUi?.asString() else null
         if (displayError != null) {
             Text(
                 text = displayError,
@@ -1430,13 +1458,13 @@ private fun CustomFrameworkBuilderSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(onClick = soundClick(dismiss)) { Text("Cancel") }
+            TextButton(onClick = soundClick(dismiss)) { Text(stringResource(R.string.action_cancel)) }
             Button(
                 onClick = soundClick {
                     if (name.isBlank()) {
-                        errorText = "Enter a framework name"
+                        errorText = context.getString(R.string.fw_error_name)
                     } else if (!validation.isValid) {
-                        errorText = validation.errorMessage
+                        errorText = validation.errorUi?.resolve(context)
                     } else {
                         val summaryDesc = convertedBuckets.joinToString(" · ") {
                             "${it.targetPercent.toInt()}% ${it.name.trim()}"
@@ -1447,7 +1475,7 @@ private fun CustomFrameworkBuilderSheet(
                 },
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Save Framework")
+                Text(stringResource(R.string.fw_save_framework_btn))
             }
         }
     }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Shield
@@ -57,12 +58,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -70,8 +74,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moneymanagement.app.R
 import com.moneymanagement.app.data.FrameworkEngine
+import com.moneymanagement.app.settings.AppLanguage
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.theme.AmberWarning
 import com.moneymanagement.app.ui.theme.EmergencyCyan
@@ -81,6 +88,7 @@ import com.moneymanagement.app.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.launch
 
 private enum class OnboardingStep {
+    LANGUAGE,
     CASH_FLOW,
     PRIVACY_AUTOMATION,
     PERSONALIZATION,
@@ -102,41 +110,89 @@ fun OnboardingScreen(
     onFrameworkConfirmed: ((String) -> Unit)? = null,
     onFinish: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val reducedMotion = LocalReducedMotion.current
+    val currentSavedLanguage by AppSettings.appLanguage.collectAsStateWithLifecycle()
     val currentSavedCurrency by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     val currentSavedFramework by AppSettings.activeFrameworkId.collectAsStateWithLifecycle()
-    var selectedCurrency by remember { mutableStateOf(currentSavedCurrency) }
-    var selectedFrameworkId by remember { mutableStateOf(currentSavedFramework) }
+    var selectedCurrency by rememberSaveable { mutableStateOf(currentSavedCurrency) }
+    var selectedFrameworkId by rememberSaveable { mutableStateOf(currentSavedFramework) }
+
+    val langBadge = stringResource(R.string.onboarding_lang_badge)
+    val langTitle = stringResource(R.string.onboarding_lang_title)
+    val langSubtitle = stringResource(R.string.onboarding_lang_subtitle)
+    val slide1Title = stringResource(R.string.onboarding_slide1_title)
+    val slide1Subtitle = stringResource(R.string.onboarding_slide1_subtitle)
+    val slide1Badge = stringResource(R.string.onboarding_slide1_badge)
+    val slide2Title = stringResource(R.string.onboarding_slide2_title)
+    val slide2Subtitle = stringResource(R.string.onboarding_slide2_subtitle)
+    val slide2Badge = stringResource(R.string.onboarding_slide2_badge)
+    val slide3Title = stringResource(R.string.onboarding_slide3_title)
+    val slide3Subtitle = stringResource(R.string.onboarding_slide3_subtitle)
+    val slide3Badge = stringResource(R.string.onboarding_slide3_badge)
 
     val primaryColor = MaterialTheme.colorScheme.primary
-    val pages = remember(primaryColor) {
-        listOf(
-            OnboardingPageMeta(
-                step = OnboardingStep.CASH_FLOW,
-                title = "Spend With Clarity Every Day",
-                subtitle = "See your daily Safe-to-Spend guardrail, account cash flow, and category limits in one place.",
-                badgeText = "Safe-to-Spend & Budgets",
-                icon = Icons.Filled.SwapHoriz,
-                accentColor = primaryColor,
-            ),
-            OnboardingPageMeta(
-                step = OnboardingStep.PRIVACY_AUTOMATION,
-                title = "Private Auto-SMS & Safety Net",
-                subtitle = "Auto-detect bank SMS locally on your phone, plan your emergency cushion, and lock with biometrics.",
-                badgeText = "100% Offline & Private",
-                icon = Icons.Filled.Sms,
-                accentColor = IncomeGreen,
-            ),
-            OnboardingPageMeta(
-                step = OnboardingStep.PERSONALIZATION,
-                title = "Set Your Currency & Style",
-                subtitle = "Pick your currency and starting framework. You can adjust rules or categories anytime.",
-                badgeText = "Quick Setup",
-                icon = Icons.Filled.Paid,
-                accentColor = AmberWarning,
-            ),
-        )
+    val pages = remember(
+        primaryColor,
+        isReplayMode,
+        langBadge,
+        langTitle,
+        langSubtitle,
+        slide1Title,
+        slide1Subtitle,
+        slide1Badge,
+        slide2Title,
+        slide2Subtitle,
+        slide2Badge,
+        slide3Title,
+        slide3Subtitle,
+        slide3Badge,
+    ) {
+        buildList {
+            if (!isReplayMode) {
+                add(
+                    OnboardingPageMeta(
+                        step = OnboardingStep.LANGUAGE,
+                        title = langTitle,
+                        subtitle = langSubtitle,
+                        badgeText = langBadge,
+                        icon = Icons.Filled.Language,
+                        accentColor = primaryColor,
+                    )
+                )
+            }
+            add(
+                OnboardingPageMeta(
+                    step = OnboardingStep.CASH_FLOW,
+                    title = slide1Title,
+                    subtitle = slide1Subtitle,
+                    badgeText = slide1Badge,
+                    icon = Icons.Filled.SwapHoriz,
+                    accentColor = primaryColor,
+                )
+            )
+            add(
+                OnboardingPageMeta(
+                    step = OnboardingStep.PRIVACY_AUTOMATION,
+                    title = slide2Title,
+                    subtitle = slide2Subtitle,
+                    badgeText = slide2Badge,
+                    icon = Icons.Filled.Sms,
+                    accentColor = IncomeGreen,
+                )
+            )
+            add(
+                OnboardingPageMeta(
+                    step = OnboardingStep.PERSONALIZATION,
+                    title = slide3Title,
+                    subtitle = slide3Subtitle,
+                    badgeText = slide3Badge,
+                    icon = Icons.Filled.Paid,
+                    accentColor = AmberWarning,
+                )
+            )
+        }
     }
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val lastPageIndex = pages.lastIndex
@@ -176,7 +232,7 @@ fun OnboardingScreen(
                                 .background(IncomeGreen),
                         )
                         Text(
-                            text = "Aura Money",
+                            text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground,
@@ -190,7 +246,7 @@ fun OnboardingScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Close tutorial",
+                                contentDescription = stringResource(R.string.onboarding_close_tutorial),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -202,6 +258,7 @@ fun OnboardingScreen(
                         ) {
                             TextButton(
                                 onClick = soundClick {
+                                    LocaleHelper.selectLanguage(context, currentSavedLanguage)
                                     AppSettings.setCurrencySymbol(selectedCurrency)
                                     AppSettings.setHasCompletedOnboarding(true)
                                     onFinish()
@@ -209,7 +266,7 @@ fun OnboardingScreen(
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(
-                                    "Skip",
+                                    stringResource(R.string.action_skip),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold,
@@ -281,6 +338,10 @@ fun OnboardingScreen(
                         )
 
                         when (page.step) {
+                            OnboardingStep.LANGUAGE -> SlideLanguagePicker(
+                                selectedLanguageTag = currentSavedLanguage,
+                                onSelectLanguage = { tag -> LocaleHelper.selectLanguage(context, tag) },
+                            )
                             OnboardingStep.CASH_FLOW -> SlideCashFlowPreview(selectedCurrency)
                             OnboardingStep.PRIVACY_AUTOMATION -> SlideAutomationSafetyPreview(selectedCurrency)
                             OnboardingStep.PERSONALIZATION -> SlideCurrencyPicker(
@@ -360,7 +421,7 @@ fun OnboardingScreen(
                                     .height(50.dp),
                                 shape = MaterialTheme.shapes.medium,
                             ) {
-                                Text("Back")
+                                Text(stringResource(R.string.action_back))
                             }
                         }
 
@@ -373,6 +434,9 @@ fun OnboardingScreen(
                                         else pagerState.animateScrollToPage(next)
                                     }
                                 } else {
+                                    if (!isReplayMode) {
+                                        LocaleHelper.selectLanguage(context, currentSavedLanguage)
+                                    }
                                     AppSettings.setCurrencySymbol(selectedCurrency)
                                     if (!isReplayMode) {
                                         AppSettings.setActiveFrameworkId(selectedFrameworkId, markConfigured = true)
@@ -393,9 +457,9 @@ fun OnboardingScreen(
                         ) {
                             Text(
                                 text = if (pagerState.currentPage == lastPageIndex) {
-                                    if (isReplayMode) "Done" else "Get Started"
+                                    stringResource(if (isReplayMode) R.string.action_done else R.string.onboarding_get_started)
                                 } else {
-                                    "Next"
+                                    stringResource(R.string.action_next)
                                 },
                                 fontWeight = FontWeight.Bold,
                             )
@@ -405,6 +469,83 @@ fun OnboardingScreen(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ──────────────────────────────────────────────────────────────
+// Slide 0 Graphic: Language Selector Cards
+// ──────────────────────────────────────────────────────────────
+@Composable
+private fun SlideLanguagePicker(
+    selectedLanguageTag: String,
+    onSelectLanguage: (String) -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AppLanguage.entries.forEach { language ->
+                val selected = AppLanguage.fromTag(selectedLanguageTag) == language
+                Surface(
+                    onClick = soundClick { onSelectLanguage(language.tag) },
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLowest
+                    },
+                    border = BorderStroke(
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .semantics(mergeDescendants = true) {},
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = language.nativeLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (language == AppLanguage.DEFAULT) {
+                                Text(
+                                    text = stringResource(R.string.onboarding_lang_default_tag),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
@@ -438,7 +579,7 @@ private fun SlideCashFlowPreview(currency: String) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Monthly Summary",
+                    stringResource(R.string.onboarding_preview_monthly_summary),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -447,7 +588,7 @@ private fun SlideCashFlowPreview(currency: String) {
                     color = IncomeGreen.copy(alpha = 0.14f),
                 ) {
                     Text(
-                        "Safe: $currency 1,340/day",
+                        stringResource(R.string.onboarding_preview_safe_daily, currency),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = IncomeGreen,
@@ -466,7 +607,7 @@ private fun SlideCashFlowPreview(currency: String) {
                     modifier = Modifier.weight(1f),
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text("Income", style = MaterialTheme.typography.labelSmall, color = IncomeGreen)
+                        Text(stringResource(R.string.type_income), style = MaterialTheme.typography.labelSmall, color = IncomeGreen)
                         Text(
                             "+$currency 65,000",
                             style = MaterialTheme.typography.titleMedium,
@@ -482,7 +623,7 @@ private fun SlideCashFlowPreview(currency: String) {
                     modifier = Modifier.weight(1f),
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        Text("Expenses", style = MaterialTheme.typography.labelSmall, color = ExpenseRed)
+                        Text(stringResource(R.string.type_expense), style = MaterialTheme.typography.labelSmall, color = ExpenseRed)
                         Text(
                             "-$currency 24,800",
                             style = MaterialTheme.typography.titleMedium,
@@ -498,8 +639,8 @@ private fun SlideCashFlowPreview(currency: String) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Swajana & Kama Guardrail", style = MaterialTheme.typography.labelSmall)
-                    Text("68% spent", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.onboarding_preview_guardrail), style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.onboarding_preview_percent_spent, 68), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 LinearProgressIndicator(
                     progress = { 0.68f },
@@ -549,9 +690,9 @@ private fun SlideAutomationSafetyPreview(currency: String) {
                         modifier = Modifier.size(20.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Bank SMS Detected On-Device", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.onboarding_preview_sms_detected), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "Acct XX1029 debited $currency 450.00 at Coffee Club.",
+                            stringResource(R.string.onboarding_preview_sms_body, currency),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
@@ -581,8 +722,8 @@ private fun SlideAutomationSafetyPreview(currency: String) {
                             modifier = Modifier.size(20.dp),
                         )
                         Column {
-                            Text("Coffee Club", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                            Text("Dining · Auto-Categorized", style = MaterialTheme.typography.labelSmall, color = IncomeGreen)
+                            Text(stringResource(R.string.onboarding_preview_merchant_sample), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.onboarding_preview_merchant_cat), style = MaterialTheme.typography.labelSmall, color = IncomeGreen)
                         }
                     }
                     Text(
@@ -611,8 +752,8 @@ private fun SlideAutomationSafetyPreview(currency: String) {
                         modifier = Modifier.size(20.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Emergency Cushion & Biometric Lock", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Text("Zero cloud upload · Encrypted JSON/CSV backup anytime", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.onboarding_preview_safety_title), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.onboarding_preview_safety_subtitle), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(
                         imageVector = Icons.Filled.Fingerprint,
@@ -650,7 +791,7 @@ private fun SlideCurrencyPicker(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                "Tap to select your currency",
+                stringResource(R.string.onboarding_pick_currency),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -689,7 +830,7 @@ private fun SlideCurrencyPicker(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "Choose your money framework (editable anytime)",
+                    stringResource(R.string.onboarding_pick_framework),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -697,13 +838,13 @@ private fun SlideCurrencyPicker(
                 val options = listOf(
                     Triple(
                         FrameworkEngine.FRAMEWORK_VEDIC_ID,
-                        "Ancient Vedic Way",
-                        "35% Swajana · 30% Artha · 20% Kama · 10% Yashas · 5% Donation",
+                        stringResource(R.string.framework_vedic_name),
+                        stringResource(R.string.framework_vedic_desc),
                     ),
                     Triple(
                         FrameworkEngine.FRAMEWORK_50_30_20_ID,
-                        "50/30/20 Modern",
-                        "50% Needs · 30% Wants · 20% Savings & Debt",
+                        stringResource(R.string.framework_modern_name),
+                        stringResource(R.string.framework_modern_desc),
                     ),
                 )
 
@@ -769,7 +910,7 @@ private fun SlideCurrencyPicker(
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        "✨ 14 Days of Aura Pro Included — No card or signup required",
+                        stringResource(R.string.onboarding_trial_banner),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,

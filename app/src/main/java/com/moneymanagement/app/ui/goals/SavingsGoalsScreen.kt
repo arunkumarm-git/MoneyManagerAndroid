@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.SavingsGoal
@@ -80,6 +82,7 @@ import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.formatMoney
+import com.moneymanagement.app.ui.common.localizedTransactionItemDate
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
@@ -147,7 +150,7 @@ fun SavingsGoalsScreen(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        "Savings Goals",
+                        stringResource(R.string.goals_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -158,7 +161,7 @@ fun SavingsGoalsScreen(
             ExtendedFloatingActionButton(
                 onClick = soundClick(onAddGoalClick),
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("New Goal", fontWeight = FontWeight.SemiBold) },
+                text = { Text(stringResource(R.string.goals_new_cta), fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -180,8 +183,8 @@ fun SavingsGoalsScreen(
                 if (!entitlement.hasProAccess && goals.size >= 1) {
                     item(key = "pro_paused") {
                         ProPausedBanner(
-                            title = "Free Plan: 1 Active Savings Goal",
-                            subtitle = "Existing goals stay active. Unlock Pro for unlimited goal buckets.",
+                            title = stringResource(R.string.goals_free_banner_title),
+                            subtitle = stringResource(R.string.goals_free_banner_sub),
                             onUnlockClick = { launchPaywall(ProFeatureHighlight.GOALS) },
                         )
                     }
@@ -196,9 +199,9 @@ fun SavingsGoalsScreen(
                     item(key = "empty_goals") {
                         EmptyState(
                             icon = Icons.Filled.Savings,
-                            title = "No savings goals yet",
-                            subtitle = "Set target goals for vacations, gadgets, or special dreams!",
-                            actionLabel = "Create First Goal",
+                            title = stringResource(R.string.goals_empty_title),
+                            subtitle = stringResource(R.string.goals_empty_sub),
+                            actionLabel = stringResource(R.string.goals_create_first_cta),
                             onAction = onAddGoalClick,
                             modifier = Modifier.padding(16.dp),
                         )
@@ -226,7 +229,7 @@ fun SavingsGoalsScreen(
                 showAddDialog = false
                 editingGoal = null
             },
-            title = if (editingGoal == null) "New Savings Goal" else "Edit Savings Goal",
+            title = if (editingGoal == null) stringResource(R.string.goals_create_title) else stringResource(R.string.goals_edit_title),
         ) { dismiss ->
             GoalSheetContent(
                 goal = editingGoal,
@@ -249,7 +252,7 @@ fun SavingsGoalsScreen(
     depositingGoal?.let { goal ->
         EditSheet(
             onDismiss = { depositingGoal = null },
-            title = "Add Funds — ${goal.name}",
+            title = stringResource(R.string.goals_add_funds_title, goal.name),
         ) { dismiss ->
             DepositSheetContent(
                 goal = goal,
@@ -267,9 +270,9 @@ fun SavingsGoalsScreen(
 
     deletingGoal?.let { goal ->
         ConfirmDeleteDialog(
-            title = "Delete ${goal.name}?",
-            message = "Are you sure you want to remove this savings goal?",
-            confirmLabel = "Delete Goal",
+            title = stringResource(R.string.goals_delete_title, goal.name),
+            message = stringResource(R.string.goals_delete_message),
+            confirmLabel = stringResource(R.string.goals_delete_confirm),
             onDismiss = { deletingGoal = null },
             onConfirm = {
                 scope.launch {
@@ -339,7 +342,7 @@ private fun SavingsGoalCard(
                     )
                     if (!goal.targetDate.isNullOrBlank()) {
                         Text(
-                            "🗓 Target: ${goal.targetDate}",
+                            stringResource(R.string.goals_target_date_label, localizedTransactionItemDate(goal.targetDate)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp),
@@ -355,7 +358,7 @@ private fun SavingsGoalCard(
                             color = arcColor,
                         )
                         Text(
-                            " achieved",
+                            stringResource(R.string.goals_achieved_percent),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 4.dp),
@@ -364,16 +367,16 @@ private fun SavingsGoalCard(
                 }
                 Box {
                     IconButton(onClick = soundClick { showMenu = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Options")
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more_options))
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Edit") },
+                            text = { Text(stringResource(R.string.action_edit)) },
                             leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                             onClick = { showMenu = false; onEdit() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete") },
+                            text = { Text(stringResource(R.string.action_delete)) },
                             leadingIcon = {
                                 Icon(
                                     Icons.Filled.Delete,
@@ -396,7 +399,7 @@ private fun SavingsGoalCard(
             ) {
                 Column {
                     Text(
-                        "Saved",
+                        stringResource(R.string.goals_saved_label),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -409,7 +412,7 @@ private fun SavingsGoalCard(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        if (isComplete) "Completed! 🎉" else "Remaining",
+                        if (isComplete) stringResource(R.string.goals_completed_badge) else stringResource(R.string.goals_remaining_label),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -435,7 +438,7 @@ private fun SavingsGoalCard(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Add Funds", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.goals_add_funds_cta), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -537,15 +540,15 @@ private fun GoalSheetContent(
     OutlinedTextField(
         value = name,
         onValueChange = { name = it },
-        label = { Text("Goal Name") },
-        placeholder = { Text("e.g. Vacation, New Laptop, Emergency Fund") },
+        label = { Text(stringResource(R.string.goals_field_name)) },
+        placeholder = { Text(stringResource(R.string.goals_field_name_hint)) },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
     )
     OutlinedTextField(
         value = targetText,
         onValueChange = { targetText = it },
-        label = { Text("Target Amount ($currencySymbol)") },
+        label = { Text(stringResource(R.string.goals_field_target_amount, currencySymbol)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
@@ -553,7 +556,7 @@ private fun GoalSheetContent(
     OutlinedTextField(
         value = currentText,
         onValueChange = { currentText = it },
-        label = { Text("Already Saved ($currencySymbol)") },
+        label = { Text(stringResource(R.string.goals_field_already_saved, currencySymbol)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
@@ -563,7 +566,7 @@ private fun GoalSheetContent(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Set Target Date", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.goals_set_target_date), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         androidx.compose.material3.Switch(
             checked = hasTargetDate,
             onCheckedChange = { hasTargetDate = it },
@@ -572,7 +575,7 @@ private fun GoalSheetContent(
 
     if (hasTargetDate) {
         AppDatePickerField(
-            label = "Target Date",
+            label = stringResource(R.string.goals_field_target_date),
             value = targetDate,
             onChange = { targetDate = it },
             modifier = Modifier.fillMaxWidth(),
@@ -599,7 +602,7 @@ private fun GoalSheetContent(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
     ) {
-        Text("Save Goal", fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.goals_save_cta), fontWeight = FontWeight.Bold)
     }
 }
 
@@ -617,14 +620,14 @@ private fun DepositSheetContent(
     var amountText by remember { mutableStateOf("") }
 
     Text(
-        "How much are you depositing towards \"${goal.name}\"?",
+        stringResource(R.string.goals_deposit_prompt, goal.name),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OutlinedTextField(
         value = amountText,
         onValueChange = { amountText = it },
-        label = { Text("Amount ($currencySymbol)") },
+        label = { Text(stringResource(R.string.goals_deposit_amount, currencySymbol)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
@@ -639,10 +642,10 @@ private fun DepositSheetContent(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
     ) {
-        Text("Add Funds", fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.goals_add_funds_cta), fontWeight = FontWeight.Bold)
     }
     TextButton(onClick = soundClick(onDismiss), modifier = Modifier.fillMaxWidth()) {
-        Text("Cancel")
+        Text(stringResource(R.string.action_cancel))
     }
 }
 
@@ -680,13 +683,13 @@ private fun EmergencyFundCalloutBanner(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Emergency Safety Net",
+                    text = stringResource(R.string.dashboard_ef_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Track multi-bucket liquid reserves (Bank, Liquid Funds, FDs, Cash)",
+                    text = stringResource(R.string.goals_ef_callout_sub),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -697,7 +700,7 @@ private fun EmergencyFundCalloutBanner(
                 shape = MaterialTheme.shapes.small,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                Text("Manage", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.goals_ef_manage_cta), style = MaterialTheme.typography.labelMedium)
             }
         }
     }

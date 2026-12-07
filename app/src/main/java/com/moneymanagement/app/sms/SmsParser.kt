@@ -15,8 +15,10 @@ data class ParsedSmsResult(
     val merchantOrNote: String? = null,
     val accountReference: String? = null,
     val suggestedCategory: String? = null,
+    val suggestedTags: String = "",
     val txnDate: String = "",
     val smsHash: String = "",
+    val isCardLikely: Boolean = false,
 )
 
 data class ParsedCreditCardBill(
@@ -49,7 +51,7 @@ object SmsParser {
 
     // Expense indicator words
     private val EXPENSE_PATTERNS = listOf(
-        Pattern.compile("(?i)\\b(debited\\s*(?:by|with|for|from)?|spent|paid\\s*(?:to)?|sent\\s*to\\s*(?!your\\s*(?:a\\/c|account))|transferred\\s*to\\s*(?!your\\s*(?:a\\/c|account))|transfer\\s*to\\s*(?!your\\s*(?:a\\/c|account))|withdrawn|withdrawal|purchase(?:d)?\\s*at|charged)\\b"),
+        Pattern.compile("(?i)\\b(debited\\s*(?:by|with|for|from)?|spent|has\\s+been\\s+used\\s*(?:for|at|on)?|used\\s*(?:at|for)|thank\\s+you\\s+for\\s+using\\s+.{0,40}\\bcard\\b|(?:txn|transaction)\\s*(?:of\\s+)?(?:(?:rs\\.?|inr|₹|\\$|usd|eur|€)\\s*)[0-9][0-9,]*(?:\\.[0-9]{1,2})?\\s+(?:on|at|from|via|by)|(?:rs\\.?|inr|₹|\\$|usd|eur|€)\\s*[0-9][0-9,]*(?:\\.[0-9]{1,2})?\\s+(?:txn|transaction)\\s+(?:on|at|from|via|by)|paid\\s*(?:to)?|sent\\s*to\\s*(?!your\\s*(?:a\\/c|account))|transferred\\s*to\\s*(?!your\\s*(?:a\\/c|account))|transfer\\s*to\\s*(?!your\\s*(?:a\\/c|account))|withdrawn|withdrawal|purchase(?:d)?\\s*(?:at|of)|charged)\\b"),
     )
 
     // Income indicator words
@@ -70,13 +72,19 @@ object SmsParser {
 
     // Account/Card reference extraction
     private val ACCOUNT_PATTERNS = listOf(
-        Pattern.compile("(?i)(?:a\\/c|acct|account|card|acc)\\s*(?:no\\.?)?\\s*[*xX]*([0-9]{2,4})\\b"),
-        Pattern.compile("(?i)(?:ending\\s*(?:with)?|ending\\s*in)\\s*[*xX]*([0-9]{2,4})\\b"),
+        Pattern.compile("(?i)(?:a\\/c|acct|account|card|acc|cc)\\s*(?:no\\.?)?\\s*[*xX#]*([0-9]{2,4})\\b"),
+        Pattern.compile("(?i)(?:ending\\s*(?:with)?|ending\\s*in)\\s*[*xX#]*([0-9]{2,4})\\b"),
         Pattern.compile("(?i)[*xX]+([0-9]{2,4})\\b"),
+    )
+
+    private val DEBIT_CARD_PATTERN = Pattern.compile("(?i)\\b(?:debit|atm|forex|prepaid|gift)\\s*card\\b")
+    private val CARD_TRANSACTION_PATTERN = Pattern.compile(
+        "(?i)(?:\\bcredit\\s*card\\b|\\bcc\\s*(?:ending|no\\.?|txn|alert|xx|[*xX#]*\\d{4})|\\bsbi\\s+card\\b|\\bcard\\s*(?:ending|no\\.?|[*xX#]*\\d{4}|xx\\d+|x+\\d+|\\*+\\d+)|(?:spent|charged|used|purchase(?:d)?|txn|transaction)\\s+.{0,60}\\bcard\\b)"
     )
 
     // Merchant / Payee extraction (ordered by specificity)
     private val MERCHANT_PATTERNS = listOf(
+        Pattern.compile("(?i)\\b(?:info|merchant)\\s*[:\\-/]\\s*(?:upi\\s*/\\s*)?([A-Za-z0-9\\s\\.\\-_&@]{2,35}?)(?=\\s+for|\\s+on|\\s+ref|\\s+via|\\s+using|\\s+upi|\\s+avail|\\s+avbl|\\s+avl|\\s+lmt|\\s+limit|\\s+credit\\s+limit|\\s+bal|\\s+a\\/c|\\.|\\,|$|\\n)"),
         // "debited for payee Muthukumar A for Rs", "for payee John Doe on"
         Pattern.compile("(?i)(?:for\\s+payee|debited\\s+for\\s+payee|paid\\s+to\\s+payee|payee|beneficiary|to\\s+beneficiary)\\s+([A-Za-z0-9\\s\\.\\-_&@]{2,35}?)(?=\\s+for|\\s+on|\\s+ref|\\s+via|\\s+using|\\s+upi|\\s+avail|\\s+bal|\\s+a\\/c|\\.|\\,|$|\\n)"),
         // "paid to SWIGGY on", "sent to John on", "spent on/at UBER"
@@ -86,7 +94,7 @@ object SmsParser {
         // UPI payee extraction like "UPI/123456/MERCHANT NAME" or "VPA user@upi"
         Pattern.compile("(?i)(?:upi\\/[0-9]+\\/|vpa\\s+|upi\\/|vpa\\/)([A-Za-z0-9\\.\\-_@]+)"),
         // Broader "at STORE" / "to RECIPIENT"
-        Pattern.compile("(?i)(?:\\bat|\\bto)\\s+([A-Za-z0-9\\s\\.\\-_&@]{2,30}?)(?=\\s+for|\\s+on|\\s+ref|\\s+via|\\s+using|\\s+upi|\\s+avail|\\s+bal|\\s+a\\/c|\\.|\\,|$|\\n)"),
+        Pattern.compile("(?i)(?:\\bat|\\bto)\\s+([A-Za-z0-9\\s\\.\\-_&@]{2,30}?)(?=\\s+for|\\s+on|\\s+by|\\s+ref|\\s+via|\\s+using|\\s+upi|\\s+avail|\\s+avbl|\\s+avl|\\s+lmt|\\s+limit|\\s+credit\\s+limit|\\s+bal|\\s+a\\/c|\\s+not\\s+you|\\s+call|\\.|\\,|$|\\n)"),
     )
 
     // Security/disclaimer phrases that must NOT be treated as merchant names
@@ -95,7 +103,9 @@ object SmsParser {
         "toll free", "1800", "if not", "not you", "dispute", "fraud", "contact",
         "immediately", "call", "write to", "linked to", "avail bal", "available bal",
         "a/c", "account", "card", "dear customer", "dear user", "txn", "ref",
+        "not available", "block cc", "sms block",
     )
+    private val PLACEHOLDER_MERCHANTS = setOf("na", "n/a", "none", "null", "nil", "unknown")
 
     // Category auto-inference mapping
     private val CATEGORY_RULES = listOf(
@@ -257,9 +267,14 @@ object SmsParser {
             if (!merchant.isNullOrBlank()) break
         }
 
-        // If no merchant extracted, fallback to sender header
+        // If no merchant extracted, fallback to UPI / sender header
         val cleanSender = cleanSenderHeader(sender)
-        val note = if (!merchant.isNullOrBlank()) merchant else "SMS Txn ($cleanSender)"
+        val hasUpiHint = Pattern.compile("(?i)\\b(?:by\\s+)?upi\\b").matcher(normalizedBody).find()
+        val note = when {
+            !merchant.isNullOrBlank() -> merchant
+            hasUpiHint -> "UPI Payment ($cleanSender)"
+            else -> "SMS Txn ($cleanSender)"
+        }
 
         // 6. Infer Category from merchant/body
         val suggestedCategory = inferCategory(merchant ?: normalizedBody, type)
@@ -272,24 +287,141 @@ object SmsParser {
             LocalDateTime.now().withNano(0).toString()
         }
 
+        val isCardLikely = type == "expense" &&
+            CARD_TRANSACTION_PATTERN.matcher(normalizedBody).find() &&
+            !DEBIT_CARD_PATTERN.matcher(normalizedBody).find()
+
+        val refinedCategory = suggestedCategory ?: inferExpandedCategory(normalizedBody, note)
+        val suggestedTags = inferTags(normalizedBody, type, note, refinedCategory, isCardLikely)
+
         return ParsedSmsResult(
             isFinancial = true,
             amount = amount,
             type = type,
             merchantOrNote = note,
             accountReference = accountRef,
-            suggestedCategory = suggestedCategory,
+            suggestedCategory = refinedCategory,
+            suggestedTags = suggestedTags,
             txnDate = txnDate,
             smsHash = smsHash,
+            isCardLikely = isCardLikely,
         )
+    }
+
+    fun extractLast4Digits(accountReference: String?): String? {
+        val digits = accountReference?.filter { it.isDigit() }
+        return if (!digits.isNullOrBlank() && digits.length >= 4) digits.takeLast(4) else null
+    }
+
+    fun isLikelyCardSms(rawBody: String): Boolean =
+        CARD_TRANSACTION_PATTERN.matcher(rawBody).find() &&
+            !DEBIT_CARD_PATTERN.matcher(rawBody).find()
+
+    /**
+     * Resolves a matching saved CreditCard from stored hint, card last-4 digits, or unique card/bank name.
+     */
+    fun findMatchingCreditCard(
+        creditCards: List<com.moneymanagement.app.data.CreditCard>,
+        accountReference: String?,
+        rawBody: String,
+        type: String,
+        suggestedCreditCardId: Long? = null,
+    ): com.moneymanagement.app.data.CreditCard? {
+        if (type != "expense" || creditCards.isEmpty()) return null
+        if (DEBIT_CARD_PATTERN.matcher(rawBody).find()) return null
+
+        val smsLast4 = extractLast4Digits(accountReference)
+        if (suggestedCreditCardId != null) {
+            val suggested = creditCards.find { it.id == suggestedCreditCardId }
+            if (suggested != null) {
+                val cardLast4 = extractLast4Digits(suggested.lastFourDigits)
+                val hasConflictingLast4 = smsLast4 != null && cardLast4 != null && cardLast4 != smsLast4
+                if (!hasConflictingLast4 && (smsLast4 == cardLast4 && smsLast4 != null || (smsLast4 == null && isLikelyCardSms(rawBody)))) {
+                    return suggested
+                }
+            }
+        }
+
+        if (smsLast4 != null) {
+            return creditCards.find { extractLast4Digits(it.lastFourDigits) == smsLast4 }
+        }
+
+        if (!isLikelyCardSms(rawBody)) return null
+
+        val lowerBody = rawBody.lowercase()
+        val genericTokens = setOf("bank", "card", "credit", "rupay", "visa", "mastercard", "platinum", "plat")
+
+        val byCardName = creditCards.filter { card ->
+            val tokens = card.cardName.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 3 && it !in genericTokens }
+            tokens.isNotEmpty() && tokens.any { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(lowerBody) }
+        }
+        if (byCardName.size == 1) return byCardName.first()
+
+        val byBankName = creditCards.filter { card ->
+            val tokens = card.bankName.lowercase().split(Regex("[^a-z0-9]+")).filter { it.length >= 3 && it !in genericTokens }
+            tokens.isNotEmpty() && tokens.any { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(lowerBody) }
+        }
+        if (byBankName.size == 1) return byBankName.first()
+
+        return null
+    }
+
+    fun mergeCardTag(existingTags: String, isCard: Boolean): String {
+        val current = com.moneymanagement.app.data.parseTransactionTags(existingTags).toMutableList()
+        if (isCard) {
+            if (current.none { it.equals("Credit Card", ignoreCase = true) }) {
+                current.add(0, "Credit Card")
+            }
+        } else {
+            current.removeAll { it.equals("Credit Card", ignoreCase = true) }
+        }
+        return com.moneymanagement.app.data.formatTransactionTags(current)
+    }
+
+    private fun inferExpandedCategory(body: String, merchantOrNote: String?): String? {
+        val text = "${body.lowercase()} ${merchantOrNote?.lowercase().orEmpty()}"
+        return when {
+            Regex("\\b(swiggy|zomato|eatsure|dominos|pizza\\s*hut|kfc|mcdonald|starbucks|blinkit|zepto|instamart|bigbasket|dmart|jiomart|grofer|grocery|supermarket|kirana|restaurant|cafe|bakery|food)\\b").containsMatchIn(text) -> "Food"
+            Regex("\\b(fuel|petrol|diesel|iocl|hpcl|bpcl|indianoil|bharat\\s*petroleum|shell|nayara|cng|fastag|irctc|flight|indigo|air\\s*india|vistara|akasa|makemytrip|goibibo|yatra|cleartrip|uber|ola|rapido|metro|redbus)\\b").containsMatchIn(text) -> "Transport"
+            Regex("\\b(electricity|bescom|tneb|mahavitaran|tata\\s*power|adani\\s*electricity|water\\s*bill|broadband|airtel|jio|bsnl|act\\s*fibernet|postpaid|dth|tata\\s*play|gas\\s*bill|indane|hp\\s*gas|bharat\\s*gas|recharge|billdesk|bbps|rent)\\b").containsMatchIn(text) -> "Bills"
+            Regex("\\b(apollo|medplus|pharmeasy|1mg|netmeds|hospital|clinic|pharmacy|diagnostic|thyrocare|lal\\s*path|practo|medical|dental)\\b").containsMatchIn(text) -> "Health"
+            Regex("\\b(netflix|spotify|youtube|prime|hotstar|jiohotstar|disney|bookmyshow|pvr|inox|gaming|steam|playstation|xbox)\\b").containsMatchIn(text) -> "Entertainment"
+            Regex("\\b(amazon|flipkart|myntra|ajio|nykaa|meesho|tata\\s*neu|croma|reliance\\s*digital|decathlon|ikea|westside|zudio)\\b").containsMatchIn(text) -> "Shopping"
+            Regex("\\b(zerodha|groww|upstox|kuvera|coin|mutual\\s*fund|sip\\b|ppf|nps|lic\\b)\\b").containsMatchIn(text) -> "Investments & SIP"
+            DEBT_SMS_PATTERN.matcher(text).find() -> "Debt"
+            else -> null
+        }
+    }
+
+    private fun inferTags(
+        body: String,
+        type: String,
+        merchantOrNote: String?,
+        category: String?,
+        isCardLikely: Boolean,
+    ): String {
+        val text = "${body.lowercase()} ${merchantOrNote?.lowercase().orEmpty()}"
+        val tags = mutableListOf<String>()
+        if (isCardLikely && type == "expense") tags.add("Credit Card")
+        if (Regex("\\bupi\\b|@[a-z0-9]{2,}").containsMatchIn(text)) tags.add("UPI")
+        if (Regex("\\b(emi|no[\\s-]?cost\\s*emi|equated\\s*monthly)\\b").containsMatchIn(text)) tags.add("EMI")
+        if (Regex("\\b(autopay|auto[\\s-]?debit|standing\\s*instruction|subscription|netflix|spotify|youtube|prime|hotstar|jiohotstar|disney|apple\\s*one|icloud|google\\s*one|chatgpt|claude|adobe|microsoft\\s*365)\\b").containsMatchIn(text)) tags.add("Subscription")
+        if (Regex("\\b(fuel|petrol|diesel|iocl|hpcl|bpcl|indianoil|bharat\\s*petroleum|shell|nayara|cng|fastag)\\b").containsMatchIn(text)) tags.add("Fuel")
+        if (Regex("\\b(irctc|flight|indigo|air\\s*india|vistara|akasa|makemytrip|goibibo|yatra|cleartrip|uber|ola|rapido|metro|redbus|hotel|oyo|airbnb)\\b").containsMatchIn(text)) tags.add("Travel")
+        if (Regex("\\b(blinkit|zepto|instamart|bigbasket|dmart|jiomart|grofer|more\\s*megastore|reliance\\s*fresh|spencers|grocery|supermarket|kirana)\\b").containsMatchIn(text)) tags.add("Groceries")
+        if (category == "Bills" || Regex("\\b(electricity|broadband|postpaid|dth|gas\\s*bill|recharge|billdesk|bbps|utility)\\b").containsMatchIn(text)) tags.add("Bills")
+        if (category == "Health" || Regex("\\b(apollo|medplus|pharmeasy|1mg|netmeds|hospital|clinic|pharmacy|medical)\\b").containsMatchIn(text)) tags.add("Health")
+        return com.moneymanagement.app.data.formatTransactionTags(tags.take(3))
     }
 
     private fun isValidMerchant(candidate: String?): Boolean {
         if (candidate.isNullOrBlank()) return false
         val trimmed = candidate.trim()
         if (trimmed.length < 2 || trimmed.length > 40) return false
+        if (trimmed.none { it.isLetter() }) return false
 
         val lower = trimmed.lowercase(Locale.getDefault())
+        if (lower in PLACEHOLDER_MERCHANTS) return false
         for (invalid in INVALID_MERCHANT_KEYWORDS) {
             if (lower.contains(invalid)) {
                 return false
@@ -299,6 +431,9 @@ object SmsParser {
     }
 
     private val SIP_WORD_PATTERN = Pattern.compile("(?i)\\bsip\\b")
+    private val DEBT_SMS_PATTERN = Pattern.compile(
+        "(?i)\\b(emi|no[\\s-]?cost\\s*emi|loan\\s*(?:emi|repay(?:ment)?|amt|amount)|repay(?:ment)?|install?ment|bajaj\\s*finserv|home\\s*credit|kreditbee|navi\\s*loan|muthoot|manappuram|lendingkart|credit\\s*card\\s*(?:bill|payment)|cc\\s*bill\\s*pay(?:ment)?)\\b"
+    )
 
     private fun inferCategory(text: String, type: String): String {
         val lower = text.lowercase(Locale.getDefault())
@@ -307,6 +442,10 @@ object SmsParser {
                 return "Salary"
             }
             return "Other Income"
+        }
+
+        if (DEBT_SMS_PATTERN.matcher(text).find()) {
+            return "Debt"
         }
 
         for ((category, keywords) in CATEGORY_RULES) {
@@ -372,7 +511,7 @@ object SmsParser {
     )
 
     private val BILL_DUE_DATE_PATTERNS = listOf(
-        Pattern.compile("(?i)(?:payment\\s*due\\s*date|pay\\s*(?:by|before)|due\\s*(?:date|on|by)|due\\s*before)\\s*(?:is|:|=|on)?\\s*([0-9]{1,2}[-\\/\\s][A-Za-z0-9]{2,4}[-\\/\\s][0-9]{2,4}|[0-9]{1,2}\\s+[A-Za-z]{3,9}(?:\\s+[0-9]{2,4})?)"),
+        Pattern.compile("(?i)(?:payment\\s*due\\s*date|pay\\s*(?:by|before)|due\\s*(?:date|on|by)|due\\s*before)\\s*(?:is|:|=|on)?\\s*([0-9]{4}[-\\/][0-9]{2}[-\\/][0-9]{2}|[0-9]{1,2}[-\\/\\s][A-Za-z0-9]{2,4}[-\\/\\s][0-9]{2,4}|[0-9]{1,2}\\s+[A-Za-z]{3,9}(?:\\s+[0-9]{2,4})?)"),
     )
 
     /**
@@ -390,6 +529,7 @@ object SmsParser {
         }
 
         val isCreditCardStatement = normalizedBody.contains("credit card", ignoreCase = true) ||
+                normalizedBody.contains("sbi card", ignoreCase = true) ||
                 normalizedBody.contains("card statement", ignoreCase = true) ||
                 normalizedBody.contains("statement is generated", ignoreCase = true) ||
                 normalizedBody.contains("total due", ignoreCase = true) ||
@@ -464,8 +604,22 @@ object SmsParser {
     private fun normalizeDueDate(rawDate: String?): String? {
         if (rawDate.isNullOrBlank()) return null
         val cleaned = rawDate.trim().replace(",", "").replace(".", "-").replace("/", "-")
-        val parts = cleaned.split("-", " ")
+        val parts = cleaned.split(Regex("[-\\s]+")).filter { it.isNotBlank() }
         if (parts.size < 2) return null
+
+        // Handle ISO YYYY-MM-DD
+        if (parts.size == 3 && parts[0].length == 4) {
+            val y = parts[0].toIntOrNull()
+            val m = parts[1].toIntOrNull()
+            val d = parts[2].toIntOrNull()
+            if (y != null && m != null && d != null) {
+                return try {
+                    java.time.LocalDate.of(y, m, d).toString()
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
 
         val currentYear = java.time.LocalDate.now().year
         val day = parts[0].toIntOrNull() ?: return null

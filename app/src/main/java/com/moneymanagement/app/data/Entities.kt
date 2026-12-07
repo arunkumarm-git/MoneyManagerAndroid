@@ -53,7 +53,44 @@ data class Transaction(
     val note: String?,
     val txnDate: String,
     val createdAt: String,
+    val tags: String = "",
 )
+
+val DEFAULT_TRANSACTION_TAGS = emptyList<String>()
+
+/**
+ * Parses a raw comma-separated tag string into normalized, case-insensitively unique tag labels.
+ */
+fun parseTransactionTags(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    val seenLower = HashSet<String>()
+    val result = mutableListOf<String>()
+    for (part in raw.split(',')) {
+        val trimmed = part.trim()
+        if (trimmed.isEmpty()) continue
+        val canonical = DEFAULT_TRANSACTION_TAGS.firstOrNull { it.equals(trimmed, ignoreCase = true) } ?: trimmed
+        val key = canonical.lowercase()
+        if (seenLower.add(key)) {
+            result.add(canonical)
+        }
+    }
+    return result
+}
+
+/**
+ * Formats normalized unique tags into a canonical comma-separated storage string.
+ */
+fun formatTransactionTags(tags: Iterable<String>): String =
+    parseTransactionTags(tags.joinToString(",")).joinToString(", ")
+
+/**
+ * Returns true if the raw tag string contains [tag] (case-insensitive).
+ */
+fun hasTransactionTag(raw: String?, tag: String): Boolean {
+    val needle = tag.trim()
+    if (needle.isEmpty()) return false
+    return parseTransactionTags(raw).any { it.equals(needle, ignoreCase = true) }
+}
 
 @Entity(tableName = "recurring_transactions")
 data class RecurringTransaction(
@@ -95,6 +132,8 @@ data class SmsInbox(
     val type: String, // "expense" or "income"
     val suggestedCategory: String?,
     val suggestedAccountId: Long?,
+    val suggestedCreditCardId: Long? = null,
+    val suggestedTags: String = "",
     val merchantOrNote: String?,
     val accountReference: String?,
     val txnDate: String,

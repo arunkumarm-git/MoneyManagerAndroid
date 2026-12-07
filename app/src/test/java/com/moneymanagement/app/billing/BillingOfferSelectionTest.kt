@@ -2,6 +2,8 @@ package com.moneymanagement.app.billing
 
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.UnfetchedProduct
+import com.moneymanagement.app.R
+import com.moneymanagement.app.ui.common.UiText
 import com.moneymanagement.app.ui.pro.buildSelectedPlanCtaLabel
 import com.moneymanagement.app.ui.pro.computeLifetimeMultiplierNote
 import com.moneymanagement.app.ui.pro.formatOfferPriceLabel
@@ -130,18 +132,18 @@ class BillingOfferSelectionTest {
         val lifetime = PlanOfferUi(ProPlanOption.LIFETIME, "₹399", 399_000_000L)
 
         assertEquals(
-            "Start Annual Pro — ₹199/yr",
+            UiText.Res(R.string.paywall_cta_annual_price, "₹199"),
             buildSelectedPlanCtaLabel(ProPlanOption.ANNUAL, annual, lifetime, isAnnualSubscriber = false),
         )
         assertEquals(
-            "Unlock Forever — ₹399",
+            UiText.Res(R.string.paywall_cta_unlock_forever_price, "₹399"),
             buildSelectedPlanCtaLabel(ProPlanOption.LIFETIME, annual, lifetime, isAnnualSubscriber = false),
         )
         assertEquals(
-            "Upgrade to Lifetime — ₹399",
+            UiText.Res(R.string.paywall_cta_upgrade_lifetime_price, "₹399"),
             buildSelectedPlanCtaLabel(ProPlanOption.LIFETIME, annual, lifetime, isAnnualSubscriber = true),
         )
-        assertEquals("Pays off in 2 yrs", computeLifetimeMultiplierNote(annual, lifetime))
+        assertEquals(UiText.Res(R.string.paywall_pays_off_yrs, "2"), computeLifetimeMultiplierNote(annual, lifetime))
         assertNull(computeLifetimeMultiplierNote(annual, null))
     }
 
@@ -161,6 +163,10 @@ class BillingOfferSelectionTest {
         )
         assertEquals(OfferUnavailableReason.PLAY_UNAVAILABLE, transient.reason)
         assertTrue(transient.isRetryable)
+        assertEquals(
+            UiText.Res(R.string.billing_unavail_network, UiText.Plain("Lifetime Pro")),
+            transient.uiText,
+        )
         assertTrue(BillingManager.isRetryableResponseCode(BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE))
         assertTrue(BillingManager.isRetryableResponseCode(BillingClient.BillingResponseCode.NETWORK_ERROR))
 
@@ -195,17 +201,20 @@ class BillingOfferSelectionTest {
 
     @Test
     fun formatOfferPriceLabelReflectsLoadingLoadedAndUnavailableStates() {
-        assertEquals("Loading...", formatOfferPriceLabel(OfferLoadState.Loading))
+        assertEquals(UiText.Res(R.string.paywall_price_loading), formatOfferPriceLabel(OfferLoadState.Loading))
         assertEquals(
-            "₹499.00",
+            UiText.Plain("₹499.00"),
             formatOfferPriceLabel(OfferLoadState.Loaded(PlanOfferUi(ProPlanOption.LIFETIME, "₹499.00", 499_000_000L))),
         )
         assertEquals(
-            "₹200.00/yr",
-            formatOfferPriceLabel(OfferLoadState.Loaded(PlanOfferUi(ProPlanOption.ANNUAL, "₹200.00", 200_000_000L)), suffix = "/yr"),
+            UiText.Res(R.string.paywall_price_loaded_annual, "₹200.00"),
+            formatOfferPriceLabel(
+                OfferLoadState.Loaded(PlanOfferUi(ProPlanOption.ANNUAL, "₹200.00", 200_000_000L)),
+                isAnnual = true,
+            ),
         )
         assertEquals(
-            "Unavailable",
+            UiText.Res(R.string.paywall_price_unavailable),
             formatOfferPriceLabel(
                 OfferLoadState.Unavailable(OfferUnavailableReason.NO_ELIGIBLE_OFFER, "Not eligible", isRetryable = true)
             ),

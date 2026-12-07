@@ -4,32 +4,16 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
-import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
-import com.moneymanagement.app.ui.nav.AppRoot
-import com.moneymanagement.app.ui.theme.MoneyManagerTheme
-
-import androidx.fragment.app.FragmentActivity
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -37,18 +21,34 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.security.BiometricAuthManager
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.ui.nav.AppRoot
 import com.moneymanagement.app.ui.security.AppLockScreen
+import com.moneymanagement.app.ui.theme.MoneyManagerTheme
 import com.moneymanagement.app.update.InAppUpdateManager
 
-class MainActivity : FragmentActivity() {
+class MainActivity : AppCompatActivity() {
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* no-op either way */ }
 
@@ -67,6 +67,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LocaleHelper.syncFromSystemIfChanged(this)
+        if (savedInstanceState?.getBoolean(STATE_IS_UNLOCKED, false) == true) {
+            isUnlocked = true
+        }
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
         handleIntentExtras(intent)
@@ -77,7 +81,7 @@ class MainActivity : FragmentActivity() {
         inAppUpdateManager = InAppUpdateManager(this)
         inAppUpdateManager.registerListener()
 
-        if (!AppSettings.biometricLockEnabled.value) {
+        if (!AppSettings.biometricLockEnabled.value || isUnlocked) {
             isUnlocked = true
             inAppUpdateManager.checkForUpdate(updateResultLauncher)
         } else {
@@ -133,10 +137,16 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        LocaleHelper.syncFromSystemIfChanged(this)
         EntitlementManager.onAppForegrounded((application as MoneyManagerApplication).repository)
         if (::inAppUpdateManager.isInitialized) {
             inAppUpdateManager.checkAndResumeIfDownloaded()
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_IS_UNLOCKED, isUnlocked)
     }
 
     override fun onDestroy() {
@@ -167,14 +177,18 @@ class MainActivity : FragmentActivity() {
         }
         BiometricAuthManager.authenticate(
             activity = this,
-            title = "Unlock Money Manager",
-            subtitle = "Verify your identity to view your finances",
+            title = getString(R.string.biometric_unlock_title),
+            subtitle = getString(R.string.biometric_unlock_subtitle),
             onSuccess = {
                 isUnlocked = true
                 inAppUpdateManager.checkForUpdate(updateResultLauncher)
             },
             onError = { /* Keep locked */ },
         )
+    }
+
+    companion object {
+        private const val STATE_IS_UNLOCKED = "state_is_unlocked"
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -215,13 +229,13 @@ private fun UpdateDownloadedBanner(
                 )
                 Column {
                     Text(
-                        "Update ready to install",
+                        stringResource(R.string.update_ready_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                     Text(
-                        "Restart to complete installation",
+                        stringResource(R.string.update_ready_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                     )
@@ -234,7 +248,7 @@ private fun UpdateDownloadedBanner(
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             ) {
-                Text("Restart")
+                Text(stringResource(R.string.action_restart))
             }
         }
     }

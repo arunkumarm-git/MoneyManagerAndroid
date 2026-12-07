@@ -1,9 +1,13 @@
 package com.moneymanagement.app.ui.transactions
 
 import com.moneymanagement.app.data.Calculations
+import com.moneymanagement.app.data.DEFAULT_TRANSACTION_TAGS
 import com.moneymanagement.app.data.TimeRangePreset
 import com.moneymanagement.app.data.Transaction
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.data.formatTransactionTags
+import com.moneymanagement.app.data.hasTransactionTag
+import com.moneymanagement.app.data.parseTransactionTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,6 +46,7 @@ class TransactionsFilterTest {
                 note = "Flight ticket",
                 txnDate = "2026-11-20",
                 createdAt = "2026-11-20T10:00:00",
+                tags = "Debt, Travel",
             ),
             categoryName = "Transport",
             accountName = null,
@@ -60,6 +65,7 @@ class TransactionsFilterTest {
                 note = "Monthly salary",
                 txnDate = "2026-11-01",
                 createdAt = "2026-11-01T09:00:00",
+                tags = "Work",
             ),
             categoryName = "Salary",
             accountName = "HDFC Bank",
@@ -164,5 +170,36 @@ class TransactionsFilterTest {
         assertEquals(1, searchAndTypeOnly.activeOptionCount)
         assertEquals(0, searchAndTypeOnly.sheetFilterCount)
         assertTrue(searchAndTypeOnly.hasAnyActiveFilter)
+    }
+
+    @Test
+    fun transactionTagHelpersNormalizeDeduplicateAndCollectAvailableTags() {
+        assertEquals(listOf("debt", "EMI"), parseTransactionTags(" debt , EMI, DEBT , "))
+        assertEquals("debt, EMI", formatTransactionTags(listOf("debt", "EMI", "Debt")))
+        assertTrue(hasTransactionTag("Debt, Travel", "debt"))
+        assertFalse(hasTransactionTag("Travel", "Debt"))
+
+        assertEquals(emptyList<String>(), Calculations.collectAvailableTags(emptyList()))
+        assertEquals(
+            listOf("Debt", "Travel", "Work"),
+            Calculations.collectAvailableTags(sampleRows),
+        )
+    }
+
+    @Test
+    fun applyTransactionFiltersSupportsDebtTagFilterAndTagSearch() {
+        val debtFiltered = applyTransactionFilters(
+            sampleRows,
+            TransactionFilterOptions(tagFilter = "Debt"),
+        )
+        assertEquals(listOf(2L), debtFiltered.map { it.txn.id })
+        assertEquals(1, TransactionFilterOptions(tagFilter = "Debt").activeOptionCount)
+        assertTrue(TransactionFilterOptions(tagFilter = "Debt").hasAnyActiveFilter)
+
+        val searchedByTag = applyTransactionFilters(
+            sampleRows,
+            TransactionFilterOptions(searchQuery = "debt"),
+        )
+        assertEquals(listOf(2L), searchedByTag.map { it.txn.id })
     }
 }

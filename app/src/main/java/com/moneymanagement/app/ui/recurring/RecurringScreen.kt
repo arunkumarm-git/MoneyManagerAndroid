@@ -55,11 +55,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Category
@@ -73,6 +75,10 @@ import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.ui.common.formatMoney
+import com.moneymanagement.app.ui.common.localizedAccountName
+import com.moneymanagement.app.ui.common.localizedCategoryName
+import com.moneymanagement.app.ui.common.localizedFrequency
+import com.moneymanagement.app.ui.common.localizedTransactionType
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
@@ -83,20 +89,22 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
-private fun daysUntilLabel(nextDueDateStr: String): String {
-    return try {
-        val today = LocalDate.now()
-        val target = LocalDate.parse(nextDueDateStr)
-        val days = ChronoUnit.DAYS.between(today, target)
-        when {
-            days < 0 -> "⚠️ Overdue by ${-days}d"
-            days == 0L -> "🔴 Due today"
-            days == 1L -> "🟡 Due tomorrow"
-            days <= 7 -> "🟡 In $days days"
-            else -> "🟢 In $days days"
-        }
-    } catch (e: Exception) {
-        nextDueDateStr
+@Composable
+private fun localizedDaysUntilLabel(nextDueDateStr: String): String {
+    val days = remember(nextDueDateStr) {
+        runCatching {
+            val today = LocalDate.now()
+            val target = LocalDate.parse(nextDueDateStr)
+            ChronoUnit.DAYS.between(today, target)
+        }.getOrNull()
+    } ?: return nextDueDateStr
+
+    return when {
+        days < 0 -> stringResource(R.string.recurring_days_overdue, (-days).toInt())
+        days == 0L -> stringResource(R.string.recurring_due_today)
+        days == 1L -> stringResource(R.string.recurring_due_tomorrow)
+        days <= 7 -> stringResource(R.string.recurring_in_days_soon, days.toInt())
+        else -> stringResource(R.string.recurring_in_days, days.toInt())
     }
 }
 
@@ -137,7 +145,7 @@ fun RecurringScreen(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        "Subscriptions & Recurring",
+                        stringResource(R.string.recurring_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -148,7 +156,7 @@ fun RecurringScreen(
             ExtendedFloatingActionButton(
                 onClick = soundClick { gateRecurringEdit { showAddDialog = true } },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add Rule", fontWeight = FontWeight.SemiBold) },
+                text = { Text(stringResource(R.string.recurring_add_cta), fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -170,17 +178,17 @@ fun RecurringScreen(
                 ) {
                     if (!entitlement.hasProAccess) {
                         ProPausedBanner(
-                            title = "Recurring Auto-Apply · Pro",
-                            subtitle = "Unlock Pro to schedule automated recurring bills, rent, and salary.",
+                            title = stringResource(R.string.recurring_free_banner_title),
+                            subtitle = stringResource(R.string.recurring_free_banner_sub),
                             onUnlockClick = { launchPaywall(ProFeatureHighlight.RECURRING) },
                         )
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         EmptyState(
                             icon = Icons.Filled.Autorenew,
-                            title = "No recurring transactions",
-                            subtitle = "Automate rent, salary, subscriptions, and regular utility bills.",
-                            actionLabel = "Add Rule",
+                            title = stringResource(R.string.recurring_empty_title),
+                            subtitle = stringResource(R.string.recurring_empty_sub),
+                            actionLabel = stringResource(R.string.recurring_add_cta),
                             onAction = { gateRecurringEdit { showAddDialog = true } },
                         )
                     }
@@ -196,8 +204,8 @@ fun RecurringScreen(
                     if (!entitlement.hasProAccess) {
                         item(key = "pro-paused-banner") {
                             ProPausedBanner(
-                                title = "Recurring Auto-Apply Paused",
-                                subtitle = "Saved rules are preserved. Unlock Pro to resume automatic logging and edit rules.",
+                                title = stringResource(R.string.recurring_paused_banner_title),
+                                subtitle = stringResource(R.string.recurring_paused_banner_sub),
                                 onUnlockClick = { launchPaywall(ProFeatureHighlight.RECURRING) },
                             )
                         }
@@ -205,7 +213,7 @@ fun RecurringScreen(
                     grouped.forEach { (freq, freqItems) ->
                         item(key = "header-$freq") {
                             SectionHeader(
-                                title = freq.replaceFirstChar { it.uppercase() },
+                                title = localizedFrequency(freq),
                                 modifier = Modifier.padding(vertical = 6.dp),
                             )
                         }
@@ -214,8 +222,8 @@ fun RecurringScreen(
                             val cat = categoryById[item.categoryId]
                             RecurringCard(
                                 item = item,
-                                accountName = acc?.name ?: "Account",
-                                categoryName = cat?.name ?: item.type.replaceFirstChar { it.uppercase() },
+                                accountName = acc?.name?.let { localizedAccountName(it) } ?: stringResource(R.string.recurring_account_fallback),
+                                categoryName = cat?.name?.let { localizedCategoryName(it) } ?: localizedTransactionType(item.type),
                                 currencySymbol = currencySymbol,
                                 onToggleActive = { active ->
                                     gateRecurringEdit {
@@ -240,7 +248,7 @@ fun RecurringScreen(
                 showAddDialog = false
                 editingItem = null
             },
-            title = if (editingItem == null) "New Recurring Rule" else "Edit Recurring Rule",
+            title = if (editingItem == null) stringResource(R.string.recurring_create_title) else stringResource(R.string.recurring_edit_title),
         ) { dismiss ->
             RecurringSheetContent(
                 item = editingItem,
@@ -289,8 +297,8 @@ fun RecurringScreen(
 
     deletingItem?.let { item ->
         ConfirmDeleteDialog(
-            title = "Delete Recurring Transaction?",
-            message = "Are you sure you want to remove this recurring rule? Past transactions will not be deleted.",
+            title = stringResource(R.string.recurring_delete_title),
+            message = stringResource(R.string.recurring_delete_message),
             onDismiss = { deletingItem = null },
             onConfirm = {
                 scope.launch {
@@ -380,16 +388,16 @@ private fun RecurringCard(
                         )
                         Box {
                             IconButton(onClick = soundClick { showMenu = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "Options", modifier = Modifier.size(20.dp))
+                                Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more_options), modifier = Modifier.size(20.dp))
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("Edit") },
+                                    text = { Text(stringResource(R.string.action_edit)) },
                                     leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                                     onClick = { showMenu = false; onEdit() },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Delete") },
+                                    text = { Text(stringResource(R.string.action_delete)) },
                                     leadingIcon = {
                                         Icon(
                                             Icons.Filled.Delete,
@@ -417,7 +425,7 @@ private fun RecurringCard(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Text(
-                            daysUntilLabel(item.nextDueDate),
+                            localizedDaysUntilLabel(item.nextDueDate),
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
@@ -428,7 +436,7 @@ private fun RecurringCard(
                             color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
                             Text(
-                                "Auto",
+                                stringResource(R.string.recurring_auto_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold,
@@ -482,18 +490,18 @@ private fun RecurringSheetContent(
     var note by remember { mutableStateOf(item?.note ?: "") }
     var autoApply by remember { mutableStateOf(item?.autoApply ?: true) }
 
-    val frequencies = listOf("daily" to "Daily", "weekly" to "Weekly", "monthly" to "Monthly", "yearly" to "Yearly")
+    val frequencies = listOf("daily", "weekly", "monthly", "yearly")
 
     // Type selector
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("expense" to "Expense", "income" to "Income").forEach { (t, label) ->
+        listOf("expense", "income").forEach { t ->
             FilterChip(
                 selected = type == t,
                 onClick = {
                     type = t
                     selectedCategoryId = categories.firstOrNull { it.type == t }?.id
                 },
-                label = { Text(label) },
+                label = { Text(localizedTransactionType(t)) },
             )
         }
     }
@@ -501,7 +509,7 @@ private fun RecurringSheetContent(
     OutlinedTextField(
         value = amountText,
         onValueChange = { amountText = it },
-        label = { Text("Amount ($currencySymbol)") },
+        label = { Text(stringResource(R.string.recurring_field_amount, currencySymbol)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
@@ -510,25 +518,25 @@ private fun RecurringSheetContent(
     OutlinedTextField(
         value = note,
         onValueChange = { note = it },
-        label = { Text("Title / Note") },
-        placeholder = { Text("e.g. Netflix, Apartment Rent, Salary") },
+        label = { Text(stringResource(R.string.recurring_field_note)) },
+        placeholder = { Text(stringResource(R.string.recurring_field_note_hint)) },
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
     )
 
-    Text("Frequency", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(stringResource(R.string.recurring_field_frequency), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        frequencies.forEach { (freqKey, label) ->
+        frequencies.forEach { freqKey ->
             FilterChip(
                 selected = frequency == freqKey,
                 onClick = { frequency = freqKey },
-                label = { Text(label) },
+                label = { Text(localizedFrequency(freqKey)) },
             )
         }
     }
 
     AppDatePickerField(
-        label = "Next Due Date",
+        label = stringResource(R.string.recurring_field_next_due),
         value = nextDueDate,
         onChange = { nextDueDate = it },
         modifier = Modifier.fillMaxWidth(),
@@ -536,7 +544,7 @@ private fun RecurringSheetContent(
 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(
-            "Auto-log on due date",
+            stringResource(R.string.recurring_auto_log_label),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
@@ -567,9 +575,9 @@ private fun RecurringSheetContent(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
     ) {
-        Text("Save Rule", fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.recurring_save_cta), fontWeight = FontWeight.Bold)
     }
     TextButton(onClick = soundClick(onDismiss), modifier = Modifier.fillMaxWidth()) {
-        Text("Cancel")
+        Text(stringResource(R.string.action_cancel))
     }
 }

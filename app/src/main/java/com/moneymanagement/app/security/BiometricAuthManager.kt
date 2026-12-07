@@ -7,6 +7,7 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.moneymanagement.app.R
 
 object BiometricAuthManager {
 
@@ -18,8 +19,8 @@ object BiometricAuthManager {
 
     fun authenticate(
         activity: FragmentActivity,
-        title: String = "Unlock Money Manager",
-        subtitle: String = "Use your biometric credential to continue",
+        title: String = activity.getString(R.string.biometric_unlock_title),
+        subtitle: String = activity.getString(R.string.biometric_prompt_default_subtitle),
         onSuccess: () -> Unit,
         onError: (String) -> Unit = {},
     ) {

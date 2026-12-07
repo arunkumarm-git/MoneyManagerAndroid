@@ -1,5 +1,9 @@
 package com.moneymanagement.app.data
 
+import com.moneymanagement.app.R
+import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.ui.common.DisplayNameMapper
+import com.moneymanagement.app.ui.common.UiText
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.Month
@@ -60,6 +64,9 @@ data class SmartInsight(
     val description: String,
     val highlightText: String,
     val isPositive: Boolean? = null,
+    val titleUi: UiText = UiText.Plain(title),
+    val descriptionUi: UiText = UiText.Plain(description),
+    val highlightUi: UiText = UiText.Plain(highlightText),
 ) {
     enum class InsightType { POSITIVE, WARNING, NEUTRAL }
 
@@ -87,6 +94,7 @@ data class MerchantSpend(
     val totalAmount: Double,
     val count: Int,
     val percentage: Double,
+    val merchantUi: UiText = UiText.Plain(merchant),
 ) {
     val merchantName: String get() = merchant
 }
@@ -320,30 +328,34 @@ object Calculations {
             TimeRangePreset.LAST_3_MONTHS -> {
                 // 3 months
                 val endL = runCatching { LocalDate.parse(endDate) }.getOrNull() ?: LocalDate.now()
+                val locale = LocaleHelper.currentLocale()
                 monthlyTrend(txns, 3, endL.year, endL.monthValue).map {
-                    val label = Month.of(it.month).getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                    val label = Month.of(it.month).getDisplayName(TextStyle.SHORT, locale)
                     TrendPoint(label = label, income = it.income, expense = it.expense, net = it.income - it.expense)
                 }
             }
             TimeRangePreset.LAST_6_MONTHS -> {
                 val endL = runCatching { LocalDate.parse(endDate) }.getOrNull() ?: LocalDate.now()
+                val locale = LocaleHelper.currentLocale()
                 monthlyTrend(txns, 6, endL.year, endL.monthValue).map {
-                    val label = Month.of(it.month).getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                    val label = Month.of(it.month).getDisplayName(TextStyle.SHORT, locale)
                     TrendPoint(label = label, income = it.income, expense = it.expense, net = it.income - it.expense)
                 }
             }
             TimeRangePreset.THIS_YEAR -> {
                 val currentMonth = LocalDate.now().monthValue
+                val locale = LocaleHelper.currentLocale()
                 monthlyTrend(txns, currentMonth, LocalDate.now().year, currentMonth).map {
-                    val label = Month.of(it.month).getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                    val label = Month.of(it.month).getDisplayName(TextStyle.SHORT, locale)
                     TrendPoint(label = label, income = it.income, expense = it.expense, net = it.income - it.expense)
                 }
             }
             else -> {
                 // Default 6 months
                 val endL = runCatching { LocalDate.parse(endDate) }.getOrNull() ?: LocalDate.now()
+                val locale = LocaleHelper.currentLocale()
                 monthlyTrend(txns, 6, endL.year, endL.monthValue).map {
-                    val label = Month.of(it.month).getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                    val label = Month.of(it.month).getDisplayName(TextStyle.SHORT, locale)
                     TrendPoint(label = label, income = it.income, expense = it.expense, net = it.income - it.expense)
                 }
             }
@@ -408,6 +420,7 @@ object Calculations {
     ): List<MerchantSpend> {
         val merchantTotals = mutableMapOf<String, Double>()
         val merchantCounts = mutableMapOf<String, Int>()
+        val merchantUiByKey = mutableMapOf<String, UiText>()
 
         var totalSpend = 0.0
         for (row in txns) {
@@ -417,14 +430,17 @@ object Calculations {
             if (date < startDate || date > endDate) continue
 
             val rawName = t.note?.trim()
-            val merchantName = if (!rawName.isNullOrBlank()) {
-                cleanMerchantName(rawName)
+            val (merchantName, merchantUi) = if (!rawName.isNullOrBlank()) {
+                val cleaned = cleanMerchantName(rawName)
+                cleaned to UiText.Plain(cleaned)
             } else {
-                row.categoryName ?: "Other"
+                val catName = row.categoryName ?: "Other"
+                catName to DisplayNameMapper.categoryUiText(catName)
             }
 
             merchantTotals[merchantName] = (merchantTotals[merchantName] ?: 0.0) + t.amount
             merchantCounts[merchantName] = (merchantCounts[merchantName] ?: 0) + 1
+            merchantUiByKey.putIfAbsent(merchantName, merchantUi)
             totalSpend += t.amount
         }
 
@@ -439,6 +455,7 @@ object Calculations {
                     totalAmount = total,
                     count = merchantCounts[name] ?: 1,
                     percentage = (total / totalSpend) * 100.0,
+                    merchantUi = merchantUiByKey[name] ?: UiText.Plain(name),
                 )
             }
     }
@@ -478,11 +495,12 @@ object Calculations {
             dayCounts[dow] = (dayCounts[dow] ?: 0) + 1
         }
 
+        val locale = LocaleHelper.currentLocale()
         return DayOfWeek.entries.map { dow ->
             val total = dayTotals[dow] ?: 0.0
             val count = dayCounts[dow] ?: 0
             val avg = if (count > 0) total / count else 0.0
-            val name = dow.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+            val name = dow.getDisplayName(TextStyle.SHORT, locale)
             DayOfWeekSpend(
                 dayOfWeek = dow,
                 dayName = name,
@@ -588,12 +606,14 @@ object Calculations {
             val diff = currentMetrics.totalExpense - previousMetrics.totalExpense
             val pctDiff = (diff / previousMetrics.totalExpense) * 100.0
             val isLower = diff < 0
-            val diffStr = "${kotlin.math.abs(pctDiff).toInt()}%"
+            val absPctInt = kotlin.math.abs(pctDiff).toInt()
+            val absDiffInt = kotlin.math.abs(diff).toInt()
+            val diffStr = "$absPctInt%"
             val title = if (isLower) "Spending is Down $diffStr 🎉" else "Spending is Up $diffStr"
             val desc = if (isLower) {
-                "You spent $currencySymbol${kotlin.math.abs(diff).toInt()} less compared to the previous period."
+                "You spent $currencySymbol$absDiffInt less compared to the previous period."
             } else {
-                "You spent $currencySymbol${diff.toInt()} more compared to the previous period."
+                "You spent $currencySymbol$absDiffInt more compared to the previous period."
             }
             list.add(
                 SmartInsight(
@@ -603,6 +623,20 @@ object Calculations {
                     description = desc,
                     highlightText = if (isLower) "$diffStr saved" else "+$diffStr",
                     isPositive = isLower,
+                    titleUi = UiText.Res(
+                        if (isLower) R.string.insight_spend_down_title else R.string.insight_spend_up_title,
+                        absPctInt,
+                    ),
+                    descriptionUi = UiText.Res(
+                        if (isLower) R.string.insight_spend_down_desc else R.string.insight_spend_up_desc,
+                        currencySymbol,
+                        absDiffInt,
+                    ),
+                    highlightUi = if (isLower) {
+                        UiText.Res(R.string.insight_spend_down_highlight, absPctInt)
+                    } else {
+                        UiText.Plain("+$diffStr")
+                    },
                 )
             )
         }
@@ -610,7 +644,9 @@ object Calculations {
         // 2. Top Category Dominance
         val topCat = categoryBreakdown.firstOrNull()
         if (topCat != null && topCat.percentage > 0) {
-            val pctStr = "${topCat.percentage.toInt()}%"
+            val pctInt = topCat.percentage.toInt()
+            val pctStr = "$pctInt%"
+            val catUi = DisplayNameMapper.categoryUiText(topCat.name)
             list.add(
                 SmartInsight(
                     id = "top_category",
@@ -619,6 +655,16 @@ object Calculations {
                     description = "${topCat.name} accounts for $pctStr of your total outflow ($currencySymbol${topCat.total.toInt()} across ${topCat.count} transactions).",
                     highlightText = "$pctStr of total",
                     isPositive = null,
+                    titleUi = UiText.Res(R.string.insight_top_cat_title, catUi),
+                    descriptionUi = UiText.Res(
+                        R.string.insight_top_cat_desc,
+                        catUi,
+                        pctInt,
+                        currencySymbol,
+                        topCat.total.toInt(),
+                        UiText.Plural(R.plurals.insight_txns_count, topCat.count, topCat.count),
+                    ),
+                    highlightUi = UiText.Res(R.string.insight_top_cat_highlight, pctInt),
                 )
             )
         }
@@ -626,6 +672,7 @@ object Calculations {
         // 3. Top Payee / Merchant
         val topMerchant = topMerchants.firstOrNull()
         if (topMerchant != null && topMerchant.totalAmount > 0) {
+            val paymentsPlural = UiText.Plural(R.plurals.insight_payments_count, topMerchant.count, topMerchant.count)
             list.add(
                 SmartInsight(
                     id = "top_merchant",
@@ -634,6 +681,15 @@ object Calculations {
                     description = "Spent $currencySymbol${topMerchant.totalAmount.toInt()} across ${topMerchant.count} payments (${topMerchant.percentage.toInt()}% of total expenses).",
                     highlightText = "${topMerchant.count} payments",
                     isPositive = null,
+                    titleUi = UiText.Res(R.string.insight_top_merchant_title, topMerchant.merchantUi),
+                    descriptionUi = UiText.Res(
+                        R.string.insight_top_merchant_desc,
+                        currencySymbol,
+                        topMerchant.totalAmount.toInt(),
+                        paymentsPlural,
+                        topMerchant.percentage.toInt(),
+                    ),
+                    highlightUi = paymentsPlural,
                 )
             )
         }
@@ -643,17 +699,27 @@ object Calculations {
         val weekdaySpend = dayOfWeekSpend.filter { it.dayOfWeek != DayOfWeek.SATURDAY && it.dayOfWeek != DayOfWeek.SUNDAY }.sumOf { it.totalAmount }
         val totalDaysSpend = weekendSpend + weekdaySpend
         if (totalDaysSpend > 0) {
-            val weekendPct = (weekendSpend / totalDaysSpend) * 100.0
+            val weekendPct = ((weekendSpend / totalDaysSpend) * 100.0).toInt()
             val peakDay = dayOfWeekSpend.maxByOrNull { it.totalAmount }
             if (peakDay != null && peakDay.totalAmount > 0) {
+                val fullDayName = peakDay.dayOfWeek.getDisplayName(TextStyle.FULL, LocaleHelper.currentLocale())
                 list.add(
                     SmartInsight(
                         id = "day_pattern",
                         iconType = "calendar",
-                        title = "Peak Spend on ${peakDay.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())}s",
-                        description = "Highest outflow occurs on ${peakDay.dayName} ($currencySymbol${peakDay.totalAmount.toInt()}). Weekend spending represents ${weekendPct.toInt()}% of total.",
+                        title = "Peak Spend on ${fullDayName}s",
+                        description = "Highest outflow occurs on ${peakDay.dayName} ($currencySymbol${peakDay.totalAmount.toInt()}). Weekend spending represents $weekendPct% of total.",
                         highlightText = "Peak: ${peakDay.dayName}",
                         isPositive = null,
+                        titleUi = UiText.Res(R.string.insight_peak_day_title, fullDayName),
+                        descriptionUi = UiText.Res(
+                            R.string.insight_peak_day_desc,
+                            peakDay.dayName,
+                            currencySymbol,
+                            peakDay.totalAmount.toInt(),
+                            weekendPct,
+                        ),
+                        highlightUi = UiText.Res(R.string.insight_peak_day_highlight, peakDay.dayName),
                     )
                 )
             }
@@ -678,11 +744,44 @@ object Calculations {
                     description = desc,
                     highlightText = "$onTrack/${budgeted.size} OK",
                     isPositive = exceeded == 0,
+                    titleUi = if (exceeded == 0) {
+                        UiText.Res(R.string.insight_budget_ok_title)
+                    } else {
+                        UiText.Plural(R.plurals.insight_budget_exceeded_title, exceeded, exceeded)
+                    },
+                    descriptionUi = if (exceeded == 0) {
+                        UiText.Res(R.string.insight_budget_ok_desc, budgeted.size)
+                    } else {
+                        UiText.Res(R.string.insight_budget_exceeded_desc, onTrack, budgeted.size, exceeded)
+                    },
+                    highlightUi = UiText.Res(R.string.insight_budget_highlight, onTrack, budgeted.size),
                 )
             )
         }
 
         return list
+    }
+
+    /**
+     * Collects all available transaction tags, always starting with [DEFAULT_TRANSACTION_TAGS]
+     * followed by any additional user-created tags present in [txns].
+     */
+    fun collectAvailableTags(txns: List<TransactionRow>): List<String> {
+        val ordered = mutableListOf<String>()
+        val seenLower = HashSet<String>()
+        for (defaultTag in DEFAULT_TRANSACTION_TAGS) {
+            if (seenLower.add(defaultTag.lowercase(Locale.getDefault()))) {
+                ordered.add(defaultTag)
+            }
+        }
+        for (row in txns) {
+            for (tag in parseTransactionTags(row.txn.tags)) {
+                if (seenLower.add(tag.lowercase(Locale.getDefault()))) {
+                    ordered.add(tag)
+                }
+            }
+        }
+        return ordered
     }
 
     fun filterTransactions(
@@ -695,8 +794,13 @@ object Calculations {
         searchQuery: String? = null,
         sortBy: String = "DATE_DESC", // "DATE_DESC", "DATE_ASC", "AMOUNT_DESC", "AMOUNT_ASC"
         creditCardId: Long? = null,
+        tag: String? = null,
+        localizedCategoryName: ((String) -> String)? = null,
+        localizedAccountName: ((String) -> String)? = null,
+        localizedTagName: ((String) -> String)? = null,
     ): List<TransactionRow> {
-        val q = searchQuery?.trim()?.lowercase(Locale.getDefault())
+        val locale = LocaleHelper.currentLocale()
+        val q = searchQuery?.trim()?.lowercase(locale)
 
         val filtered = txns.filter { row ->
             val t = row.txn
@@ -718,15 +822,31 @@ object Calculations {
             // Category
             if (categoryId != null && t.categoryId != categoryId) return@filter false
 
-            // Search Query
+            // Tag
+            if (!tag.isNullOrBlank() && !hasTransactionTag(t.tags, tag)) return@filter false
+
+            // Search Query (matches both canonical and localized display names)
             if (!q.isNullOrBlank()) {
-                val matchesNote = t.note?.lowercase(Locale.getDefault())?.contains(q) == true
-                val matchesCat = row.categoryName?.lowercase(Locale.getDefault())?.contains(q) == true
-                val matchesAcc = row.accountName?.lowercase(Locale.getDefault())?.contains(q) == true
-                val matchesToAcc = row.toAccountName?.lowercase(Locale.getDefault())?.contains(q) == true
-                val matchesCard = row.creditCardName?.lowercase(Locale.getDefault())?.contains(q) == true
+                val matchesNote = t.note?.lowercase(locale)?.contains(q) == true
+                val matchesCat = row.categoryName?.let { raw ->
+                    raw.lowercase(locale).contains(q) ||
+                        (localizedCategoryName?.invoke(raw)?.lowercase(locale)?.contains(q) == true)
+                } == true
+                val matchesAcc = row.accountName?.let { raw ->
+                    raw.lowercase(locale).contains(q) ||
+                        (localizedAccountName?.invoke(raw)?.lowercase(locale)?.contains(q) == true)
+                } == true
+                val matchesToAcc = row.toAccountName?.let { raw ->
+                    raw.lowercase(locale).contains(q) ||
+                        (localizedAccountName?.invoke(raw)?.lowercase(locale)?.contains(q) == true)
+                } == true
+                val matchesCard = row.creditCardName?.lowercase(locale)?.contains(q) == true
+                val matchesTags = parseTransactionTags(t.tags).any { rawTag ->
+                    rawTag.lowercase(locale).contains(q) ||
+                        (localizedTagName?.invoke(rawTag)?.lowercase(locale)?.contains(q) == true)
+                }
                 val matchesAmt = t.amount.toString().contains(q)
-                if (!matchesNote && !matchesCat && !matchesAcc && !matchesToAcc && !matchesCard && !matchesAmt) {
+                if (!matchesNote && !matchesCat && !matchesAcc && !matchesToAcc && !matchesCard && !matchesTags && !matchesAmt) {
                     return@filter false
                 }
             }
@@ -812,12 +932,22 @@ object Calculations {
         val instantCashAmount = allocations.filter { it.storageType == "cash" || it.storageType == "bank_savings" }.sumOf { it.amount }
         val instantCashMonths = if (monthlyExpense > 0.0) instantCashAmount / monthlyExpense else 0.0
 
-        val recommendation = when {
-            totalSaved == 0.0 -> "Start by storing 1 month of living expenses in an instant-access bank account or cash."
-            instantCashMonths < 1.0 -> "Keep at least 1-2 months in instant savings or cash for immediate liquidity without penalty."
-            coverageMonths < 3.0 -> "You're building momentum! Aim for 3 months to protect against unexpected medical or home costs."
-            coverageMonths < 6.0 -> "Strong safety net! Consider moving surplus into liquid mutual funds or fixed deposits for yield."
-            else -> "Elite protection! Your 6+ months safety net gives you complete financial resilience."
+        val (recommendation, recommendationUi) = when {
+            totalSaved == 0.0 ->
+                "Start by storing 1 month of living expenses in an instant-access bank account or cash." to
+                    UiText.Res(R.string.ef_rec_start)
+            instantCashMonths < 1.0 ->
+                "Keep at least 1-2 months in instant savings or cash for immediate liquidity without penalty." to
+                    UiText.Res(R.string.ef_rec_instant_cash)
+            coverageMonths < 3.0 ->
+                "You're building momentum! Aim for 3 months to protect against unexpected medical or home costs." to
+                    UiText.Res(R.string.ef_rec_under_3m)
+            coverageMonths < 6.0 ->
+                "Strong safety net! Consider moving surplus into liquid mutual funds or fixed deposits for yield." to
+                    UiText.Res(R.string.ef_rec_under_6m)
+            else ->
+                "Elite protection! Your 6+ months safety net gives you complete financial resilience." to
+                    UiText.Res(R.string.ef_rec_elite)
         }
 
         return EmergencyFundAnalysis(
@@ -830,6 +960,7 @@ object Calculations {
             healthStatus = healthStatus,
             storageBreakdown = breakdown,
             recommendation = recommendation,
+            recommendationUi = recommendationUi,
         )
     }
 
@@ -840,7 +971,11 @@ object Calculations {
         return (card.creditLimit - card.currentBalance).coerceAtLeast(0.0)
     }
 
-    fun checkDebitVersusCardLimit(card: CreditCard, debitAmount: Double): CreditDebitCheckResult {
+    fun checkDebitVersusCardLimit(
+        card: CreditCard,
+        debitAmount: Double,
+        utilizationThresholdPct: Int = 70,
+    ): CreditDebitCheckResult {
         if (card.creditLimit <= 0.0) {
             return CreditDebitCheckResult(
                 status = CreditLimitCheckStatus.NO_LIMIT_SET,
@@ -858,16 +993,19 @@ object Calculations {
         return when {
             resultingBalance > card.creditLimit -> {
                 val excess = resultingBalance - card.creditLimit
+                val excessStr = "%,.2f".format(Locale.US, excess)
+                val availableStr = "%,.2f".format(Locale.US, available)
                 CreditDebitCheckResult(
                     status = CreditLimitCheckStatus.EXCEEDS_AVAILABLE_LIMIT,
                     availableLimit = available,
                     resultingBalance = resultingBalance,
                     resultingUtilization = resultingUtil,
                     excessAmount = excess,
-                    warningMessage = "Debit exceeds credit limit by %,.2f. Remaining available limit was %,.2f.".format(Locale.US, excess, available),
+                    warningMessage = "Debit exceeds credit limit by $excessStr. Remaining available limit was $availableStr.",
+                    warningUi = UiText.Res(R.string.cc_check_exceeds_limit, excessStr, availableStr),
                 )
             }
-            resultingUtil >= 0.80 -> {
+            resultingUtil >= (utilizationThresholdPct.coerceIn(1, 99) / 100.0) -> {
                 val pct = (resultingUtil * 100).toInt()
                 CreditDebitCheckResult(
                     status = CreditLimitCheckStatus.HIGH_UTILIZATION,
@@ -876,6 +1014,7 @@ object Calculations {
                     resultingUtilization = resultingUtil,
                     excessAmount = 0.0,
                     warningMessage = "High utilization alert: This transaction pushes card usage to $pct% of your limit.",
+                    warningUi = UiText.Res(R.string.cc_check_high_utilization, pct),
                 )
             }
             else -> {
@@ -899,9 +1038,15 @@ object Calculations {
         val balance = accountBalance(account, txns)
         val isSufficient = balance >= paymentAmount
         val deficit = if (!isSufficient) paymentAmount - balance else 0.0
-        val warning = if (!isSufficient) {
-            "Account balance (%,.2f) is lower than payment (%,.2f). Short by %,.2f.".format(Locale.US, balance, paymentAmount, deficit)
-        } else null
+        val (warning, warningUi) = if (!isSufficient) {
+            val balStr = "%,.2f".format(Locale.US, balance)
+            val payStr = "%,.2f".format(Locale.US, paymentAmount)
+            val defStr = "%,.2f".format(Locale.US, deficit)
+            "Account balance ($balStr) is lower than payment ($payStr). Short by $defStr." to
+                UiText.Res(R.string.acc_check_shortfall, balStr, payStr, defStr)
+        } else {
+            null to null
+        }
 
         return AccountPaymentCheckResult(
             isSufficient = isSufficient,
@@ -909,6 +1054,7 @@ object Calculations {
             paymentAmount = paymentAmount,
             deficit = deficit,
             warningMessage = warning,
+            warningUi = warningUi,
         )
     }
 
@@ -916,6 +1062,7 @@ object Calculations {
         card: CreditCard,
         accounts: List<Account>,
         txns: List<TransactionRow>,
+        utilizationThresholdPct: Int = 70,
     ): CreditCardRiskSummary {
         val available = getCreditCardAvailableLimit(card)
         val util = if (card.creditLimit > 0.0) card.currentBalance / card.creditLimit else 0.0
@@ -946,7 +1093,7 @@ object Calculations {
             utilizationPct = util,
             isOverLimit = isOverLimit,
             overLimitAmount = overLimitAmt,
-            isHighUtilization = util >= 0.70 && !isOverLimit,
+            isHighUtilization = util >= (utilizationThresholdPct.coerceIn(1, 99) / 100.0) && !isOverLimit,
             isCriticalUtilization = util >= 0.90 && !isOverLimit,
             daysUntilDue = daysUntil,
             isOverdue = isOverdue,
@@ -957,6 +1104,65 @@ object Calculations {
             isBankDeficit = isBankDeficit,
             deficitAmount = deficitAmt,
         )
+    }
+
+    data class CreditCardPaymentOutcome(
+        val newCurrentBalance: Double,
+        val newTotalDue: Double,
+        val newIsPaid: Boolean,
+    )
+
+    /**
+     * Computes net credit card balance deltas across add, edit, and delete operations.
+     */
+    fun creditCardBalanceDeltas(
+        oldTxn: Transaction?,
+        newType: String,
+        newAmount: Double,
+        newCreditCardId: Long?,
+    ): Map<Long, Double> {
+        val deltas = linkedMapOf<Long, Double>()
+        if (oldTxn != null && oldTxn.creditCardId != null && oldTxn.type == "expense") {
+            val prev = deltas[oldTxn.creditCardId] ?: 0.0
+            deltas[oldTxn.creditCardId] = prev - kotlin.math.abs(oldTxn.amount)
+        }
+        if (newCreditCardId != null && newType == "expense") {
+            val prev = deltas[newCreditCardId] ?: 0.0
+            deltas[newCreditCardId] = prev + kotlin.math.abs(newAmount)
+        }
+        return deltas.filterValues { kotlin.math.abs(it) > 1e-6 }
+    }
+
+    /**
+     * Computes updated card balance, remaining due, and paid flag after recording a card payment.
+     */
+    fun applyCreditCardBillPayment(
+        card: CreditCard,
+        paidAmount: Double,
+    ): CreditCardPaymentOutcome {
+        val cleanPaid = kotlin.math.abs(paidAmount)
+        val nextBalance = (card.currentBalance - cleanPaid).coerceAtLeast(0.0)
+        return if (card.totalDue > 0.0) {
+            if (cleanPaid + 0.01 >= card.totalDue) {
+                CreditCardPaymentOutcome(
+                    newCurrentBalance = nextBalance,
+                    newTotalDue = card.totalDue,
+                    newIsPaid = true,
+                )
+            } else {
+                CreditCardPaymentOutcome(
+                    newCurrentBalance = nextBalance,
+                    newTotalDue = (card.totalDue - cleanPaid).coerceAtLeast(0.0),
+                    newIsPaid = false,
+                )
+            }
+        } else {
+            CreditCardPaymentOutcome(
+                newCurrentBalance = nextBalance,
+                newTotalDue = 0.0,
+                newIsPaid = card.isPaid,
+            )
+        }
     }
 
     // --- Debt Payoff Simulation Delegates ---
@@ -1063,6 +1269,7 @@ data class CreditDebitCheckResult(
     val resultingUtilization: Double,
     val excessAmount: Double,
     val warningMessage: String?,
+    val warningUi: UiText? = warningMessage?.let { UiText.Plain(it) },
 )
 
 data class AccountPaymentCheckResult(
@@ -1071,6 +1278,7 @@ data class AccountPaymentCheckResult(
     val paymentAmount: Double,
     val deficit: Double,
     val warningMessage: String?,
+    val warningUi: UiText? = warningMessage?.let { UiText.Plain(it) },
 )
 
 data class CreditCardRiskSummary(
@@ -1123,6 +1331,7 @@ data class EmergencyFundAnalysis(
     val healthStatus: EmergencyHealthStatus,
     val storageBreakdown: List<StorageTypeBreakdown>,
     val recommendation: String,
+    val recommendationUi: UiText = UiText.Plain(recommendation),
 )
 
 // --- Debt Payoff Planner Models & Engine ---
@@ -1244,7 +1453,7 @@ object DebtPayoffEngine {
         while (activeDebts.isNotEmpty() && monthIndex < maxMonths) {
             monthIndex++
             val monthDate = startDate.plusMonths(monthIndex.toLong())
-            val dateLabel = monthDate.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.US))
+            val dateLabel = monthDate.format(DateTimeFormatter.ofPattern("MMM yyyy", LocaleHelper.currentLocale()))
 
             var availableBudget = monthlyBudget
             val payments = mutableListOf<DebtPaymentDetail>()
@@ -1341,7 +1550,7 @@ object DebtPayoffEngine {
         }
 
         val debtFreeMonthDate = startDate.plusMonths(monthIndex.toLong())
-        val debtFreeStr = debtFreeMonthDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+        val debtFreeStr = debtFreeMonthDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", LocaleHelper.currentLocale()))
 
         return DebtPayoffSimulationResult(
             strategy = strategy,

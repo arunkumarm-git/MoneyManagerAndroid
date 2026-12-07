@@ -30,23 +30,28 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.moneymanagement.app.R
 import com.moneymanagement.app.data.AccountSpendShare
 import com.moneymanagement.app.data.CategoryTotal
 import com.moneymanagement.app.data.DayOfWeekSpend
 import com.moneymanagement.app.data.MonthPoint
 import com.moneymanagement.app.data.TrendPoint
+import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.common.CategoryAvatar
 import com.moneymanagement.app.ui.common.formatMoney
+import com.moneymanagement.app.ui.common.localizedAccountName
+import com.moneymanagement.app.ui.common.localizedCategoryName
 import com.moneymanagement.app.ui.theme.CHART_PALETTE
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import java.time.Month
 import java.time.format.TextStyle
-import java.util.Locale
 
 @Composable
 fun BarChart(data: List<MonthPoint>, modifier: Modifier = Modifier) {
@@ -159,7 +164,7 @@ fun TrendBarChart(data: List<TrendPoint>, modifier: Modifier = Modifier) {
 }
 
 private fun monthAbbr(month: Int): String =
-    Month.of(month).getDisplayName(TextStyle.SHORT, Locale.getDefault())
+    Month.of(month).getDisplayName(TextStyle.SHORT, LocaleHelper.currentLocale())
 
 @Composable
 fun DonutChart(
@@ -209,17 +214,23 @@ fun ChartLegend(
     entries: List<Pair<String, String>>,
     modifier: Modifier = Modifier,
     onItemClick: ((String) -> Unit)? = null,
+    onIndexClick: ((Int) -> Unit)? = null,
 ) {
     Column(modifier = modifier) {
         entries.forEachIndexed { idx, (label, valueStr) ->
+            val clickAction: (() -> Unit)? = when {
+                onIndexClick != null -> ({ onIndexClick(idx) })
+                onItemClick != null -> ({ onItemClick(label) })
+                else -> null
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (onItemClick != null) {
+                        if (clickAction != null) {
                             Modifier
-                                .clickable { onItemClick(label) }
+                                .clickable(onClick = clickAction)
                                 .padding(vertical = 4.dp, horizontal = 2.dp)
                         } else {
                             Modifier.padding(vertical = 3.dp)
@@ -231,7 +242,7 @@ fun ChartLegend(
                 Text(
                     "$label: $valueStr",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (onItemClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    color = if (clickAction != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -269,7 +280,7 @@ fun DayOfWeekBarChart(
                 ) {
                     if (isPeak) {
                         Text(
-                            "Peak",
+                            stringResource(R.string.charts_peak),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
@@ -341,12 +352,17 @@ fun RankedCategoryList(
                             CategoryAvatar(cat.categoryId, cat.name)
                             Column(modifier = Modifier.padding(start = 10.dp)) {
                                 Text(
-                                    cat.name,
+                                    localizedCategoryName(cat.name),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    "${cat.count} transactions • ${(pct * 100).let { "%.0f".format(it) }}%",
+                                    pluralStringResource(
+                                        R.plurals.charts_txns_percent,
+                                        cat.count,
+                                        cat.count,
+                                        formatMoney((pct * 100).toDouble(), 0),
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -397,9 +413,9 @@ fun AccountSpendBarList(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(acc.accountName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                        Text(localizedAccountName(acc.accountName), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                         Text(
-                            "$currencySymbol${formatMoney(acc.expenseAmount, 0)} (${(pct * 100).let { "%.0f".format(it) }}%)",
+                            "$currencySymbol${formatMoney(acc.expenseAmount, 0)} (${formatMoney((pct * 100).toDouble(), 0)}%)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

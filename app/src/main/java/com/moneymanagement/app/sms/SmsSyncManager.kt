@@ -67,6 +67,7 @@ object SmsSyncManager {
 
                 val accounts = repository.getAllAccounts()
                 val categories = repository.getAllCategories()
+                val creditCards = repository.getAllCreditCards()
 
                 while (c.moveToNext()) {
                     val address = if (addressIdx >= 0) c.getString(addressIdx) ?: "" else ""
@@ -80,9 +81,19 @@ object SmsSyncManager {
                     if (parsed.isFinancial) {
                         val isDuplicate = repository.isSmsDuplicate(parsed.smsHash)
                         if (!isDuplicate) {
-                            val matchedAccount = accounts.find { acc ->
-                                parsed.accountReference != null && acc.name.contains(parsed.accountReference.replace("XX", ""), ignoreCase = true)
-                            } ?: preferredDefaultAccount(accounts)
+                            val matchedCard = SmsParser.findMatchingCreditCard(
+                                creditCards = creditCards,
+                                accountReference = parsed.accountReference,
+                                rawBody = body,
+                                type = parsed.type,
+                            )
+                            val matchedAccount = if (matchedCard != null) {
+                                null
+                            } else {
+                                accounts.find { acc ->
+                                    parsed.accountReference != null && acc.name.contains(parsed.accountReference.replace("XX", ""), ignoreCase = true)
+                                } ?: preferredDefaultAccount(accounts)
+                            }
 
                             val matchedCategory = categories.find { cat ->
                                 cat.name.equals(parsed.suggestedCategory, ignoreCase = true) &&
@@ -99,6 +110,8 @@ object SmsSyncManager {
                                 type = parsed.type,
                                 suggestedCategory = matchedCategory?.name ?: parsed.suggestedCategory,
                                 suggestedAccountId = matchedAccount?.id,
+                                suggestedCreditCardId = matchedCard?.id,
+                    suggestedTags = SmsParser.mergeCardTag(parsed.suggestedTags, matchedCard != null),
                                 merchantOrNote = parsed.merchantOrNote,
                                 accountReference = parsed.accountReference,
                                 txnDate = parsed.txnDate,

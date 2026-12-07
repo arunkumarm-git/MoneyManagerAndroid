@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import com.moneymanagement.app.MoneyManagerApplication
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.SmsInbox
@@ -12,6 +13,8 @@ import com.moneymanagement.app.data.nowIso
 import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.ui.common.DisplayNameMapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,6 +34,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
 
         val app = context.applicationContext as? MoneyManagerApplication ?: return
         val repository = app.repository
+        val localizedContext = LocaleHelper.localizedContext(context)
+        NotificationHelper.createChannel(localizedContext)
 
         val pendingResult = goAsync()
 
@@ -49,15 +54,22 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                         val categories = repository.getAllCategories()
                         val existingCards = repository.getAllCreditCards()
 
-                        // Match suggested account or fallback to preferred bank account (or first account)
-                        val matchedAccount = accounts.find { acc ->
-                            parsed.accountReference != null && acc.name.contains(parsed.accountReference.replace("XX", ""), ignoreCase = true)
-                        } ?: preferredDefaultAccount(accounts)
+                        // Match credit card first if card last-4 reference matches an expense SMS
+                        val matchedCard = SmsParser.findMatchingCreditCard(
+                            creditCards = existingCards,
+                            accountReference = parsed.accountReference,
+                            rawBody = body,
+                            type = parsed.type,
+                        )
 
-                        // Match credit card if account reference matches card last 4
-                        val matchedCard = if (parsed.accountReference != null) {
-                            existingCards.find { it.lastFourDigits == parsed.accountReference.replace("XX", "") }
-                        } else null
+                        // Match suggested account or fallback to preferred bank account (only when not a card spend)
+                        val matchedAccount = if (matchedCard != null) {
+                            null
+                        } else {
+                            accounts.find { acc ->
+                                parsed.accountReference != null && acc.name.contains(parsed.accountReference.replace("XX", ""), ignoreCase = true)
+                            } ?: preferredDefaultAccount(accounts)
+                        }
 
                         // Match suggested category or fallback to Other
                         val matchedCategory = categories.find { cat ->
@@ -70,15 +82,18 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
 
                         val autoApprove = AppSettings.autoApproveSms.value
 
-                        if (autoApprove && matchedAccount != null) {
-                            // Instant auto-insertion
+                        if (autoApprove && (matchedCard != null || matchedAccount != null)) {
+                            // Instant auto-insertion onto matched card or bank account
+                            val resolvedTags = SmsParser.mergeCardTag(parsed.suggestedTags, matchedCard != null)
                             val smsInbox = SmsInbox(
                                 sender = sender,
                                 rawBody = body,
                                 amount = parsed.amount,
                                 type = parsed.type,
                                 suggestedCategory = matchedCategory?.name ?: parsed.suggestedCategory,
-                                suggestedAccountId = matchedAccount.id,
+                                suggestedAccountId = matchedAccount?.id,
+                                suggestedCreditCardId = matchedCard?.id,
+                                suggestedTags = resolvedTags,
                                 merchantOrNote = parsed.merchantOrNote,
                                 accountReference = parsed.accountReference,
                                 txnDate = parsed.txnDate,
@@ -89,23 +104,43 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                             repository.addSmsInbox(smsInbox)
 
                             repository.addTransaction(
-                                accountId = matchedAccount.id,
+                                accountId = matchedAccount?.id,
                                 type = parsed.type,
                                 amount = parsed.amount,
                                 txnDate = parsed.txnDate,
                                 categoryId = matchedCategory?.id,
                                 toAccountId = null,
-                                note = parsed.merchantOrNote ?: "SMS Auto-tracked",
+                                creditCardId = matchedCard?.id,
+                                note = parsed.merchantOrNote ?: localizedContext.getString(R.string.sms_auto_tracked_note),
+                                tags = resolvedTags,
                             )
 
                             val currency = AppSettings.currencySymbol.value
+                            val typeOrMerchant = parsed.merchantOrNote
+                                ?: DisplayNameMapper.transactionTypeLabel(localizedContext, parsed.type)
+                            val targetDisplayName = matchedCard?.cardName
+                                ?: DisplayNameMapper.accountName(localizedContext, matchedAccount!!.name)
                             NotificationHelper.showSmsNotification(
-                                context,
-                                "Transaction Auto-Recorded",
-                                "$currency ${parsed.amount} (${parsed.merchantOrNote ?: parsed.type}) added to ${matchedAccount.name}",
+                                localizedContext,
+                                localizedContext.getString(R.string.sms_notif_auto_title),
+                                localizedContext.getString(
+                                    R.string.sms_notif_auto_msg,
+                                    currency,
+                                    parsed.amount.toString(),
+                                    typeOrMerchant,
+                                    targetDisplayName,
+                                ),
                             )
+                            if (matchedCard != null && parsed.type == "expense") {
+                                NotificationHelper.checkAndNotifyCardUtilization(
+                                    localizedContext,
+                                    repository,
+                                    matchedCard.id,
+                                )
+                            }
                         } else {
                             // Queue to Pending Review Inbox
+                            val resolvedTags = SmsParser.mergeCardTag(parsed.suggestedTags, matchedCard != null)
                             val smsInbox = SmsInbox(
                                 sender = sender,
                                 rawBody = body,
@@ -113,6 +148,8 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                                 type = parsed.type,
                                 suggestedCategory = matchedCategory?.name ?: parsed.suggestedCategory,
                                 suggestedAccountId = matchedAccount?.id,
+                                suggestedCreditCardId = matchedCard?.id,
+                                suggestedTags = resolvedTags,
                                 merchantOrNote = parsed.merchantOrNote,
                                 accountReference = parsed.accountReference,
                                 txnDate = parsed.txnDate,
@@ -123,21 +160,24 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                             repository.addSmsInbox(smsInbox)
 
                             val currency = AppSettings.currencySymbol.value
-                            val isCardOverLimit = matchedCard != null && parsed.type == "expense" && matchedCard.creditLimit > 0.0 &&
-                                (matchedCard.currentBalance + parsed.amount) > matchedCard.creditLimit
+                            val merchantLabel = parsed.merchantOrNote
+                                ?: localizedContext.getString(R.string.sms_notif_merchant_fallback)
 
-                            if (isCardOverLimit && matchedCard != null) {
-                                val excess = (matchedCard.currentBalance + parsed.amount) - matchedCard.creditLimit
-                                NotificationHelper.showCreditCardNotification(
-                                    context,
-                                    "🚨 Over-Limit Alert: ${matchedCard.cardName}",
-                                    "Detected $currency ${parsed.amount} at ${parsed.merchantOrNote ?: "merchant"} which exceeds your limit by $currency $excess!",
-                                )
-                            } else {
-                                NotificationHelper.showSmsNotification(
-                                    context,
-                                    "New Transaction Detected",
-                                    "Detected $currency ${parsed.amount} at ${parsed.merchantOrNote ?: "merchant"}. Tap to review.",
+                            NotificationHelper.showSmsNotification(
+                                localizedContext,
+                                localizedContext.getString(R.string.sms_notif_new_title),
+                                localizedContext.getString(
+                                    R.string.sms_notif_new_msg,
+                                    currency,
+                                    parsed.amount.toString(),
+                                    merchantLabel,
+                                ),
+                            )
+                            if (matchedCard != null && parsed.type == "expense") {
+                                NotificationHelper.notifyCardUtilizationIfNeeded(
+                                    context = localizedContext,
+                                    card = matchedCard,
+                                    pendingDelta = parsed.amount,
                                 )
                             }
                         }
@@ -162,9 +202,15 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                                 dueDate = bill.dueDate,
                             )
                             NotificationHelper.showSmsNotification(
-                                context,
-                                "Credit Card Bill Alert",
-                                "${matchedCard.cardName}: $currency ${bill.totalDue} due on ${bill.dueDate ?: "upcoming due date"}.",
+                                localizedContext,
+                                localizedContext.getString(R.string.sms_notif_cc_bill_title),
+                                localizedContext.getString(
+                                    R.string.sms_notif_cc_bill_msg,
+                                    matchedCard.cardName,
+                                    currency,
+                                    bill.totalDue.toString(),
+                                    bill.dueDate ?: localizedContext.getString(R.string.sms_notif_due_fallback),
+                                ),
                             )
 
                             // Check linked bank balance deficit
@@ -176,10 +222,19 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                                     val bankBal = Calculations.calculateAccountBalance(linkedAcc, txns)
                                     if (bankBal < bill.totalDue) {
                                         val deficit = bill.totalDue - bankBal
+                                        val accDisplayName = DisplayNameMapper.accountName(localizedContext, linkedAcc.name)
                                         NotificationHelper.showCreditCardNotification(
-                                            context,
-                                            "⚠️ Low Bank Balance Alert",
-                                            "${matchedCard.cardName} bill is $currency ${bill.totalDue}, but ${linkedAcc.name} only has $currency $bankBal (Short by $currency $deficit).",
+                                            localizedContext,
+                                            localizedContext.getString(R.string.sms_notif_low_bal_title),
+                                            localizedContext.getString(
+                                                R.string.sms_notif_low_bal_msg,
+                                                matchedCard.cardName,
+                                                currency,
+                                                bill.totalDue.toString(),
+                                                accDisplayName,
+                                                bankBal.toString(),
+                                                deficit.toString(),
+                                            ),
                                         )
                                     }
                                 }
@@ -197,9 +252,15 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                                 dueDate = bill.dueDate,
                             )
                             NotificationHelper.showSmsNotification(
-                                context,
-                                "Credit Card Bill Detected",
-                                "Detected $cardName: $currency ${bill.totalDue} due on ${bill.dueDate ?: "due date"}.",
+                                localizedContext,
+                                localizedContext.getString(R.string.sms_notif_cc_detected_title),
+                                localizedContext.getString(
+                                    R.string.sms_notif_cc_detected_msg,
+                                    cardName,
+                                    currency,
+                                    bill.totalDue.toString(),
+                                    bill.dueDate ?: localizedContext.getString(R.string.sms_notif_due_short_fallback),
+                                ),
                             )
                         }
                     }

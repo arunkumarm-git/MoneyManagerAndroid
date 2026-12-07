@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Restore
@@ -81,6 +82,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -89,6 +92,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneymanagement.app.BuildConfig
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.billing.EntitlementStatus
 import com.moneymanagement.app.billing.UnlockedPlanType
@@ -96,7 +100,9 @@ import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.backup.CsvHelper
 import com.moneymanagement.app.review.InAppReviewManager
 import com.moneymanagement.app.security.BiometricAuthManager
+import com.moneymanagement.app.settings.AppLanguage
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.common.ClickSound
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.findActivity
@@ -130,6 +136,7 @@ fun SettingsSheet(
     val soundEnabled by AppSettings.soundEnabled.collectAsStateWithLifecycle()
     val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     val themeMode by AppSettings.themeMode.collectAsStateWithLifecycle()
+    val appLanguage by AppSettings.appLanguage.collectAsStateWithLifecycle()
     val biometricEnabled by AppSettings.biometricLockEnabled.collectAsStateWithLifecycle()
     val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
     val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
@@ -163,9 +170,9 @@ fun SettingsSheet(
                             os.write(csv.toByteArray(Charsets.UTF_8))
                         }
                     }
-                    Toast.makeText(context, "CSV exported successfully!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.settings_csv_exported), Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(context, "Export failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.settings_export_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -183,9 +190,9 @@ fun SettingsSheet(
                             os.write(CsvHelper.SAMPLE_CSV_CONTENT.toByteArray(Charsets.UTF_8))
                         }
                     }
-                    Toast.makeText(context, "Sample CSV template saved!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.settings_sample_csv_saved), Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(context, "Failed to save sample: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.settings_sample_csv_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -204,9 +211,9 @@ fun SettingsSheet(
                             os.write(json.toByteArray(Charsets.UTF_8))
                         }
                     }
-                    Toast.makeText(context, "Backup exported successfully!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.settings_backup_exported), Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    Toast.makeText(context, "Backup failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.settings_backup_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -226,7 +233,7 @@ fun SettingsSheet(
 
                     if (fileSize > CsvHelper.MAX_FILE_SIZE_BYTES) {
                         val sizeMb = "%.2f MB".format(fileSize / (1024.0 * 1024.0))
-                        fileSizeError = "Selected file size ($sizeMb) exceeds the maximum allowed limit of ${CsvHelper.MAX_FILE_SIZE_MB_DISPLAY}. Please choose a smaller file."
+                        fileSizeError = context.getString(R.string.settings_file_size_error, sizeMb, CsvHelper.MAX_FILE_SIZE_MB_DISPLAY)
                         return@launch
                     }
 
@@ -236,12 +243,12 @@ fun SettingsSheet(
 
                     val preview = CsvHelper.generateImportPreview(content)
                     if (preview.validRows.isEmpty()) {
-                        Toast.makeText(context, "No valid transactions found in CSV. Please ensure headers match the required format.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, context.getString(R.string.settings_csv_no_valid_rows), Toast.LENGTH_LONG).show()
                     } else {
                         pendingCsvPreview = preview
                     }
                 } catch (e: Exception) {
-                    Toast.makeText(context, "CSV Import failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.settings_csv_import_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -259,7 +266,7 @@ fun SettingsSheet(
                     }
                     pendingRestoreJson = content
                 } catch (e: Exception) {
-                    Toast.makeText(context, "Could not read backup file: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, context.getString(R.string.settings_backup_read_error, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -267,7 +274,7 @@ fun SettingsSheet(
 
 
     EditSheet(onDismiss = onDismiss) {
-        Text("Settings & Data", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 
             // --- Aura Pro & Trial Status Card ---
             ElevatedCard(
@@ -288,19 +295,22 @@ fun SettingsSheet(
                     val (statusTitle, statusSubtitle) = when (val s = entitlement) {
                         is EntitlementStatus.ProUnlocked -> when (s.planType) {
                             UnlockedPlanType.LIFETIME ->
-                                "Aura Pro · Active Forever" to "All automation, wealth planners, and analytics are unlocked permanently."
+                                stringResource(R.string.settings_pro_lifetime_title) to
+                                    stringResource(R.string.settings_pro_lifetime_subtitle)
                             UnlockedPlanType.ANNUAL ->
-                                "Aura Pro · Annual Plan" to "Your yearly Pro subscription is active."
+                                stringResource(R.string.settings_pro_annual_title) to
+                                    stringResource(R.string.settings_pro_annual_subtitle)
                         }
                         is EntitlementStatus.TrialActive ->
-                            "Aura Pro Trial · ${s.daysLeft} day${if (s.daysLeft == 1) "" else "s"} left" to
-                                "All Pro features are unlocked during your 14-day reverse trial." +
-                                (priceSummary?.let { " Plans start $it." } ?: "")
+                            pluralStringResource(R.plurals.settings_trial_days_left_title, s.daysLeft, s.daysLeft) to
+                                (priceSummary?.let {
+                                    stringResource(R.string.settings_trial_subtitle_with_price, it.asString())
+                                } ?: stringResource(R.string.settings_trial_subtitle_base))
                         is EntitlementStatus.FreeTier ->
-                            "Aura Free Plan" to if (priceSummary != null) {
-                                "Unlock auto SMS tracking, wealth planners & 6-month trends $priceSummary."
+                            stringResource(R.string.settings_free_title) to if (priceSummary != null) {
+                                stringResource(R.string.settings_free_subtitle_with_price, priceSummary.asString())
                             } else {
-                                "Unlock auto SMS tracking, wealth planners & 6-month trends with Annual or Lifetime Pro."
+                                stringResource(R.string.settings_free_subtitle_default)
                             }
                     }
                     Text(statusTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -325,7 +335,8 @@ fun SettingsSheet(
                                     ) {
                                         val lifetimePrice = lifetimeOffer?.formattedPrice
                                         Text(
-                                            text = lifetimePrice?.let { "Upgrade · $it" } ?: "Upgrade to Lifetime",
+                                            text = lifetimePrice?.let { stringResource(R.string.settings_upgrade_price, it) }
+                                                ?: stringResource(R.string.settings_upgrade_lifetime),
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -336,7 +347,7 @@ fun SettingsSheet(
                                         shape = MaterialTheme.shapes.small,
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     ) {
-                                        Text("Manage Plan", maxLines = 1, softWrap = false)
+                                        Text(stringResource(R.string.settings_manage_plan), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             } else if (s.isAnnualStillRenewing) {
@@ -345,7 +356,7 @@ fun SettingsSheet(
                                     shape = MaterialTheme.shapes.small,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text("Cancel Old Annual Renewal", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.settings_cancel_old_annual), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -364,15 +375,15 @@ fun SettingsSheet(
                                     shape = MaterialTheme.shapes.small,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 ) {
-                                    val entryLabel = annualOffer?.formattedPrice?.let { "Pro · From $it/yr" }
-                                        ?: lifetimeOffer?.formattedPrice?.let { "Unlock Pro — $it" }
-                                        ?: "View Pro Plans"
+                                    val entryLabel = annualOffer?.formattedPrice?.let { stringResource(R.string.settings_pro_from_price, it) }
+                                        ?: lifetimeOffer?.formattedPrice?.let { stringResource(R.string.settings_unlock_pro_price, it) }
+                                        ?: stringResource(R.string.settings_view_pro_plans)
                                     Text(entryLabel, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 TextButton(
                                     onClick = soundClick { EntitlementManager.restorePurchases() },
                                 ) {
-                                    Text("Restore", maxLines = 1, softWrap = false)
+                                    Text(stringResource(R.string.settings_restore), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -382,7 +393,7 @@ fun SettingsSheet(
 
             // --- Section: Preferences ---
             Text(
-                "Preferences",
+                stringResource(R.string.settings_section_preferences),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.semantics { heading() },
@@ -397,8 +408,8 @@ fun SettingsSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
                     Column {
-                        Text("Button click sound", style = MaterialTheme.typography.bodyLarge)
-                        Text("Play a subtle sound on interactions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.settings_sound_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.settings_sound_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Switch(
@@ -414,7 +425,7 @@ fun SettingsSheet(
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Paid, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
-                    Text("Currency Symbol", style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.settings_currency_symbol), style = MaterialTheme.typography.bodyLarge)
                 }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -431,22 +442,60 @@ fun SettingsSheet(
                 }
             }
 
-            // Theme Mode
+            // App Language
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
-                    Text("Theme Mode", style = MaterialTheme.typography.bodyLarge)
+                    Icon(
+                        Icons.Filled.Language,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(end = 12.dp),
+                    )
+                    Column {
+                        Text(stringResource(R.string.settings_app_language), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.settings_app_language_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (mode, label) ->
+                    val selectedLang = AppLanguage.fromTag(appLanguage)
+                    AppLanguage.entries.forEach { language ->
+                        FilterChip(
+                            selected = selectedLang == language,
+                            onClick = soundClick { LocaleHelper.selectLanguage(context, language.tag) },
+                            label = { Text(language.nativeLabel, maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+            }
+
+            // Theme Mode
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.DarkMode, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
+                    Text(stringResource(R.string.settings_theme_mode), style = MaterialTheme.typography.bodyLarge)
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(
+                        "system" to R.string.settings_theme_system,
+                        "light" to R.string.settings_theme_light,
+                        "dark" to R.string.settings_theme_dark,
+                    ).forEach { (mode, labelRes) ->
                         FilterChip(
                             selected = themeMode == mode,
                             onClick = soundClick { AppSettings.setThemeMode(mode) },
-                            label = { Text(label, maxLines = 1, softWrap = false) },
+                            label = { Text(stringResource(labelRes), maxLines = 1, softWrap = false) },
                         )
                     }
                 }
@@ -455,9 +504,8 @@ fun SettingsSheet(
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // --- Section: Security & Privacy ---
-            // --- Section: Security & Privacy ---
             Text(
-                "Security & Privacy",
+                stringResource(R.string.settings_section_security),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.semantics { heading() },
@@ -472,15 +520,15 @@ fun SettingsSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
                     Column {
-                        Text("App Biometric Lock", style = MaterialTheme.typography.bodyLarge)
-                        Text("Require fingerprint, face or PIN to open app", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.settings_biometric_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.settings_biometric_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Switch(
                     checked = biometricEnabled,
                     onCheckedChange = { checked ->
                         if (checked && !BiometricAuthManager.isBiometricAvailable(context)) {
-                            Toast.makeText(context, "No biometrics or screen lock set on device", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, context.getString(R.string.settings_biometric_unavailable), Toast.LENGTH_LONG).show()
                         } else {
                             AppSettings.setBiometricLockEnabled(checked)
                         }
@@ -497,8 +545,8 @@ fun SettingsSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.Visibility, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
                     Column {
-                        Text("Privacy Mask Mode", style = MaterialTheme.typography.bodyLarge)
-                        Text("Mask financial amounts on dashboard", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.settings_privacy_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.settings_privacy_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Switch(
@@ -527,16 +575,20 @@ fun SettingsSheet(
                         try {
                             val stats = com.moneymanagement.app.sms.SmsSyncManager.scanHistoricalSmsDetailed(context, repository, scanDaysChoice)
                             val total = stats.transactionsFound + stats.billsFound
-                            val msg = if (total > 0) "Found $total new transactions from SMS!" else "No new transactions found in SMS."
+                            val msg = if (total > 0) {
+                                context.resources.getQuantityString(R.plurals.settings_sms_found_toast, total, total)
+                            } else {
+                                context.getString(R.string.settings_sms_none_found)
+                            }
                             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                         } catch (e: Exception) {
-                            Toast.makeText(context, "Scan error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.sms_scan_error, e.localizedMessage ?: ""), Toast.LENGTH_SHORT).show()
                         } finally {
                             isScanningSms = false
                         }
                     }
                 } else {
-                    Toast.makeText(context, "SMS permission denied", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.settings_sms_permission_denied), Toast.LENGTH_SHORT).show()
                 }
             }
 
@@ -547,22 +599,22 @@ fun SettingsSheet(
                               permissions[android.Manifest.permission.RECEIVE_SMS] == true
                 if (granted) {
                     AppSettings.setSmsTrackingEnabled(true)
-                    Toast.makeText(context, "SMS Auto-Tracking enabled!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.settings_sms_enabled_toast), Toast.LENGTH_SHORT).show()
                 } else {
                     AppSettings.setSmsTrackingEnabled(false)
-                    Toast.makeText(context, "SMS permission denied", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.settings_sms_permission_denied), Toast.LENGTH_SHORT).show()
                 }
             }
 
             val smsSummary = when {
-                !entitlement.hasProAccess -> "Pro feature · Tap to configure"
-                smsTrackingEnabled && autoApproveSms -> "On · Instant Auto-Add"
-                smsTrackingEnabled -> "On · Review in SMS Inbox"
-                else -> "Off · Tap to enable"
+                !entitlement.hasProAccess -> stringResource(R.string.settings_pro_feature_summary)
+                smsTrackingEnabled && autoApproveSms -> stringResource(R.string.settings_sms_summary_instant)
+                smsTrackingEnabled -> stringResource(R.string.settings_sms_summary_review)
+                else -> stringResource(R.string.settings_sms_summary_off)
             }
 
             SettingsExpandableCard(
-                title = "SMS Auto-Tracking",
+                title = stringResource(R.string.settings_sms_title),
                 summary = smsSummary,
                 icon = Icons.Filled.Sms,
                 expanded = expandSmsSection,
@@ -576,8 +628,8 @@ fun SettingsSheet(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Filled.Sms, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
                         Column {
-                            Text("Read Bank SMS", style = MaterialTheme.typography.bodyLarge)
-                            Text("Automatically detect debit/credit SMS messages locally", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.settings_sms_read_title), style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(R.string.settings_sms_read_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Switch(
@@ -619,8 +671,8 @@ fun SettingsSheet(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Filled.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
                             Column {
-                                Text("Instant Auto-Add", style = MaterialTheme.typography.bodyLarge)
-                                Text("Log transactions instantly without waiting for review", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.settings_sms_instant_title), style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(R.string.settings_sms_instant_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Switch(
@@ -631,8 +683,8 @@ fun SettingsSheet(
                 }
 
                 Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    Text("Scan Past SMS Messages", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Scan previous banking SMS stored on device to extract transactions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.settings_sms_scan_past_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.settings_sms_scan_past_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -642,7 +694,7 @@ fun SettingsSheet(
                             FilterChip(
                                 selected = scanDaysChoice == d,
                                 onClick = soundClick { scanDaysChoice = d },
-                                label = { Text("${d}d", maxLines = 1, softWrap = false) },
+                                label = { Text(stringResource(R.string.settings_days_chip, d), maxLines = 1, softWrap = false) },
                             )
                         }
                     }
@@ -662,10 +714,14 @@ fun SettingsSheet(
                                     try {
                                         val stats = com.moneymanagement.app.sms.SmsSyncManager.scanHistoricalSmsDetailed(context, repository, scanDaysChoice)
                                         val total = stats.transactionsFound + stats.billsFound
-                                        val msg = if (total > 0) "Found $total new items from SMS!" else "No new transactions found in SMS."
+                                        val msg = if (total > 0) {
+                                            context.resources.getQuantityString(R.plurals.settings_sms_found_items_toast, total, total)
+                                        } else {
+                                            context.getString(R.string.settings_sms_none_found)
+                                        }
                                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                     } catch (e: Exception) {
-                                        Toast.makeText(context, "Scan error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.sms_scan_error, e.localizedMessage ?: ""), Toast.LENGTH_SHORT).show()
                                     } finally {
                                         isScanningSms = false
                                     }
@@ -686,11 +742,11 @@ fun SettingsSheet(
                         if (isScanningSms) {
                             androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Scanning SMS...", maxLines = 1, softWrap = false)
+                            Text(stringResource(R.string.settings_scanning_sms), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         } else {
                             Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Scan Past ${scanDaysChoice} Days", maxLines = 1, softWrap = false)
+                            Text(stringResource(R.string.settings_scan_past_days, scanDaysChoice), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -702,13 +758,13 @@ fun SettingsSheet(
             val ccUtilThreshold by AppSettings.ccUtilizationThreshold.collectAsStateWithLifecycle()
 
             val ccSummary = when {
-                !entitlement.hasProAccess -> "Pro feature · Tap to configure"
-                ccAlertsEnabled -> "On · Warn at $ccUtilThreshold% limit"
-                else -> "Off · Tap to configure"
+                !entitlement.hasProAccess -> stringResource(R.string.settings_pro_feature_summary)
+                ccAlertsEnabled -> stringResource(R.string.settings_cc_summary_on, ccUtilThreshold)
+                else -> stringResource(R.string.settings_cc_summary_off)
             }
 
             SettingsExpandableCard(
-                title = "Credit Card Alerts & Health",
+                title = stringResource(R.string.settings_cc_alerts_card_title),
                 summary = ccSummary,
                 icon = Icons.Filled.CreditCard,
                 expanded = expandCardAlertsSection,
@@ -723,8 +779,8 @@ fun SettingsSheet(
                         Icon(Icons.Filled.CreditCard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
-                            Text("Credit Card Alerts", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text("Due date, over-limit, & high utilization warnings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.settings_cc_alerts_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.settings_cc_alerts_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Switch(
@@ -747,8 +803,8 @@ fun SettingsSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Bank Deficit Warning", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text("Warn when bank balance is lower than upcoming card bill", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.settings_cc_deficit_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.settings_cc_deficit_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = ccDeficitAlertsEnabled,
@@ -757,14 +813,14 @@ fun SettingsSheet(
                     }
 
                     Column(modifier = Modifier.fillMaxWidth().padding(start = 36.dp, top = 4.dp)) {
-                        Text("Utilization Warning Threshold", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text("Alert when card balance exceeds this % of limit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.settings_cc_util_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.settings_cc_util_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(6.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            listOf(50, 70, 80).forEach { threshold ->
+                            listOf(30, 50, 70, 80, 90).forEach { threshold ->
                                 FilterChip(
                                     selected = ccUtilThreshold == threshold,
                                     onClick = soundClick { AppSettings.setCcUtilizationThreshold(threshold) },
@@ -780,7 +836,7 @@ fun SettingsSheet(
 
             // --- Section: Manage ---
             Text(
-                "Manage",
+                stringResource(R.string.settings_section_manage),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.semantics { heading() },
@@ -799,7 +855,7 @@ fun SettingsSheet(
                         contentDescription = null,
                         modifier = Modifier.padding(end = 8.dp),
                     )
-                    Text("Manage Accounts")
+                    Text(stringResource(R.string.settings_manage_accounts))
                 }
             }
 
@@ -815,7 +871,7 @@ fun SettingsSheet(
                     contentDescription = null,
                     modifier = Modifier.padding(end = 8.dp),
                 )
-                Text("Manage Categories")
+                Text(stringResource(R.string.settings_manage_categories))
             }
 
             if (onNavigateToFramework != null) {
@@ -831,7 +887,7 @@ fun SettingsSheet(
                         contentDescription = null,
                         modifier = Modifier.padding(end = 8.dp),
                     )
-                    Text("Budget Framework & Safe-to-Spend")
+                    Text(stringResource(R.string.settings_manage_framework))
                 }
             }
 
@@ -839,8 +895,8 @@ fun SettingsSheet(
 
             // --- Section: Data Backup & Portability ---
             SettingsExpandableCard(
-                title = "Data & Backup",
-                summary = "Backup JSON · Export & Import CSV",
+                title = stringResource(R.string.settings_backup_card_title),
+                summary = stringResource(R.string.settings_backup_card_summary),
                 icon = Icons.Filled.Backup,
                 expanded = expandBackupSection,
                 onToggle = { expandBackupSection = !expandBackupSection },
@@ -864,7 +920,7 @@ fun SettingsSheet(
                     ) {
                         Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Backup JSON", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.settings_backup_json), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
 
                     OutlinedButton(
@@ -881,7 +937,7 @@ fun SettingsSheet(
                     ) {
                         Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Restore JSON", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.settings_restore_json), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -899,7 +955,7 @@ fun SettingsSheet(
                     ) {
                         Icon(Icons.Filled.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Export CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.settings_export_csv), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
 
                     OutlinedButton(
@@ -916,15 +972,15 @@ fun SettingsSheet(
                     ) {
                         Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Import CSV", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.settings_import_csv), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
 
             // --- Section: Danger Zone (Reset App) ---
             SettingsExpandableCard(
-                title = "Danger Zone",
-                summary = "Reset app & erase all local data",
+                title = stringResource(R.string.settings_danger_title),
+                summary = stringResource(R.string.settings_danger_summary),
                 icon = Icons.Filled.Warning,
                 expanded = expandDangerSection,
                 onToggle = { expandDangerSection = !expandDangerSection },
@@ -932,7 +988,7 @@ fun SettingsSheet(
                 containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f),
             ) {
                 Text(
-                    "Permanently delete all transactions, accounts, categories, credit cards, emergency funds, and SMS history, restoring default settings.",
+                    stringResource(R.string.settings_danger_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -947,7 +1003,7 @@ fun SettingsSheet(
                 ) {
                     Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Fully Reset All Data")
+                    Text(stringResource(R.string.settings_reset_all_btn))
                 }
             }
 
@@ -955,7 +1011,7 @@ fun SettingsSheet(
 
             // --- Section: Help & Tutorials ---
             Text(
-                "Help & Tutorials",
+                stringResource(R.string.settings_section_help),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.semantics { heading() },
@@ -996,12 +1052,12 @@ fun SettingsSheet(
                         }
                         Column {
                             Text(
-                                "App Tour & Feature Guide",
+                                stringResource(R.string.settings_tour_title),
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                "Explore SMS tracking, budgets & goals",
+                                stringResource(R.string.settings_tour_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1015,7 +1071,7 @@ fun SettingsSheet(
                         },
                         shape = MaterialTheme.shapes.small,
                     ) {
-                        Text("View")
+                        Text(stringResource(R.string.settings_view_btn))
                     }
                 }
             }
@@ -1024,7 +1080,7 @@ fun SettingsSheet(
 
             // --- Section: App Info & Updates ---
             Text(
-                "About & Updates",
+                stringResource(R.string.settings_section_about),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.semantics { heading() },
@@ -1044,10 +1100,10 @@ fun SettingsSheet(
                                 .size(8.dp)
                                 .background(IncomeGreen, CircleShape),
                         )
-                        Text("Aura Money", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Offline First",
+                        stringResource(R.string.settings_version_line, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1075,7 +1131,7 @@ fun SettingsSheet(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Rate Us", maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.settings_rate_us), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
 
                     OutlinedButton(
@@ -1090,7 +1146,7 @@ fun SettingsSheet(
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Update", maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.settings_update), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -1102,8 +1158,8 @@ fun SettingsSheet(
     pendingRestoreJson?.let { _ ->
         AlertDialog(
             onDismissRequest = { pendingRestoreJson = null },
-            title = { Text("Restore Backup?") },
-            text = { Text("Restoring a backup will replace your current accounts, categories, emergency funds, and transactions with the backup file data. Do you want to continue?") },
+            title = { Text(stringResource(R.string.settings_restore_dialog_title)) },
+            text = { Text(stringResource(R.string.settings_restore_dialog_body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1113,20 +1169,20 @@ fun SettingsSheet(
                             scope.launch {
                                 try {
                                     repository.restoreBackupJson(content)
-                                    Toast.makeText(context, "Database restored successfully!", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.settings_db_restored), Toast.LENGTH_SHORT).show()
                                 } catch (e: Exception) {
-                                    Toast.makeText(context, "Restore failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, context.getString(R.string.settings_restore_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
                     }
                 ) {
-                    Text("Restore", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.settings_restore), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingRestoreJson = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1137,7 +1193,7 @@ fun SettingsSheet(
         AlertDialog(
             onDismissRequest = { showCsvGuideDialog = false },
             icon = { Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Import CSV Format & Limits") },
+            title = { Text(stringResource(R.string.settings_csv_guide_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(
@@ -1151,7 +1207,7 @@ fun SettingsSheet(
                         ) {
                             Icon(Icons.Filled.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
                             Text(
-                                text = "Max File Size: ${CsvHelper.MAX_FILE_SIZE_MB_DISPLAY} (~50,000 rows)",
+                                text = stringResource(R.string.settings_csv_max_size, CsvHelper.MAX_FILE_SIZE_MB_DISPLAY),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1160,7 +1216,7 @@ fun SettingsSheet(
                     }
 
                     Text(
-                        text = "Your CSV file should have the following headers:",
+                        text = stringResource(R.string.settings_csv_headers_intro),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -1181,10 +1237,10 @@ fun SettingsSheet(
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("• Date: YYYY-MM-DD (e.g. 2026-08-18)", style = MaterialTheme.typography.bodySmall)
-                        Text("• Type: expense, income, or transfer", style = MaterialTheme.typography.bodySmall)
-                        Text("• Amount: Numbers only (e.g. 250.00)", style = MaterialTheme.typography.bodySmall)
-                        Text("• Encoding: UTF-8 standard CSV", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.settings_csv_bullet_date), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.settings_csv_bullet_type), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.settings_csv_bullet_amount), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.settings_csv_bullet_encoding), style = MaterialTheme.typography.bodySmall)
                     }
 
                     OutlinedButton(
@@ -1194,7 +1250,7 @@ fun SettingsSheet(
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     ) {
                         Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                        Text("Download Sample CSV Template")
+                        Text(stringResource(R.string.settings_csv_sample_btn))
                     }
                 }
             },
@@ -1205,12 +1261,12 @@ fun SettingsSheet(
                         importCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*"))
                     }
                 ) {
-                    Text("Select CSV File")
+                    Text(stringResource(R.string.settings_csv_select_btn))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCsvGuideDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1221,11 +1277,11 @@ fun SettingsSheet(
         AlertDialog(
             onDismissRequest = { fileSizeError = null },
             icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("File Size Limit Exceeded") },
+            title = { Text(stringResource(R.string.settings_file_size_dialog_title)) },
             text = { Text(errorMsg) },
             confirmButton = {
                 Button(onClick = { fileSizeError = null }) {
-                    Text("Got It")
+                    Text(stringResource(R.string.action_got_it))
                 }
             }
         )
@@ -1236,11 +1292,11 @@ fun SettingsSheet(
         AlertDialog(
             onDismissRequest = { pendingCsvPreview = null },
             icon = { Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Confirm CSV Import") },
+            title = { Text(stringResource(R.string.settings_csv_confirm_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Found ${preview.validRows.size} valid transactions to import:",
+                        text = stringResource(R.string.settings_csv_found_rows, preview.validRows.size),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -1252,18 +1308,28 @@ fun SettingsSheet(
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                "• Expense: ${preview.expenseCount} transactions ($currencySymbol ${formatMoney(preview.totalExpenseAmount, 2)})",
+                                stringResource(
+                                    R.string.settings_csv_expense_summary,
+                                    preview.expenseCount,
+                                    currencySymbol,
+                                    formatMoney(preview.totalExpenseAmount, 2),
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                "• Income: ${preview.incomeCount} transactions ($currencySymbol ${formatMoney(preview.totalIncomeAmount, 2)})",
+                                stringResource(
+                                    R.string.settings_csv_income_summary,
+                                    preview.incomeCount,
+                                    currencySymbol,
+                                    formatMoney(preview.totalIncomeAmount, 2),
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                             )
                             if (preview.transferCount > 0) {
                                 Text(
-                                    "• Transfers: ${preview.transferCount} transactions",
+                                    stringResource(R.string.settings_csv_transfer_summary, preview.transferCount),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                 )
@@ -1278,7 +1344,7 @@ fun SettingsSheet(
                         ) {
                             Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.padding(end = 6.dp))
                             Text(
-                                text = "${preview.skippedRowsCount} rows skipped (missing date or amount)",
+                                text = stringResource(R.string.settings_csv_skipped_rows, preview.skippedRowsCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
@@ -1294,19 +1360,19 @@ fun SettingsSheet(
                         scope.launch {
                             try {
                                 val count = repository.importParsedTransactions(rowsToImport)
-                                Toast.makeText(context, "Successfully imported $count transactions!", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.settings_csv_imported_toast, count), Toast.LENGTH_SHORT).show()
                             } catch (e: Exception) {
-                                Toast.makeText(context, "Import failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, context.getString(R.string.settings_csv_import_error, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                             }
                         }
                     }
                 ) {
-                    Text("Confirm & Import")
+                    Text(stringResource(R.string.settings_csv_confirm_btn))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingCsvPreview = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1326,7 +1392,7 @@ fun SettingsSheet(
             },
             title = {
                 Text(
-                    "Reset All Data to Defaults?",
+                    stringResource(R.string.settings_reset_dialog_title),
                     color = MaterialTheme.colorScheme.error,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1334,12 +1400,12 @@ fun SettingsSheet(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "CAUTION: This action cannot be undone!",
+                        stringResource(R.string.settings_reset_caution),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error,
                     )
-                    Text("The following will be permanently erased:")
+                    Text(stringResource(R.string.settings_reset_erased_intro))
                     Surface(
                         shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
@@ -1349,16 +1415,16 @@ fun SettingsSheet(
                             modifier = Modifier.padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Text("• All transactions & transfer history", style = MaterialTheme.typography.bodySmall)
-                            Text("• All accounts & balance configurations", style = MaterialTheme.typography.bodySmall)
-                            Text("• All categories & custom budgets", style = MaterialTheme.typography.bodySmall)
-                            Text("• All credit cards & upcoming bills", style = MaterialTheme.typography.bodySmall)
-                            Text("• All emergency funds & savings goals", style = MaterialTheme.typography.bodySmall)
-                            Text("• All pending & historical SMS records", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.settings_reset_bullet_txns), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.settings_reset_bullet_accounts), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.settings_reset_bullet_categories), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.settings_reset_bullet_cards), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.settings_reset_bullet_goals), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.settings_reset_bullet_sms), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     Text(
-                        "Fresh default Bank and Cash accounts will be created. We strongly recommend taking a JSON backup first.",
+                        stringResource(R.string.settings_reset_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1375,20 +1441,20 @@ fun SettingsSheet(
                         scope.launch {
                             try {
                                 repository.resetAllData()
-                                Toast.makeText(context, "All data has been reset to defaults!", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, context.getString(R.string.settings_reset_success), Toast.LENGTH_LONG).show()
                                 onDismiss()
                             } catch (e: Exception) {
-                                Toast.makeText(context, "Reset failed: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, context.getString(R.string.settings_reset_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                             }
                         }
                     }
                 ) {
-                    Text("Yes, Reset Everything")
+                    Text(stringResource(R.string.settings_reset_confirm_btn))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirmDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1450,7 +1516,11 @@ private fun SettingsExpandableCard(
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    contentDescription = if (expanded) {
+                        stringResource(R.string.settings_collapse_cd, title)
+                    } else {
+                        stringResource(R.string.settings_expand_cd, title)
+                    },
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

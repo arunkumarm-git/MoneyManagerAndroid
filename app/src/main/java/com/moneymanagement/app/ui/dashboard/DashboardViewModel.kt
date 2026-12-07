@@ -1,5 +1,6 @@
 package com.moneymanagement.app.ui.dashboard
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneymanagement.app.data.Account
@@ -7,10 +8,12 @@ import com.moneymanagement.app.data.BudgetStatusRow
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CreditCard
+import com.moneymanagement.app.data.DEFAULT_TRANSACTION_TAGS
 import com.moneymanagement.app.data.EmergencyFundAnalysis
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.settings.AppSettings
 import java.time.LocalDate
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,6 +38,7 @@ data class DashboardUiState(
     val emergencyFundsCount: Int = 0,
     val frameworkSnapshot: FrameworkMonthlySnapshot? = null,
     val isFrameworkConfigured: Boolean = false,
+    val availableTags: List<String> = DEFAULT_TRANSACTION_TAGS,
 )
 
 class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() {
@@ -97,6 +101,7 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
             emergencyFundsCount = emergencyFunds.size,
             frameworkSnapshot = fwSnapshot,
             isFrameworkConfigured = isFrameworkConfigured,
+            availableTags = Calculations.collectAvailableTags(txns),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardUiState())
 
@@ -109,9 +114,14 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         toAccountId: Long?,
         creditCardId: Long? = null,
         note: String,
+        tags: String = "",
+        notifyContext: Context? = null,
     ) {
         viewModelScope.launch {
-            repository.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+            repository.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags)
+            if (notifyContext != null && type == "expense" && creditCardId != null) {
+                NotificationHelper.checkAndNotifyCardUtilization(notifyContext.applicationContext, repository, creditCardId)
+            }
         }
     }
 
@@ -125,9 +135,14 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         toAccountId: Long?,
         creditCardId: Long? = null,
         note: String,
+        tags: String = "",
+        notifyContext: Context? = null,
     ) {
         viewModelScope.launch {
-            repository.updateTransaction(id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+            repository.updateTransaction(id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags)
+            if (notifyContext != null && type == "expense" && creditCardId != null) {
+                NotificationHelper.checkAndNotifyCardUtilization(notifyContext.applicationContext, repository, creditCardId)
+            }
         }
     }
 }

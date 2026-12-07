@@ -4,6 +4,7 @@
 # unused library code (especially material-icons-extended) and app packages.
 
 -allowaccessmodification
+-repackageclasses ''
 
 # Kotlin Coroutines
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}

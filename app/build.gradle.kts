@@ -22,8 +22,8 @@ android {
         applicationId = "com.moneymanagement.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.5.2"
+        versionCode = 21
+        versionName = "1.5.6"
     }
 
     signingConfigs {
@@ -59,6 +59,16 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    androidResources {
+        localeFilters += listOf("en", "ta", "hi")
+    }
+
+    bundle {
+        language {
+            enableSplit = false
+        }
     }
 
     packaging {
@@ -99,5 +109,6 @@ dependencies {
     implementation("com.android.billingclient:billing:8.3.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

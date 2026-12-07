@@ -47,11 +47,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.R
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.FrameworkBucket
 import com.moneymanagement.app.data.MoneyRepository
@@ -61,6 +63,9 @@ import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
 import com.moneymanagement.app.ui.common.formatMoney
+import com.moneymanagement.app.ui.common.localizedBucketName
+import com.moneymanagement.app.ui.common.localizedCategoryName
+import com.moneymanagement.app.ui.common.localizedFrameworkName
 import com.moneymanagement.app.ui.common.parseHexColor
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.theme.ExpenseRed
@@ -84,11 +89,11 @@ fun CategoriesScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Categories") },
+                title = { Text(stringResource(R.string.categories_title)) },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = soundClick(onBack)) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                         }
                     }
                 },
@@ -98,7 +103,7 @@ fun CategoriesScreen(
             ExtendedFloatingActionButton(
                 onClick = soundClick { showAddDialog = true },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add category") },
+                text = { Text(stringResource(R.string.categories_add_cta)) },
             )
         },
     ) { innerPadding ->
@@ -114,11 +119,12 @@ fun CategoriesScreen(
                     .fillMaxSize(),
             ) {
                 TabRow(selectedTabIndex = tabIndex) {
-                    Tab(selected = tabIndex == 0, onClick = soundClick { tabIndex = 0 }, text = { Text("Expense") })
-                    Tab(selected = tabIndex == 1, onClick = soundClick { tabIndex = 1 }, text = { Text("Income") })
+                    Tab(selected = tabIndex == 0, onClick = soundClick { tabIndex = 0 }, text = { Text(stringResource(R.string.type_expense)) })
+                    Tab(selected = tabIndex == 1, onClick = soundClick { tabIndex = 1 }, text = { Text(stringResource(R.string.type_income)) })
                 }
                 val list = if (tabIndex == 0) state.expenseCategories else state.incomeCategories
-                if (tabIndex == 0 && state.activeFrameworkName.isNotBlank()) {
+                val activeFw = state.activeFramework
+                if (tabIndex == 0 && activeFw != null) {
                     Surface(
                         shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
@@ -132,14 +138,14 @@ fun CategoriesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "Active Framework: ${state.activeFrameworkName}",
+                                text = stringResource(R.string.categories_active_framework, localizedFrameworkName(activeFw)),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f),
                             )
                             if (onNavigateToFramework != null) {
                                 TextButton(onClick = soundClick(onNavigateToFramework)) {
-                                    Text("Planner →")
+                                    Text(stringResource(R.string.categories_planner_link))
                                 }
                             }
                         }
@@ -148,9 +154,9 @@ fun CategoriesScreen(
                 if (list.isEmpty()) {
                     EmptyState(
                         icon = Icons.Filled.Category,
-                        title = if (tabIndex == 0) "No expense categories yet" else "No income categories yet",
-                        subtitle = "Create a category to organize budgets and reports.",
-                        actionLabel = "Add category",
+                        title = stringResource(if (tabIndex == 0) R.string.categories_empty_expense else R.string.categories_empty_income),
+                        subtitle = stringResource(R.string.categories_empty_subtitle),
+                        actionLabel = stringResource(R.string.categories_add_cta),
                         onAction = { showAddDialog = true },
                         modifier = Modifier.padding(16.dp),
                     )
@@ -200,7 +206,7 @@ fun CategoriesScreen(
     }
     deletingCategory?.let { cat ->
         ConfirmDeleteDialog(
-            message = "Delete '${cat.name}'? Existing transactions keep their history but lose this category.",
+            message = stringResource(R.string.categories_delete_message, localizedCategoryName(cat.name)),
             onConfirm = { viewModel.deleteCategory(cat.id) },
             onDismiss = { deletingCategory = null },
         )
@@ -225,15 +231,16 @@ private fun CategoryRow(
             .semantics(mergeDescendants = true) {},
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
+            val displayName = localizedCategoryName(category.name)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                CategoryAvatar(category.id, category.name)
+                CategoryAvatar(category.id, displayName)
                 Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            category.name,
+                            displayName,
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.align(Alignment.CenterVertically),
                         )
@@ -245,32 +252,33 @@ private fun CategoryRow(
                                 modifier = Modifier.align(Alignment.CenterVertically),
                             ) {
                                 Text(
-                                    text = bucket.name,
+                                    text = localizedBucketName(bucket),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = pillColor,
-                                    maxLines = 1,
-                                    softWrap = false,
+                                    maxLines = 2,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                 )
                             }
                         }
                     }
-                    val budgetText = category.monthlyBudget?.let { "$currencySymbol${formatMoney(it, 0)}/mo" } ?: "No budget"
+                    val budgetText = category.monthlyBudget?.let {
+                        stringResource(R.string.categories_budget_per_month, currencySymbol, formatMoney(it, 0))
+                    } ?: stringResource(R.string.categories_no_budget)
                     Text(budgetText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Box {
                     IconButton(onClick = soundClick { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "More options")
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more_options))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Edit") },
+                            text = { Text(stringResource(R.string.action_edit)) },
                             leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                             onClick = soundClick { menuOpen = false; onEdit() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete") },
+                            text = { Text(stringResource(R.string.action_delete)) },
                             leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                             onClick = soundClick { menuOpen = false; onDelete() },
                         )
@@ -286,7 +294,7 @@ private fun CategoryRow(
                     color = if (pct >= 1.0) ExpenseRed else MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    "Spent $currencySymbol${formatMoney(spent, 0)} this month",
+                    stringResource(R.string.categories_spent_this_month, currencySymbol, formatMoney(spent, 0)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),

@@ -32,10 +32,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.moneymanagement.app.R
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.theme.DarkGradientEnd
 import com.moneymanagement.app.ui.theme.DarkGradientStart
@@ -101,7 +103,7 @@ fun AppLockScreen(onUnlockClick: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Money Manager",
+                stringResource(R.string.app_lock_title),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
@@ -140,7 +142,7 @@ fun AppLockScreen(onUnlockClick: () -> Unit) {
                 ) {
                     Icon(
                         Icons.Filled.Fingerprint,
-                        contentDescription = "Fingerprint",
+                        contentDescription = stringResource(R.string.app_lock_fingerprint_cd),
                         tint = Color.White,
                         modifier = Modifier.size(52.dp),
                     )
@@ -150,14 +152,14 @@ fun AppLockScreen(onUnlockClick: () -> Unit) {
             Spacer(modifier = Modifier.height(32.dp))
 
             Text(
-                "Tap to unlock",
+                stringResource(R.string.app_lock_tap_to_unlock),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = 0.9f),
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Use your fingerprint, face, or PIN\nto access your finances",
+                stringResource(R.string.app_lock_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.55f),
                 textAlign = TextAlign.Center,
@@ -184,7 +186,7 @@ fun AppLockScreen(onUnlockClick: () -> Unit) {
                         .size(20.dp),
                 )
                 Text(
-                    "Unlock with Biometrics",
+                    stringResource(R.string.app_lock_unlock_button),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.ExtraBold,
                 )

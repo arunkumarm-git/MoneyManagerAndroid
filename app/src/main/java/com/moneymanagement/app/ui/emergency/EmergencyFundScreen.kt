@@ -79,12 +79,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.EmergencyFundAllocation
@@ -92,11 +96,17 @@ import com.moneymanagement.app.data.EmergencyHealthStatus
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.StorageTypeBreakdown
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.common.DisplayNameMapper
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.DropdownField
+import com.moneymanagement.app.ui.common.UiText
+import com.moneymanagement.app.ui.common.descriptionRes
+import com.moneymanagement.app.ui.common.labelRes
+import com.moneymanagement.app.ui.common.localizedAccountName
+import com.moneymanagement.app.ui.common.localizedStorageType
 import com.moneymanagement.app.ui.common.parseHexColor
 import com.moneymanagement.app.ui.theme.AppMotion
 import com.moneymanagement.app.ui.theme.EmergencyCyan
@@ -159,12 +169,12 @@ fun EmergencyFundScreen(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                "Emergency Safety Net",
+                                stringResource(R.string.dashboard_ef_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                "Multi-location liquid reserves",
+                                stringResource(R.string.ef_subtitle),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -174,13 +184,13 @@ fun EmergencyFundScreen(
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = soundClick { onBack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                         }
                     }
                 },
                 actions = {
                     IconButton(onClick = soundClick { gateEmergencyEdit { showTargetConfigDialog = true } }) {
-                        Icon(Icons.Filled.Tune, contentDescription = "Configure Target")
+                        Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.ef_configure_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -192,7 +202,7 @@ fun EmergencyFundScreen(
             ExtendedFloatingActionButton(
                 onClick = soundClick { gateEmergencyEdit { showAddDialog = true } },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add Stored Location") },
+                text = { Text(stringResource(R.string.ef_add_location_cta)) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -214,8 +224,8 @@ fun EmergencyFundScreen(
             if (!entitlement.hasProAccess) {
                 item {
                     ProPausedBanner(
-                        title = "Emergency Planner Read-Only",
-                        subtitle = "Your existing reserves remain visible. Unlock Pro to add, edit, or adjust allocations.",
+                        title = stringResource(R.string.ef_paused_title),
+                        subtitle = stringResource(R.string.ef_paused_sub),
                         onUnlockClick = { launchPaywall(ProFeatureHighlight.EMERGENCY_FUND) },
                     )
                 }
@@ -256,14 +266,14 @@ fun EmergencyFundScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "Where Funds Are Stored (${state.allocations.size})",
+                        stringResource(R.string.ef_where_stored_header, state.allocations.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     if (state.allocations.isEmpty()) {
                         TextButton(onClick = soundClick { gateEmergencyEdit { viewModel.seedStarterData() } }) {
-                            Text("Sample Setup")
+                            Text(stringResource(R.string.ef_sample_setup))
                         }
                     }
                 }
@@ -273,8 +283,8 @@ fun EmergencyFundScreen(
                 item {
                     EmptyState(
                         icon = Icons.Filled.Security,
-                        title = "No emergency funds added yet",
-                        subtitle = "Track where your safety net is parked: Bank savings, liquid mutual funds, FDs, or physical cash.",
+                        title = stringResource(R.string.ef_empty_title),
+                        subtitle = stringResource(R.string.ef_empty_sub),
                         modifier = Modifier.padding(16.dp),
                     )
                 }
@@ -302,7 +312,7 @@ fun EmergencyFundScreen(
             // 4. Financial Wisdom / 3-Bucket Rule Guide
             // ─────────────────────────────────────────────────────
             item {
-                LiquidityGuideCard(recommendation = state.analysis.recommendation)
+                LiquidityGuideCard(recommendation = state.analysis.recommendationUi)
             }
             }
         }
@@ -338,8 +348,8 @@ fun EmergencyFundScreen(
 
     deletingAllocation?.let { item ->
         ConfirmDeleteDialog(
-            title = "Delete Storage Location?",
-            message = "Remove \"${item.name}\" (${currencySymbol} ${formatMoney(item.amount)}) from your emergency fund tracking?",
+            title = stringResource(R.string.ef_delete_title),
+            message = stringResource(R.string.ef_delete_msg, item.name, currencySymbol, formatMoney(item.amount)),
             onDismiss = { deletingAllocation = null },
             onConfirm = {
                 viewModel.deleteAllocation(item.id)
@@ -434,7 +444,7 @@ private fun EmergencyHeroCard(
                             fontSize = 20.sp,
                         )
                         Text(
-                            text = "SAFETY NET RUNWAY",
+                            text = stringResource(R.string.ef_runway_header),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White.copy(alpha = 0.72f),
@@ -447,7 +457,7 @@ private fun EmergencyHeroCard(
                         color = healthTint.copy(alpha = 0.22f),
                     ) {
                         Text(
-                            text = analysis.healthStatus.label,
+                            text = stringResource(analysis.healthStatus.labelRes),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = healthTint,
@@ -470,7 +480,10 @@ private fun EmergencyHeroCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Target: ${if (privacyMode) "••••••" else "$currencySymbol ${formatMoney(analysis.targetAmount, 0)}"}",
+                            text = stringResource(
+                                R.string.ef_target_display,
+                                if (privacyMode) "••••••" else "$currencySymbol ${formatMoney(analysis.targetAmount, 0)}",
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.85f),
                         )
@@ -479,7 +492,7 @@ private fun EmergencyHeroCard(
                             color = Color.White.copy(alpha = 0.45f),
                         )
                         Text(
-                            text = "${analysis.progressPercent.toInt()}% funded",
+                            text = stringResource(R.string.ef_percent_funded, analysis.progressPercent.toInt()),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = appColors.safetyNetAccent,
@@ -505,17 +518,17 @@ private fun EmergencyHeroCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "0 mo",
+                            text = stringResource(R.string.ef_0_mo),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.72f),
                         )
                         Text(
-                            text = "3 mo (Halfway)",
+                            text = stringResource(R.string.ef_3_mo_half),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.72f),
                         )
                         Text(
-                            text = "${analysis.targetMonths} mo (Target)",
+                            text = stringResource(R.string.ef_n_mo_target, analysis.targetMonths),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.72f),
                         )
@@ -534,13 +547,16 @@ private fun EmergencyHeroCard(
                 ) {
                     Column {
                         Text(
-                            text = "${String.format("%.1f", analysis.coverageMonths)} Months of Living Expenses",
+                            text = stringResource(R.string.ef_months_living, formatMoney(analysis.coverageMonths, 1)),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                         )
                         Text(
-                            text = "Based on ${if (privacyMode) "••••••" else "$currencySymbol ${formatMoney(analysis.monthlyExpense, 0)}"}/mo spend",
+                            text = stringResource(
+                                R.string.ef_based_on_spend,
+                                if (privacyMode) "••••••" else "$currencySymbol ${formatMoney(analysis.monthlyExpense, 0)}",
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.72f),
                         )
@@ -550,7 +566,7 @@ private fun EmergencyHeroCard(
                         onClick = onConfigureClick,
                         colors = ButtonDefaults.textButtonColors(contentColor = appColors.safetyNetAccent),
                     ) {
-                        Text("Edit Target", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.ef_edit_target), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -583,12 +599,12 @@ private fun StorageBreakdownCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Storage Distribution",
+                    stringResource(R.string.ef_storage_dist_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "${breakdown.size} categories",
+                    pluralStringResource(R.plurals.ef_categories_count, breakdown.size, breakdown.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -632,7 +648,7 @@ private fun StorageBreakdownCard(
                                     .background(Color(android.graphics.Color.parseColor(item.colorHex)))
                             )
                             Text(
-                                text = "${item.icon} ${item.displayName}",
+                                text = "${item.icon} ${localizedStorageType(item.type)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -648,7 +664,7 @@ private fun StorageBreakdownCard(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "(${String.format("%.0f", item.percentage)}%)",
+                                text = "(${formatMoney(item.percentage, 0)}%)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -721,7 +737,7 @@ private fun AllocationCard(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                text = allocation.institution.ifBlank { meta.displayName },
+                                text = allocation.institution.ifBlank { localizedStorageType(allocation.storageType) },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.align(Alignment.CenterVertically),
@@ -733,7 +749,7 @@ private fun AllocationCard(
                                     modifier = Modifier.align(Alignment.CenterVertically),
                                 ) {
                                     Text(
-                                        text = "${allocation.returnRate}% p.a.",
+                                        text = stringResource(R.string.ef_rate_pa, allocation.returnRate.toString()),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = IncomeGreen,
@@ -750,14 +766,14 @@ private fun AllocationCard(
                 // More Menu
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Options")
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more_options))
                     }
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Deposit / Withdraw") },
+                            text = { Text(stringResource(R.string.ef_deposit_withdraw)) },
                             leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
                             onClick = soundClick {
                                 menuExpanded = false
@@ -765,7 +781,7 @@ private fun AllocationCard(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Edit Details") },
+                            text = { Text(stringResource(R.string.ef_edit_details)) },
                             leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                             onClick = soundClick {
                                 menuExpanded = false
@@ -773,7 +789,7 @@ private fun AllocationCard(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete Location", color = MaterialTheme.colorScheme.error) },
+                            text = { Text(stringResource(R.string.ef_delete_location), color = MaterialTheme.colorScheme.error) },
                             leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                             onClick = soundClick {
                                 menuExpanded = false
@@ -814,7 +830,7 @@ private fun AllocationCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "${String.format("%.1f", sharePercentage)}% of total fund",
+                        text = stringResource(R.string.ef_percent_of_total, formatMoney(sharePercentage, 1)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -827,7 +843,7 @@ private fun AllocationCard(
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Adjust Amount", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.ef_adjust_amount), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -839,7 +855,7 @@ private fun AllocationCard(
 // ─────────────────────────────────────────────────────────
 
 @Composable
-private fun LiquidityGuideCard(recommendation: String) {
+private fun LiquidityGuideCard(recommendation: UiText) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -855,7 +871,7 @@ private fun LiquidityGuideCard(recommendation: String) {
             ) {
                 Text("💡", fontSize = 20.sp)
                 Text(
-                    "The 3-Bucket Emergency Rule",
+                    stringResource(R.string.ef_rule_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -863,9 +879,7 @@ private fun LiquidityGuideCard(recommendation: String) {
             }
 
             Text(
-                text = "1. Immediate Access (1 mo): Bank savings or cash for same-day emergencies.\n" +
-                        "2. Quick Liquidity (2-3 mo): Liquid mutual funds with T+1 redemption.\n" +
-                        "3. Safety Yield (2-3 mo): High-yield Fixed Deposits or short-term bonds.",
+                text = stringResource(R.string.ef_rule_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 18.sp,
@@ -877,7 +891,7 @@ private fun LiquidityGuideCard(recommendation: String) {
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             ) {
                 Text(
-                    text = "🎯 Recommendation: $recommendation",
+                    text = stringResource(R.string.ef_recommendation, recommendation.asString()),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -900,6 +914,7 @@ private fun AddEditAllocationSheet(
     onDismiss: () -> Unit,
     onSave: (name: String, institution: String, type: String, amount: Double, returnRate: Double?, notes: String?, linkedAccountId: Long?) -> Unit,
 ) {
+    val context = LocalContext.current
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var institution by remember { mutableStateOf(initial?.institution ?: "") }
     var storageType by remember { mutableStateOf(initial?.storageType ?: "bank_savings") }
@@ -909,20 +924,20 @@ private fun AddEditAllocationSheet(
     var selectedAccountId by remember { mutableStateOf(initial?.linkedAccountId) }
 
     val storageTypes = listOf(
-        "bank_savings" to ("Bank Savings" to "🏦"),
-        "liquid_fund" to ("Liquid Mutual Fund" to "💧"),
-        "fixed_deposit" to ("Fixed Deposit / HYSA" to "📜"),
-        "cash" to ("Cash on Hand" to "💵"),
-        "other" to ("Other Reserve" to "🪙"),
+        "bank_savings" to R.string.ef_chip_bank_savings,
+        "liquid_fund" to R.string.ef_chip_liquid_fund,
+        "fixed_deposit" to R.string.ef_chip_fixed_deposit,
+        "cash" to R.string.ef_chip_cash,
+        "other" to R.string.ef_chip_other,
     )
 
     EditSheet(
-        title = if (initial == null) "Add Emergency Location" else "Edit Stored Location",
+        title = if (initial == null) stringResource(R.string.ef_sheet_add_title) else stringResource(R.string.ef_sheet_edit_title),
         onDismiss = onDismiss,
     ) { dismiss ->
         // Storage Type Chips
         Text(
-            "Storage Category",
+            stringResource(R.string.ef_storage_cat_label),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
         )
@@ -930,11 +945,11 @@ private fun AddEditAllocationSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            storageTypes.take(3).forEach { (typeKey, pair) ->
+            storageTypes.take(3).forEach { (typeKey, labelResId) ->
                 FilterChip(
                     selected = storageType == typeKey,
                     onClick = { storageType = typeKey },
-                    label = { Text("${pair.second} ${pair.first}") },
+                    label = { Text(stringResource(labelResId)) },
                     colors = FilterChipDefaults.filterChipColors(),
                 )
             }
@@ -943,11 +958,11 @@ private fun AddEditAllocationSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            storageTypes.drop(3).forEach { (typeKey, pair) ->
+            storageTypes.drop(3).forEach { (typeKey, labelResId) ->
                 FilterChip(
                     selected = storageType == typeKey,
                     onClick = { storageType = typeKey },
-                    label = { Text("${pair.second} ${pair.first}") },
+                    label = { Text(stringResource(labelResId)) },
                     colors = FilterChipDefaults.filterChipColors(),
                 )
             }
@@ -956,8 +971,8 @@ private fun AddEditAllocationSheet(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("Name / Account Nickname") },
-            placeholder = { Text("e.g. HDFC High Interest Savings") },
+            label = { Text(stringResource(R.string.ef_field_name)) },
+            placeholder = { Text(stringResource(R.string.ef_field_name_hint)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
@@ -965,8 +980,8 @@ private fun AddEditAllocationSheet(
         OutlinedTextField(
             value = institution,
             onValueChange = { institution = it },
-            label = { Text("Institution / Provider") },
-            placeholder = { Text("e.g. HDFC Bank, Vanguard, Physical Safe") },
+            label = { Text(stringResource(R.string.ef_field_institution)) },
+            placeholder = { Text(stringResource(R.string.ef_field_institution_hint)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
@@ -974,7 +989,7 @@ private fun AddEditAllocationSheet(
         OutlinedTextField(
             value = amountText,
             onValueChange = { amountText = it },
-            label = { Text("Amount Stored") },
+            label = { Text(stringResource(R.string.ef_field_amount)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
@@ -983,8 +998,8 @@ private fun AddEditAllocationSheet(
         OutlinedTextField(
             value = returnRateText,
             onValueChange = { returnRateText = it },
-            label = { Text("Annual Yield / Interest Rate % (Optional)") },
-            placeholder = { Text("e.g. 7.1") },
+            label = { Text(stringResource(R.string.ef_field_rate)) },
+            placeholder = { Text(stringResource(R.string.ef_field_rate_hint)) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
@@ -993,22 +1008,20 @@ private fun AddEditAllocationSheet(
         OutlinedTextField(
             value = notes,
             onValueChange = { notes = it },
-            label = { Text("Liquidity Notes / Instructions (Optional)") },
-            placeholder = { Text("e.g. Instant ATM access, T+1 redemption up to 50k") },
+            label = { Text(stringResource(R.string.ef_field_notes)) },
+            placeholder = { Text(stringResource(R.string.ef_field_notes_hint)) },
             modifier = Modifier.fillMaxWidth(),
             minLines = 2,
         )
 
         if (accounts.isNotEmpty()) {
-            val accountNames = listOf("None (Standalone)") + accounts.map { it.name }
-            val currentSelectedName = accounts.find { it.id == selectedAccountId }?.name ?: "None (Standalone)"
+            val noneOption = stringResource(R.string.common_none_standalone)
             DropdownField(
-                label = "Link to Account in App (Optional)",
-                options = accountNames,
-                selected = currentSelectedName,
-                onSelect = { selectedName ->
-                    selectedAccountId = accounts.find { it.name == selectedName }?.id
-                },
+                label = stringResource(R.string.ef_field_link_account),
+                options = listOf<Account?>(null) + accounts,
+                selected = accounts.find { it.id == selectedAccountId },
+                labelOf = { it?.let { acc -> DisplayNameMapper.accountName(context, acc.name) } ?: noneOption },
+                onSelect = { selectedAccountId = it?.id },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -1036,7 +1049,7 @@ private fun AddEditAllocationSheet(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium,
         ) {
-            Text(if (initial == null) "Save Location" else "Update Location", fontWeight = FontWeight.Bold)
+            Text(if (initial == null) stringResource(R.string.ef_save_location) else stringResource(R.string.ef_update_location), fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1057,11 +1070,11 @@ private fun QuickAdjustFundDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Adjust Balance: ${allocation.name}") },
+        title = { Text(stringResource(R.string.ef_adjust_title, allocation.name)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Current: $currencySymbol ${formatMoney(allocation.amount)}",
+                    text = stringResource(R.string.ef_adjust_current, currencySymbol, formatMoney(allocation.amount)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1073,14 +1086,14 @@ private fun QuickAdjustFundDialog(
                     FilterChip(
                         selected = isDeposit,
                         onClick = { isDeposit = true },
-                        label = { Text("+ Deposit") },
+                        label = { Text(stringResource(R.string.ef_deposit_chip)) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = IncomeGreen.copy(alpha = 0.2f)),
                         modifier = Modifier.weight(1f),
                     )
                     FilterChip(
                         selected = !isDeposit,
                         onClick = { isDeposit = false },
-                        label = { Text("- Withdraw") },
+                        label = { Text(stringResource(R.string.ef_withdraw_chip)) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.errorContainer),
                         modifier = Modifier.weight(1f),
                     )
@@ -1089,7 +1102,7 @@ private fun QuickAdjustFundDialog(
                 OutlinedTextField(
                     value = deltaText,
                     onValueChange = { deltaText = it },
-                    label = { Text(if (isDeposit) "Deposit Amount" else "Withdrawal Amount") },
+                    label = { Text(if (isDeposit) stringResource(R.string.ef_deposit_amount) else stringResource(R.string.ef_withdraw_amount)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -1104,7 +1117,7 @@ private fun QuickAdjustFundDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "New Balance: $currencySymbol ${formatMoney(resultingAmount)}",
+                        text = stringResource(R.string.ef_new_balance, currencySymbol, formatMoney(resultingAmount)),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(10.dp),
@@ -1122,12 +1135,12 @@ private fun QuickAdjustFundDialog(
                     }
                 }
             ) {
-                Text("Confirm")
+                Text(stringResource(R.string.ef_confirm_btn))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.action_cancel))
             }
         },
     )
@@ -1156,11 +1169,11 @@ private fun TargetConfigDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Emergency Target Settings") },
+        title = { Text(stringResource(R.string.ef_target_settings_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
-                    text = "Select how many months of living expenses you want to protect:",
+                    text = stringResource(R.string.ef_target_settings_prompt),
                     style = MaterialTheme.typography.bodyMedium,
                 )
 
@@ -1175,7 +1188,7 @@ private fun TargetConfigDialog(
                                 selectedMonths = m
                                 useManualTarget = false
                             },
-                            label = { Text("$m Months") },
+                            label = { Text(stringResource(R.string.ef_n_months, m)) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1184,9 +1197,9 @@ private fun TargetConfigDialog(
                 OutlinedTextField(
                     value = expenseOverrideText,
                     onValueChange = { expenseOverrideText = it },
-                    label = { Text("Monthly Expense Benchmark") },
-                    placeholder = { Text("Auto-calculated: $currencySymbol ${formatMoney(monthlyExpenseCalculated, 0)}") },
-                    supportingText = { Text("Leave blank to auto-detect from your monthly transactions") },
+                    label = { Text(stringResource(R.string.ef_monthly_benchmark)) },
+                    placeholder = { Text(stringResource(R.string.ef_auto_calculated, currencySymbol, formatMoney(monthlyExpenseCalculated, 0))) },
+                    supportingText = { Text(stringResource(R.string.ef_blank_auto_hint)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -1198,8 +1211,8 @@ private fun TargetConfigDialog(
                         manualTargetText = it
                         useManualTarget = it.isNotBlank()
                     },
-                    label = { Text("Or Fixed Target Amount (Optional)") },
-                    placeholder = { Text("e.g. 300000") },
+                    label = { Text(stringResource(R.string.ef_fixed_target)) },
+                    placeholder = { Text(stringResource(R.string.ef_fixed_target_hint)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -1219,12 +1232,12 @@ private fun TargetConfigDialog(
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Resulting Target Goal:",
+                            text = stringResource(R.string.ef_resulting_target),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "$currencySymbol ${formatMoney(targetPreview, 0)} (${selectedMonths} months runway)",
+                            text = stringResource(R.string.ef_months_runway, currencySymbol, formatMoney(targetPreview, 0), selectedMonths),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -1241,12 +1254,12 @@ private fun TargetConfigDialog(
                     onSave(selectedMonths, customTarget, overrideExpense)
                 }
             ) {
-                Text("Save Target")
+                Text(stringResource(R.string.ef_save_target))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.action_cancel))
             }
         },
     )

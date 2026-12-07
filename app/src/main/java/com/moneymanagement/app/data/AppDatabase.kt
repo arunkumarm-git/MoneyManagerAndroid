@@ -23,7 +23,7 @@ import androidx.room.migration.Migration
         FrameworkBucket::class,
         CategoryBucketMapping::class,
     ],
-    version = 8,
+    version = 12,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -299,6 +299,57 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `transactions` ADD COLUMN `tags` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sms_inbox` ADD COLUMN `suggestedCreditCardId` INTEGER")
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sms_inbox` ADD COLUMN `suggestedTags` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    INSERT INTO categories (name, type, monthlyBudget, createdAt)
+                    SELECT 'Debt', 'expense', NULL, COALESCE(datetime('now'), '')
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM categories
+                        WHERE LOWER(TRIM(name)) = 'debt' AND LOWER(type) = 'expense'
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    UPDATE transactions
+                    SET categoryId = (
+                        SELECT id FROM categories
+                        WHERE LOWER(TRIM(name)) = 'debt' AND LOWER(type) = 'expense'
+                        ORDER BY id ASC LIMIT 1
+                    )
+                    WHERE LOWER(type) = 'expense'
+                      AND (',' || LOWER(REPLACE(tags, ' ', '')) || ',') LIKE '%,debt,%'
+                      AND (
+                          categoryId IS NULL
+                          OR categoryId IN (
+                              SELECT id FROM categories WHERE LOWER(TRIM(name)) IN ('other', 'others')
+                          )
+                      )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -306,7 +357,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "money_manager.db",
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .fallbackToDestructiveMigration()
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {

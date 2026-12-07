@@ -80,6 +80,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -87,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.CategoryTotal
 import com.moneymanagement.app.data.FrameworkPeriodMix
@@ -96,6 +99,7 @@ import com.moneymanagement.app.data.SmartInsight
 import com.moneymanagement.app.data.TimeRangePreset
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.ProPausedBanner
@@ -108,8 +112,15 @@ import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoney
+import com.moneymanagement.app.ui.common.labelRes
+import com.moneymanagement.app.ui.common.localizedAccountName
+import com.moneymanagement.app.ui.common.localizedBucketName
+import com.moneymanagement.app.ui.common.localizedCategoryName
+import com.moneymanagement.app.ui.common.localizedFrameworkName
+import com.moneymanagement.app.ui.common.localizedRelativeDateLabel
+import com.moneymanagement.app.ui.common.localizedTransactionItemDate
+import com.moneymanagement.app.ui.common.localizedTransactionType
 import com.moneymanagement.app.ui.common.parseHexColor
-import com.moneymanagement.app.ui.common.relativeDateLabel
 import com.moneymanagement.app.ui.common.signedAmountText
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.theme.AmberWarning
@@ -118,7 +129,6 @@ import com.moneymanagement.app.ui.theme.IncomeGreen
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -155,14 +165,14 @@ fun ReportsScreen(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        "Reports & Analytics",
+                        stringResource(R.string.reports_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                 },
                 actions = {
                     IconButton(onClick = soundClick { showSearchRow = !showSearchRow }) {
-                        Icon(Icons.Filled.Search, contentDescription = "Search transactions")
+                        Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.txns_search_cd))
                     }
                 },
             )
@@ -210,11 +220,12 @@ fun ReportsScreen(
                                     }
                                 },
                                 label = {
+                                    val presetLabel = stringResource(preset.labelRes)
                                     Text(
                                         if (!entitlement.hasProAccess && preset != TimeRangePreset.THIS_MONTH) {
-                                            "${preset.displayName} · Pro"
+                                            stringResource(R.string.reports_preset_pro, presetLabel)
                                         } else {
-                                            preset.displayName
+                                            presetLabel
                                         }
                                     )
                                 },
@@ -244,7 +255,7 @@ fun ReportsScreen(
                                         }
                                     }
                                 ) {
-                                    Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month")
+                                    Icon(Icons.Filled.ChevronLeft, contentDescription = stringResource(R.string.reports_prev_month_cd))
                                 }
                                 Text(
                                     "${monthName(state.viewMonth)} ${state.viewYear}",
@@ -260,14 +271,20 @@ fun ReportsScreen(
                                         }
                                     }
                                 ) {
-                                    Icon(Icons.Filled.ChevronRight, contentDescription = "Next month")
+                                    Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.reports_next_month_cd))
                                 }
                             }
                         }
                     } else {
                         // Date Range Subtitle
                         Text(
-                            text = "${state.startDate} to ${state.endDate} (${state.metrics.daysCount} days)",
+                            text = pluralStringResource(
+                                R.plurals.reports_date_range_summary,
+                                state.metrics.daysCount,
+                                localizedTransactionItemDate(state.startDate),
+                                localizedTransactionItemDate(state.endDate),
+                                state.metrics.daysCount,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, start = 4.dp),
@@ -285,12 +302,12 @@ fun ReportsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
-                        placeholder = { Text("Search transactions, notes, merchants...") },
+                        placeholder = { Text(stringResource(R.string.reports_search_placeholder)) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         trailingIcon = {
                             if (state.searchQuery.isNotEmpty()) {
                                 IconButton(onClick = soundClick { viewModel.setSearchQuery("") }) {
-                                    Icon(Icons.Filled.Clear, contentDescription = "Clear")
+                                    Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.reports_clear_cd))
                                 }
                             }
                         },
@@ -311,11 +328,15 @@ fun ReportsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // Type Filter
-                    listOf(null to "All Types", "expense" to "Expenses", "income" to "Income").forEach { (type, label) ->
+                    listOf(
+                        null to R.string.reports_all_types,
+                        "expense" to R.string.reports_expenses,
+                        "income" to R.string.type_income,
+                    ).forEach { (type, labelResId) ->
                         FilterChip(
                             selected = state.selectedType == type,
                             onClick = soundClick { viewModel.setTypeFilter(type) },
-                            label = { Text(label) },
+                            label = { Text(stringResource(labelResId)) },
                         )
                     }
 
@@ -326,7 +347,7 @@ fun ReportsScreen(
                             onClick = soundClick { showAccountMenu = true },
                             label = {
                                 val selectedAcc = state.accounts.find { it.id == state.selectedAccountId }
-                                Text(selectedAcc?.name ?: "All Accounts")
+                                Text(selectedAcc?.name?.let { localizedAccountName(it) } ?: stringResource(R.string.reports_all_accounts))
                             },
                         )
                         DropdownMenu(
@@ -334,7 +355,7 @@ fun ReportsScreen(
                             onDismissRequest = { showAccountMenu = false },
                         ) {
                             DropdownMenuItem(
-                                text = { Text("All Accounts") },
+                                text = { Text(stringResource(R.string.reports_all_accounts)) },
                                 onClick = soundClick {
                                     viewModel.setAccountFilter(null)
                                     showAccountMenu = false
@@ -342,7 +363,7 @@ fun ReportsScreen(
                             )
                             state.accounts.forEach { acc ->
                                 DropdownMenuItem(
-                                    text = { Text(acc.name) },
+                                    text = { Text(localizedAccountName(acc.name)) },
                                     onClick = soundClick {
                                         viewModel.setAccountFilter(acc.id)
                                         showAccountMenu = false
@@ -359,7 +380,7 @@ fun ReportsScreen(
                             onClick = soundClick { showCategoryMenu = true },
                             label = {
                                 val selectedCat = state.categories.find { it.id == state.selectedCategoryId }
-                                Text(selectedCat?.name ?: "All Categories")
+                                Text(selectedCat?.name?.let { localizedCategoryName(it) } ?: stringResource(R.string.txns_filter_all_categories))
                             },
                         )
                         DropdownMenu(
@@ -367,7 +388,7 @@ fun ReportsScreen(
                             onDismissRequest = { showCategoryMenu = false },
                         ) {
                             DropdownMenuItem(
-                                text = { Text("All Categories") },
+                                text = { Text(stringResource(R.string.txns_filter_all_categories)) },
                                 onClick = soundClick {
                                     viewModel.setCategoryFilter(null)
                                     showCategoryMenu = false
@@ -375,7 +396,7 @@ fun ReportsScreen(
                             )
                             state.categories.forEach { cat ->
                                 DropdownMenuItem(
-                                    text = { Text(cat.name) },
+                                    text = { Text(localizedCategoryName(cat.name)) },
                                     onClick = soundClick {
                                         viewModel.setCategoryFilter(cat.id)
                                         showCategoryMenu = false
@@ -393,10 +414,10 @@ fun ReportsScreen(
                             label = {
                                 Text(
                                     when (state.sortBy) {
-                                        "amount_desc" -> "Highest Amount"
-                                        "amount_asc" -> "Lowest Amount"
-                                        "date_asc" -> "Oldest First"
-                                        else -> "Sort"
+                                        "amount_desc" -> stringResource(R.string.sort_highest_amount)
+                                        "amount_asc" -> stringResource(R.string.sort_lowest_amount)
+                                        "date_asc" -> stringResource(R.string.sort_oldest_first)
+                                        else -> stringResource(R.string.reports_sort_chip)
                                     }
                                 )
                             },
@@ -406,28 +427,28 @@ fun ReportsScreen(
                             onDismissRequest = { showSortMenu = false },
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Newest Date") },
+                                text = { Text(stringResource(R.string.reports_sort_newest_date)) },
                                 onClick = soundClick {
                                     viewModel.setSortBy("date_desc")
                                     showSortMenu = false
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Highest Amount") },
+                                text = { Text(stringResource(R.string.sort_highest_amount)) },
                                 onClick = soundClick {
                                     viewModel.setSortBy("amount_desc")
                                     showSortMenu = false
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Lowest Amount") },
+                                text = { Text(stringResource(R.string.sort_lowest_amount)) },
                                 onClick = soundClick {
                                     viewModel.setSortBy("amount_asc")
                                     showSortMenu = false
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Oldest Date") },
+                                text = { Text(stringResource(R.string.reports_sort_oldest_date)) },
                                 onClick = soundClick {
                                     viewModel.setSortBy("date_asc")
                                     showSortMenu = false
@@ -439,7 +460,7 @@ fun ReportsScreen(
                     // Clear Filters Button if any active
                     if (state.selectedType != null || state.selectedAccountId != null || state.selectedCategoryId != null || state.searchQuery.isNotEmpty()) {
                         TextButton(onClick = soundClick { viewModel.resetFilters() }) {
-                            Text("Reset", style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.common_reset), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -461,7 +482,7 @@ fun ReportsScreen(
                 item {
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         SectionHeader(
-                            title = "Smart Insights",
+                            title = stringResource(R.string.reports_smart_insights),
                             trailing = {
                                 Icon(
                                     Icons.Filled.Lightbulb,
@@ -488,8 +509,8 @@ fun ReportsScreen(
             item {
                 if (!entitlement.hasProAccess) {
                     ProPausedBanner(
-                        title = "6-Month Cash Flow Trends · Pro",
-                        subtitle = "Current month reports stay free. Unlock Pro for 6-month trend charts & historical months.",
+                        title = stringResource(R.string.reports_trends_pro_title),
+                        subtitle = stringResource(R.string.reports_trends_pro_sub),
                         onUnlockClick = { launchPaywall(ProFeatureHighlight.REPORTS) },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -508,7 +529,7 @@ fun ReportsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "Cash Flow Trend",
+                                    stringResource(R.string.reports_cash_flow_trend),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -516,12 +537,12 @@ fun ReportsScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(modifier = Modifier.size(8.dp).background(IncomeGreen, CircleShape))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Income", style = MaterialTheme.typography.labelSmall)
+                                        Text(stringResource(R.string.type_income), style = MaterialTheme.typography.labelSmall)
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(modifier = Modifier.size(8.dp).background(ExpenseRed, CircleShape))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Expense", style = MaterialTheme.typography.labelSmall)
+                                        Text(stringResource(R.string.type_expense), style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -557,7 +578,7 @@ fun ReportsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "Category Breakdown",
+                                stringResource(R.string.reports_cat_breakdown),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -565,12 +586,12 @@ fun ReportsScreen(
                                 FilterChip(
                                     selected = chartTab == 0,
                                     onClick = soundClick { chartTab = 0 },
-                                    label = { Text("Expenses", style = MaterialTheme.typography.labelSmall) },
+                                    label = { Text(stringResource(R.string.reports_expenses), style = MaterialTheme.typography.labelSmall) },
                                 )
                                 FilterChip(
                                     selected = chartTab == 1,
                                     onClick = soundClick { chartTab = 1 },
-                                    label = { Text("Income", style = MaterialTheme.typography.labelSmall) },
+                                    label = { Text(stringResource(R.string.type_income), style = MaterialTheme.typography.labelSmall) },
                                 )
                             }
                         }
@@ -579,12 +600,15 @@ fun ReportsScreen(
                         if (activeBreakdown.isEmpty()) {
                             EmptyState(
                                 icon = Icons.Filled.PieChart,
-                                title = "No data recorded",
-                                subtitle = "No ${if (chartTab == 0) "expenses" else "income"} recorded for this period.",
+                                title = stringResource(R.string.reports_no_data_title),
+                                subtitle = stringResource(
+                                    if (chartTab == 0) R.string.reports_no_expenses_sub else R.string.reports_no_income_sub
+                                ),
                                 modifier = Modifier.padding(vertical = 12.dp),
                             )
                         } else {
                             val total = activeBreakdown.sumOf { it.total }
+                            val topLegend = activeBreakdown.take(5)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -597,15 +621,15 @@ fun ReportsScreen(
                                     data = activeBreakdown,
                                     modifier = Modifier.weight(0.52f).fillMaxSize(),
                                     centerLabel = "$currencySymbol${formatMoney(total, 0)}",
-                                    centerSubLabel = if (chartTab == 0) "Expenses" else "Income",
+                                    centerSubLabel = stringResource(if (chartTab == 0) R.string.reports_expenses else R.string.type_income),
                                 )
                                 ChartLegend(
-                                    entries = activeBreakdown.take(5).map {
-                                        it.name to "$currencySymbol${formatMoney(it.total, 0)} (${(it.total / total * 100).let { p -> "%.0f".format(p) }}%)"
+                                    entries = topLegend.map {
+                                        localizedCategoryName(it.name) to "$currencySymbol${formatMoney(it.total, 0)} (${formatMoney(it.total / total * 100, 0)}%)"
                                     },
                                     modifier = Modifier.weight(0.48f),
-                                    onItemClick = { categoryName ->
-                                        drilldownCategory = categoryName
+                                    onIndexClick = { idx ->
+                                        drilldownCategory = topLegend[idx].name
                                     },
                                 )
                             }
@@ -630,12 +654,12 @@ fun ReportsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "Top Spending Categories",
+                                    stringResource(R.string.reports_top_spending_cats),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    "Tap to view entries",
+                                    stringResource(R.string.reports_tap_to_view),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -662,12 +686,12 @@ fun ReportsScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                "Spending by Day of Week",
+                                stringResource(R.string.reports_day_of_week_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                "See which days of the week you spend the most",
+                                stringResource(R.string.reports_day_of_week_sub),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -692,7 +716,7 @@ fun ReportsScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                "Top Merchants & Payees",
+                                stringResource(R.string.reports_top_merchants),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -720,8 +744,12 @@ fun ReportsScreen(
                                                 )
                                             }
                                             Column(modifier = Modifier.padding(start = 10.dp)) {
-                                                Text(m.merchantName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                                Text("${m.count} payments", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(m.merchantUi.asString(), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                                Text(
+                                                    pluralStringResource(R.plurals.insight_payments_count, m.count, m.count),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
                                             }
                                         }
                                         Text(
@@ -751,7 +779,7 @@ fun ReportsScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                "Account Utilization",
+                                stringResource(R.string.reports_account_utilization),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -787,13 +815,13 @@ fun ReportsScreen(
                     shape = MaterialTheme.shapes.medium,
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Monthly Budget Health", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.reports_monthly_budget_health), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         val budgeted = state.budgetStatus.filter { it.budget != null }
                         if (budgeted.isEmpty()) {
                             EmptyState(
                                 icon = Icons.Filled.PieChart,
-                                title = "No budgets configured",
-                                subtitle = "Set category spending limits in the Categories tab to track monthly health.",
+                                title = stringResource(R.string.reports_no_budgets_title),
+                                subtitle = stringResource(R.string.reports_no_budgets_sub),
                             )
                         } else {
                             Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -806,7 +834,7 @@ fun ReportsScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                         ) {
-                                            Text(s.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                            Text(localizedCategoryName(s.name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                             Text(
                                                 "$currencySymbol${formatMoney(s.spent, 0)} / $currencySymbol${formatMoney(budget, 0)}",
                                                 color = if (over) ExpenseRed else MaterialTheme.colorScheme.onSurface,
@@ -836,11 +864,11 @@ fun ReportsScreen(
             item {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     SectionHeader(
-                        title = "Transactions (${state.filteredTransactions.size})",
+                        title = stringResource(R.string.reports_txns_header, state.filteredTransactions.size),
                         trailing = {
                             if (state.filteredTransactions.isNotEmpty()) {
                                 Text(
-                                    "Total: $currencySymbol${formatMoney(totalFilteredExpense, 0)}",
+                                    stringResource(R.string.reports_total_expense, currencySymbol, formatMoney(totalFilteredExpense, 0)),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -854,8 +882,8 @@ fun ReportsScreen(
                 item {
                     EmptyState(
                         icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                        title = "No transactions found",
-                        subtitle = "No transactions match your currently active filters and date range.",
+                        title = stringResource(R.string.reports_no_txns_title),
+                        subtitle = stringResource(R.string.reports_no_txns_sub),
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
@@ -878,14 +906,19 @@ fun ReportsScreen(
                         ) {
                             TransactionTypeAvatar(row.txn.type)
                             Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+                                val catLabel = row.categoryName?.let { localizedCategoryName(it) }
+                                    ?: localizedTransactionType(row.txn.type)
+                                val accLabel = row.accountName?.let { localizedAccountName(it) }
+                                    ?: stringResource(R.string.recurring_account_fallback)
                                 Text(
-                                    text = (row.categoryName ?: row.txn.type.replaceFirstChar { it.uppercase() }) + " · " + (row.accountName ?: "Account"),
+                                    text = "$catLabel · $accLabel",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 val note = row.txn.note ?: ""
+                                val dateDisplay = localizedTransactionItemDate(row.txn.txnDate)
                                 Text(
-                                    text = if (note.isNotBlank()) "$note · ${row.txn.txnDate}" else row.txn.txnDate,
+                                    text = if (note.isNotBlank()) "$note · $dateDisplay" else dateDisplay,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -913,6 +946,7 @@ fun ReportsScreen(
             row.categoryName.equals(categoryName, ignoreCase = true)
         }
         val totalSpent = filteredTxns.sumOf { it.txn.amount }
+        val localizedDrilldownName = localizedCategoryName(categoryName)
 
         EditSheet(onDismiss = { drilldownCategory = null }) {
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
@@ -923,12 +957,12 @@ fun ReportsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = categoryName,
+                            text = localizedDrilldownName,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "${state.startDate} to ${state.endDate}",
+                            text = "${localizedTransactionItemDate(state.startDate)} – ${localizedTransactionItemDate(state.endDate)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -946,8 +980,8 @@ fun ReportsScreen(
                 if (filteredTxns.isEmpty()) {
                     EmptyState(
                         icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                        title = "No transactions found",
-                        subtitle = "No entries found for $categoryName in this timeframe.",
+                        title = stringResource(R.string.reports_no_txns_title),
+                        subtitle = stringResource(R.string.reports_drilldown_empty_sub, localizedDrilldownName),
                     )
                 } else {
                     LazyColumn(
@@ -971,8 +1005,9 @@ fun ReportsScreen(
                                 ) {
                                     TransactionTypeAvatar(row.txn.type)
                                     Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
+                                        val localizedAcc = row.accountName?.let { localizedAccountName(it) } ?: ""
                                         Text(
-                                            relativeDateLabel(row.txn.txnDate) + " · " + (row.accountName ?: ""),
+                                            localizedRelativeDateLabel(row.txn.txnDate) + " · " + localizedAcc,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
                                         )
@@ -1006,20 +1041,20 @@ fun ReportsScreen(
 
         AlertDialog(
             onDismissRequest = { showCustomDateDialog = false },
-            title = { Text("Custom Date Range") },
+            title = { Text(stringResource(R.string.reports_custom_range_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = startInput,
                         onValueChange = { startInput = it },
-                        label = { Text("Start Date (YYYY-MM-DD)") },
+                        label = { Text(stringResource(R.string.reports_start_date)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = endInput,
                         onValueChange = { endInput = it },
-                        label = { Text("End Date (YYYY-MM-DD)") },
+                        label = { Text(stringResource(R.string.reports_end_date)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -1034,12 +1069,12 @@ fun ReportsScreen(
                         }
                     }
                 ) {
-                    Text("Apply Range")
+                    Text(stringResource(R.string.reports_apply_range))
                 }
             },
             dismissButton = {
                 TextButton(onClick = soundClick { showCustomDateDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -1080,7 +1115,7 @@ private fun KeyMetricsScorecard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Total Expense", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.reports_total_expense_card), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Icon(Icons.Filled.ArrowDownward, contentDescription = null, tint = ExpenseRed, modifier = Modifier.size(16.dp))
                     }
                     Text(
@@ -1091,8 +1126,9 @@ private fun KeyMetricsScorecard(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     if (expChange != null) {
+                        val deltaStr = "${if (expChange >= 0) "+" else ""}${formatMoney(expChange, 0)}"
                         Text(
-                            text = "${if (expChange >= 0) "+" else ""}${"%.0f".format(expChange)}% vs last period",
+                            text = stringResource(R.string.reports_vs_last_period, deltaStr),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (expChange > 0) ExpenseRed else IncomeGreen,
                             fontWeight = FontWeight.Medium,
@@ -1116,7 +1152,7 @@ private fun KeyMetricsScorecard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Total Income", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.reports_total_income_card), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Icon(Icons.Filled.ArrowUpward, contentDescription = null, tint = IncomeGreen, modifier = Modifier.size(16.dp))
                     }
                     Text(
@@ -1127,8 +1163,9 @@ private fun KeyMetricsScorecard(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     if (incChange != null) {
+                        val deltaStr = "${if (incChange >= 0) "+" else ""}${formatMoney(incChange, 0)}"
                         Text(
-                            text = "${if (incChange >= 0) "+" else ""}${"%.0f".format(incChange)}% vs last period",
+                            text = stringResource(R.string.reports_vs_last_period, deltaStr),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (incChange >= 0) IncomeGreen else ExpenseRed,
                             fontWeight = FontWeight.Medium,
@@ -1158,7 +1195,7 @@ private fun KeyMetricsScorecard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("Net Savings", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.reports_net_savings), style = MaterialTheme.typography.labelMedium)
                     Text(
                         "$currencySymbol${formatMoney(metrics.netSavings, 0)}",
                         style = MaterialTheme.typography.titleMedium,
@@ -1167,9 +1204,9 @@ private fun KeyMetricsScorecard(
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Savings Rate", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.reports_savings_rate), style = MaterialTheme.typography.labelMedium)
                     Text(
-                        "${"%.1f".format(metrics.savingsRatePct)}%",
+                        "${formatMoney(metrics.savingsRatePct, 1)}%",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (metrics.savingsRatePct >= 20) IncomeGreen else MaterialTheme.colorScheme.onSurface,
@@ -1184,22 +1221,22 @@ private fun KeyMetricsScorecard(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             QuickMetricItem(
-                label = "Daily Avg",
+                label = stringResource(R.string.reports_daily_avg),
                 value = "$currencySymbol${formatMoney(metrics.dailyAverageSpend, 0)}",
                 modifier = Modifier.weight(1f),
             )
             QuickMetricItem(
-                label = "Transactions",
+                label = stringResource(R.string.reports_transactions_col),
                 value = "${metrics.transactionCount}",
                 modifier = Modifier.weight(1f),
             )
             QuickMetricItem(
-                label = "Avg Spend",
+                label = stringResource(R.string.reports_avg_spend),
                 value = "$currencySymbol${formatMoney(metrics.averageTransactionAmount, 0)}",
                 modifier = Modifier.weight(1f),
             )
             QuickMetricItem(
-                label = "Top Single",
+                label = stringResource(R.string.reports_top_single),
                 value = "$currencySymbol${formatMoney(metrics.largestExpense, 0)}",
                 modifier = Modifier.weight(1f),
             )
@@ -1242,7 +1279,7 @@ private fun SmartInsightCard(insight: SmartInsight) {
                 Text(insight.icon, style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = insight.title,
+                    text = insight.titleUi.asString(),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = when (insight.type) {
@@ -1256,7 +1293,7 @@ private fun SmartInsightCard(insight: SmartInsight) {
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = insight.description,
+                text = insight.descriptionUi.asString(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 3,
@@ -1267,7 +1304,7 @@ private fun SmartInsightCard(insight: SmartInsight) {
 }
 
 private fun monthName(month: Int): String =
-    Month.of(month).getDisplayName(TextStyle.FULL, Locale.getDefault())
+    Month.of(month).getDisplayName(TextStyle.FULL, LocaleHelper.currentLocale())
 
 @Composable
 private fun FrameworkMixComparisonCard(
@@ -1291,23 +1328,21 @@ private fun FrameworkMixComparisonCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${mix.framework.name} · Target vs Actual",
+                        text = stringResource(R.string.reports_target_vs_actual, localizedFrameworkName(mix.framework)),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = if (mix.usesExpenseDenominator) {
-                            "Share of period spending (no income in range)"
-                        } else {
-                            "Share of period income"
-                        },
+                        text = stringResource(
+                            if (mix.usesExpenseDenominator) R.string.reports_share_spending else R.string.reports_share_income
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (onNavigateToFramework != null) {
                     TextButton(onClick = soundClick(onNavigateToFramework)) {
-                        Text("Planner →")
+                        Text(stringResource(R.string.categories_planner_link))
                     }
                 }
             }
@@ -1338,13 +1373,19 @@ private fun FrameworkMixComparisonCard(
                                     .background(baseColor),
                             )
                             Text(
-                                text = row.bucket.name,
+                                text = localizedBucketName(row.bucket),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
                         Text(
-                            text = "${row.actualPercent.toInt()}% actual · ${row.targetPercent.toInt()}% target ($currencySymbol${formatMoney(row.actualAmount, 0)})",
+                            text = stringResource(
+                                R.string.reports_bucket_mix_stats,
+                                row.actualPercent.toInt(),
+                                row.targetPercent.toInt(),
+                                currencySymbol,
+                                formatMoney(row.actualAmount, 0),
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1375,7 +1416,7 @@ private fun FrameworkMixComparisonCard(
 
             if (mix.unmappedExpense > 0.0) {
                 Text(
-                    text = "Uncategorized / unmapped spending: $currencySymbol${formatMoney(mix.unmappedExpense, 0)}",
+                    text = stringResource(R.string.reports_unmapped_spend, currencySymbol, formatMoney(mix.unmappedExpense, 0)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

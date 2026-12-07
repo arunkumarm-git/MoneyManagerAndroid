@@ -67,16 +67,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Debt
 import com.moneymanagement.app.data.DebtPayoffStrategy
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.StrategyComparison
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.common.DisplayNameMapper
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.ProPausedBanner
@@ -88,7 +92,12 @@ import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
 import com.moneymanagement.app.ui.common.TypeSegmentedControl
 import com.moneymanagement.app.ui.common.formatMoney
+import com.moneymanagement.app.ui.common.labelRes
+import com.moneymanagement.app.ui.common.localizedDebtType
 import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.common.taglineRes
+import com.moneymanagement.app.ui.common.whatItDoesRes
+import com.moneymanagement.app.ui.common.whyUsefulRes
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import com.moneymanagement.app.ui.theme.IncomeGreenContainer
@@ -141,10 +150,10 @@ fun DebtPayoffScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Debt Payoff Planner") },
+                title = { Text(stringResource(R.string.debt_title)) },
                 navigationIcon = {
                     IconButton(onClick = soundClick(onBack)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
@@ -152,13 +161,17 @@ fun DebtPayoffScreen(
                         onClick = soundClick {
                             gateDebtAction {
                                 viewModel.syncFromCreditCards { count ->
-                                    val msg = if (count > 0) "Synced $count cards into debt planner!" else "Credit cards are already in sync."
+                                    val msg = if (count > 0) {
+                                        context.resources.getQuantityString(R.plurals.debt_synced_count, count, count)
+                                    } else {
+                                        context.getString(R.string.debt_already_in_sync)
+                                    }
                                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
                     ) {
-                        Icon(Icons.Filled.Sync, contentDescription = "Sync Cards")
+                        Icon(Icons.Filled.Sync, contentDescription = stringResource(R.string.debt_sync_cards_cd))
                     }
                 },
             )
@@ -167,7 +180,7 @@ fun DebtPayoffScreen(
             ExtendedFloatingActionButton(
                 onClick = soundClick { gateDebtAction { showAddDialog = true } },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add Debt / Loan") },
+                text = { Text(stringResource(R.string.debt_add_loan_cta)) },
             )
         },
     ) { innerPadding ->
@@ -192,15 +205,15 @@ fun DebtPayoffScreen(
                 ) {
                     if (!entitlement.hasProAccess) {
                         ProPausedBanner(
-                            title = "Debt Payoff Planner · Pro",
-                            subtitle = "Compare Avalanche vs. Snowball payoff timelines and sync credit cards with Aura Pro.",
+                            title = stringResource(R.string.debt_pro_banner_title),
+                            subtitle = stringResource(R.string.debt_pro_banner_sub),
                             onUnlockClick = { launchPaywall(ProFeatureHighlight.DEBT_PAYOFF) },
                         )
                     }
                     EmptyState(
                         icon = Icons.Filled.MoneyOff,
-                        title = "No Debts Tracked",
-                        subtitle = "Track credit card balances and personal loans, or import your tracked credit cards to simulate your fastest debt-free date.",
+                        title = stringResource(R.string.debt_empty_title),
+                        subtitle = stringResource(R.string.debt_empty_sub),
                     )
                     StrategyGuideCard(selectedStrategy = null)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -208,7 +221,11 @@ fun DebtPayoffScreen(
                             onClick = soundClick {
                                 gateDebtAction {
                                     viewModel.syncFromCreditCards { count ->
-                                        val msg = if (count > 0) "Imported $count cards!" else "No credit cards with positive balance found."
+                                        val msg = if (count > 0) {
+                                            context.resources.getQuantityString(R.plurals.debt_imported_count, count, count)
+                                        } else {
+                                            context.getString(R.string.debt_none_positive)
+                                        }
                                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                     }
                                 }
@@ -216,7 +233,7 @@ fun DebtPayoffScreen(
                         ) {
                             Icon(Icons.Filled.CreditCard, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Import from Credit Cards")
+                            Text(stringResource(R.string.debt_import_cta))
                         }
                     }
                 }
@@ -232,8 +249,8 @@ fun DebtPayoffScreen(
                 if (!entitlement.hasProAccess) {
                     item {
                         ProPausedBanner(
-                            title = "Debt Payoff Planner Read-Only",
-                            subtitle = "Your tracked debts stay visible. Unlock Pro to edit debts, sync cards, or adjust payoff sliders.",
+                            title = stringResource(R.string.debt_paused_title),
+                            subtitle = stringResource(R.string.debt_paused_sub),
                             onUnlockClick = { launchPaywall(ProFeatureHighlight.DEBT_PAYOFF) },
                         )
                     }
@@ -249,8 +266,8 @@ fun DebtPayoffScreen(
                             }
                         },
                         labels = mapOf(
-                            "avalanche" to "⚡ Avalanche",
-                            "snowball" to "⛄ Snowball",
+                            "avalanche" to stringResource(R.string.debt_tab_avalanche),
+                            "snowball" to stringResource(R.string.debt_tab_snowball),
                         ),
                     )
                 }
@@ -300,7 +317,7 @@ fun DebtPayoffScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Your Debts & Loans (${debts.size})",
+                            text = stringResource(R.string.debt_your_debts_header, debts.size),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
@@ -308,7 +325,11 @@ fun DebtPayoffScreen(
                             onClick = soundClick {
                                 gateDebtAction {
                                     viewModel.syncFromCreditCards { count ->
-                                        val msg = if (count > 0) "Synced $count cards!" else "All cards already up to date."
+                                        val msg = if (count > 0) {
+                                            context.resources.getQuantityString(R.plurals.debt_synced_short, count, count)
+                                        } else {
+                                            context.getString(R.string.debt_all_synced)
+                                        }
                                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                     }
                                 }
@@ -316,7 +337,7 @@ fun DebtPayoffScreen(
                         ) {
                             Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Sync Cards")
+                            Text(stringResource(R.string.debt_sync_cta))
                         }
                     }
                 }
@@ -345,7 +366,7 @@ fun DebtPayoffScreen(
             onSave = { name, type, balance, apr, minPay, color ->
                 viewModel.addDebt(name, type, balance, apr, minPay, color)
                 showAddDialog = false
-                Toast.makeText(context, "Debt added to planner", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.debt_added_toast), Toast.LENGTH_SHORT).show()
             },
         )
     }
@@ -357,18 +378,18 @@ fun DebtPayoffScreen(
             onSave = { name, type, balance, apr, minPay, color ->
                 viewModel.updateDebt(debt.id, name, type, balance, apr, minPay, color)
                 editingDebt = null
-                Toast.makeText(context, "Debt updated", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.debt_updated_toast), Toast.LENGTH_SHORT).show()
             },
         )
     }
 
     deletingDebt?.let { debt ->
         ConfirmDeleteDialog(
-            message = "Remove '${debt.name}' from your debt payoff plan?",
+            message = stringResource(R.string.debt_delete_msg, debt.name),
             onConfirm = {
                 viewModel.deleteDebt(debt.id)
                 deletingDebt = null
-                Toast.makeText(context, "Debt removed", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.debt_removed_toast), Toast.LENGTH_SHORT).show()
             },
             onDismiss = { deletingDebt = null },
         )
@@ -412,12 +433,11 @@ private fun StrategyHeroCard(
                     modifier = Modifier.align(Alignment.CenterVertically),
                 ) {
                     Text(
-                        text = if (isAvalanche) "⚡ Avalanche Mode" else "⛄ Snowball Mode",
+                        text = if (isAvalanche) stringResource(R.string.debt_mode_avalanche) else stringResource(R.string.debt_mode_snowball),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = 2,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
@@ -435,12 +455,15 @@ private fun StrategyHeroCard(
                             Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = IncomeGreen, modifier = Modifier.size(12.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                "Avalanche saves $currencySymbol ${formatMoney(comparison.interestSavingsDifference, 0)} more",
+                                stringResource(
+                                    R.string.debt_avalanche_saves,
+                                    currencySymbol,
+                                    formatMoney(comparison.interestSavingsDifference, 0),
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = IncomeGreenContainer,
-                                maxLines = 1,
-                                softWrap = false,
+                                maxLines = 2,
                             )
                         }
                     }
@@ -450,20 +473,20 @@ private fun StrategyHeroCard(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                "DEBT-FREE TARGET DATE",
+                stringResource(R.string.debt_target_date_header),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.75f),
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.sp,
             )
             Text(
-                activeResult.debtFreeDate,
+                if (activeResult.totalMonths == 0) stringResource(R.string.debt_free_badge) else activeResult.debtFreeDate,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
             )
             Text(
-                "Debt-free in ${activeResult.totalMonths} months (${formatMoney(activeResult.totalMonths / 12.0, 1)} years)",
+                stringResource(R.string.debt_free_in_months, activeResult.totalMonths, formatMoney(activeResult.totalMonths / 12.0, 1)),
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.9f),
             )
@@ -480,7 +503,7 @@ private fun StrategyHeroCard(
                     color = Color.Black.copy(alpha = 0.25f),
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Total Interest", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                        Text(stringResource(R.string.debt_total_interest), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
                         Text(
                             "$currencySymbol ${formatMoney(activeResult.totalInterestPaid, 0)}",
                             style = MaterialTheme.typography.titleMedium,
@@ -496,7 +519,7 @@ private fun StrategyHeroCard(
                     color = Color.Black.copy(alpha = 0.25f),
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Interest Saved", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                        Text(stringResource(R.string.debt_interest_saved), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
                         Text(
                             "$currencySymbol ${formatMoney(activeResult.interestSavedVsMinimumOnly, 0)}",
                             style = MaterialTheme.typography.titleMedium,
@@ -534,8 +557,10 @@ private fun StrategyGuideCard(selectedStrategy: DebtPayoffStrategy?) {
                 StrategyGuideItem(strategy = item)
             }
             if (alternate != null) {
+                val altLabel = stringResource(alternate.labelRes)
+                val altTagline = stringResource(alternate.taglineRes).replaceFirstChar { it.lowercase() }
                 Text(
-                    text = "Tip: Switch to ${alternate.label} for ${alternate.tagline.replaceFirstChar { it.lowercase() }}.",
+                    text = stringResource(R.string.debt_tip_switch, altLabel, altTagline),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -567,18 +592,18 @@ private fun StrategyGuideItem(strategy: DebtPayoffStrategy) {
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "$prefix ${strategy.label}",
+                    text = "$prefix ${stringResource(strategy.labelRes)}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
             }
             Text(
-                text = "Used for: ${strategy.whatItDoes}",
+                text = stringResource(R.string.debt_used_for, stringResource(strategy.whatItDoesRes)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "Why it's useful: ${strategy.whyUseful}",
+                text = stringResource(R.string.debt_why_useful, stringResource(strategy.whyUsefulRes)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -608,11 +633,11 @@ private fun MonthlyBudgetCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("Monthly Debt Payoff Budget", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text("Min required: $currencySymbol ${formatMoney(totalMinPayment, 0)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.debt_monthly_budget_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.debt_min_required, currencySymbol, formatMoney(totalMinPayment, 0)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
-                    text = "$currencySymbol ${formatMoney(currentBudget, 0)}/mo",
+                    text = stringResource(R.string.debt_per_month, currencySymbol, formatMoney(currentBudget, 0)),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -636,14 +661,14 @@ private fun MonthlyBudgetCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    "Min ($currencySymbol ${formatMoney(totalMinPayment, 0)})",
+                    stringResource(R.string.debt_min_label, currencySymbol, formatMoney(totalMinPayment, 0)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val accelerator = currentBudget - totalMinPayment
                 if (accelerator > 0.0) {
                     Text(
-                        "+$currencySymbol ${formatMoney(accelerator, 0)} accelerator extra",
+                        stringResource(R.string.debt_accelerator_extra, currencySymbol, formatMoney(accelerator, 0)),
                         style = MaterialTheme.typography.labelSmall,
                         color = IncomeGreen,
                         fontWeight = FontWeight.SemiBold,
@@ -678,13 +703,13 @@ private fun ActionPlanCard(
                 Icon(Icons.Filled.Payments, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    "This Month's Payment Allocations",
+                    stringResource(R.string.debt_allocations_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
             }
             Text(
-                "Pay the exact amounts below this month to stay on the fastest track under ${strategy.label}:",
+                stringResource(R.string.debt_allocations_sub, stringResource(strategy.labelRes)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -719,18 +744,17 @@ private fun ActionPlanCard(
                                         modifier = Modifier.align(Alignment.CenterVertically),
                                     ) {
                                         Text(
-                                            "Target Card",
+                                            stringResource(R.string.debt_target_card_badge),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimary,
-                                            maxLines = 1,
-                                            softWrap = false,
+                                            maxLines = 2,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         )
                                     }
                                 }
                             }
                             Text(
-                                text = "Remaining: $currencySymbol ${formatMoney(p.remainingBalance, 0)}",
+                                text = stringResource(R.string.debt_remaining_label, currencySymbol, formatMoney(p.remainingBalance, 0)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -785,7 +809,7 @@ private fun DebtCardItem(
                     Column {
                         Text(debt.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            text = DEBT_TYPES.find { it.first == debt.debtType }?.second ?: debt.debtType,
+                            text = localizedDebtType(debt.debtType),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -794,10 +818,10 @@ private fun DebtCardItem(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = soundClick(onEdit), modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Edit", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.action_edit), modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = soundClick(onDelete), modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete), modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -810,7 +834,7 @@ private fun DebtCardItem(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("Balance Owed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.debt_balance_owed), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         "$currencySymbol ${formatMoney(debt.balance, 2)}",
                         style = MaterialTheme.typography.titleMedium,
@@ -824,7 +848,7 @@ private fun DebtCardItem(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {
                     Text(
-                        "${formatMoney(debt.interestRateApr, 1)}% APR",
+                        stringResource(R.string.debt_apr_badge, formatMoney(debt.interestRateApr, 1)),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -833,7 +857,7 @@ private fun DebtCardItem(
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Min Due / Mo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.debt_min_due_mo), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         "$currencySymbol ${formatMoney(debt.minPayment, 2)}",
                         style = MaterialTheme.typography.bodyMedium,
@@ -858,28 +882,30 @@ private fun DebtEditSheet(
     var minPaymentText by remember { mutableStateOf(debt?.minPayment?.takeIf { it > 0 }?.toString() ?: "") }
     var selectedColor by remember { mutableStateOf(debt?.colorHex ?: "#EF4444") }
     var errorText by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
     EditSheet(onDismiss = onDismiss) { dismiss ->
         Text(
-            if (debt != null) "Edit Debt / Loan" else "Add Debt / Loan",
+            if (debt != null) stringResource(R.string.debt_dialog_edit_title) else stringResource(R.string.debt_dialog_add_title),
             style = MaterialTheme.typography.titleLarge,
         )
 
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("Debt / Loan Name") },
-            placeholder = { Text("e.g. HDFC Credit Card, Car Loan") },
+            label = { Text(stringResource(R.string.debt_field_name)) },
+            placeholder = { Text(stringResource(R.string.debt_field_name_hint)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
 
         DropdownField(
-            label = "Debt Type",
-            options = DEBT_TYPES.map { it.second },
-            selected = DEBT_TYPES.find { it.first == debtType }?.second ?: "Credit Card",
-            onSelect = { selectedLabel ->
-                debtType = DEBT_TYPES.find { it.second == selectedLabel }?.first ?: "credit_card"
+            label = stringResource(R.string.debt_field_type),
+            options = DEBT_TYPES.map { it.first },
+            selected = debtType,
+            labelOf = { typeKey -> DisplayNameMapper.debtTypeLabel(context, typeKey) },
+            onSelect = { selectedType ->
+                debtType = selectedType
                 // Auto-suggest standard APR if changed
                 if (debt == null) {
                     aprText = when (debtType) {
@@ -896,7 +922,7 @@ private fun DebtEditSheet(
         )
 
         AmountField(
-            label = "Current Outstanding Balance",
+            label = stringResource(R.string.debt_field_balance),
             value = balanceText,
             onValueChange = { balanceText = it },
             modifier = Modifier.fillMaxWidth(),
@@ -909,8 +935,8 @@ private fun DebtEditSheet(
             OutlinedTextField(
                 value = aprText,
                 onValueChange = { aprText = it },
-                label = { Text("Annual APR %") },
-                placeholder = { Text("42.0") },
+                label = { Text(stringResource(R.string.debt_field_apr)) },
+                placeholder = { Text(stringResource(R.string.debt_field_apr_hint)) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
@@ -918,8 +944,8 @@ private fun DebtEditSheet(
             OutlinedTextField(
                 value = minPaymentText,
                 onValueChange = { minPaymentText = it },
-                label = { Text("Min Due / Mo") },
-                placeholder = { Text("Auto") },
+                label = { Text(stringResource(R.string.debt_min_due_mo)) },
+                placeholder = { Text(stringResource(R.string.debt_field_min_hint)) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
@@ -933,7 +959,7 @@ private fun DebtEditSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(onClick = soundClick(dismiss)) { Text("Cancel") }
+            TextButton(onClick = soundClick(dismiss)) { Text(stringResource(R.string.action_cancel)) }
             Button(
                 onClick = soundClick {
                     val bal = balanceText.toDoubleOrNull()
@@ -941,9 +967,9 @@ private fun DebtEditSheet(
                     val minDue = minPaymentText.toDoubleOrNull() ?: if (bal != null) (bal * 0.05).coerceAtLeast(500.0) else 0.0
 
                     when {
-                        name.isBlank() -> errorText = "Enter a name"
-                        bal == null || bal <= 0.0 -> errorText = "Enter a valid balance"
-                        apr == null || apr < 0.0 -> errorText = "Enter a valid APR percentage"
+                        name.isBlank() -> errorText = context.getString(R.string.debt_error_name)
+                        bal == null || bal <= 0.0 -> errorText = context.getString(R.string.debt_error_balance)
+                        apr == null || apr < 0.0 -> errorText = context.getString(R.string.debt_error_apr)
                         else -> {
                             onSave(name.trim(), debtType, bal, apr, minDue, selectedColor)
                             dismiss()
@@ -952,7 +978,7 @@ private fun DebtEditSheet(
                 },
                 modifier = Modifier.weight(1f),
             ) {
-                Text(if (debt != null) "Save Changes" else "Add Debt")
+                Text(if (debt != null) stringResource(R.string.action_save_changes) else stringResource(R.string.debt_add_cta))
             }
         }
     }

@@ -13,11 +13,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
@@ -44,10 +49,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.annotation.StringRes
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +64,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.billing.EntitlementStatus
 import com.moneymanagement.app.data.MoneyRepository
@@ -84,14 +92,14 @@ import com.moneymanagement.app.ui.theme.LocalReducedMotion
 import com.moneymanagement.app.ui.transactions.TransactionsScreen
 import kotlinx.coroutines.launch
 
-private data class BottomNavItem(val route: String, val label: String, val icon: ImageVector)
+private data class BottomNavItem(val route: String, @StringRes val labelRes: Int, val icon: ImageVector)
 
 private val bottomNavItems = listOf(
-    BottomNavItem("dashboard", "Home", Icons.Filled.Home),
-    BottomNavItem("transactions", "History", Icons.Filled.SwapHoriz),
-    BottomNavItem("goals", "Goals", Icons.Filled.Flag),
-    BottomNavItem("recurring", "Recurring", Icons.Filled.Autorenew),
-    BottomNavItem("reports", "Reports", Icons.Filled.PieChart),
+    BottomNavItem("dashboard", R.string.nav_home, Icons.Filled.Home),
+    BottomNavItem("transactions", R.string.nav_history, Icons.Filled.SwapHoriz),
+    BottomNavItem("goals", R.string.nav_goals, Icons.Filled.Flag),
+    BottomNavItem("recurring", R.string.nav_recurring, Icons.Filled.Autorenew),
+    BottomNavItem("reports", R.string.nav_reports, Icons.Filled.PieChart),
 )
 
 @Composable
@@ -149,7 +157,7 @@ fun AppRoot(
 
     LaunchedEffect(billingNotice?.id) {
         billingNotice?.let { notice ->
-            Toast.makeText(context, notice.message, Toast.LENGTH_LONG).show()
+            Toast.makeText(context, notice.uiText.resolve(context), Toast.LENGTH_LONG).show()
             EntitlementManager.clearBillingNotice()
         }
     }
@@ -187,6 +195,7 @@ fun AppRoot(
         LocalPaywallLauncher provides { feature -> activePaywallFeature = feature }
     ) {
         Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (!isTutorialRoute && !useNavRail) {
                     AppBottomBar(
@@ -210,7 +219,23 @@ fun AppRoot(
                 NavHost(
                     navController = navController,
                     startDestination = if (hasCompletedOnboarding) "dashboard" else "onboarding",
-                    modifier = if (!isTutorialRoute) Modifier.weight(1f).padding(innerPadding) else Modifier.fillMaxSize(),
+                    modifier = if (!isTutorialRoute) {
+                        Modifier
+                            .weight(1f)
+                            .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
+                            .let { base ->
+                                if (useNavRail) {
+                                    base.consumeWindowInsets(
+                                        WindowInsets.systemBars.only(WindowInsetsSides.Start)
+                                    )
+                                } else {
+                                    base
+                                }
+                            }
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
                     enterTransition = {
                         when {
                             reduceMotion -> EnterTransition.None
@@ -432,6 +457,7 @@ private fun AppBottomBar(
         ) {
             items.forEach { item ->
                 val selected = currentRoute == item.route
+                val itemLabel = stringResource(item.labelRes)
                 NavigationBarItem(
                     selected = selected,
                     onClick = soundClick { onNavigate(item.route) },
@@ -439,13 +465,13 @@ private fun AppBottomBar(
                     icon = {
                         Icon(
                             imageVector = item.icon,
-                            contentDescription = item.label,
+                            contentDescription = itemLabel,
                             modifier = Modifier.size(22.dp),
                         )
                     },
                     label = {
                         Text(
-                            text = item.label,
+                            text = itemLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
@@ -482,6 +508,7 @@ private fun AppNavRail(
             Spacer(modifier = Modifier.weight(1f))
             items.forEach { item ->
                 val selected = currentRoute == item.route
+                val itemLabel = stringResource(item.labelRes)
                 NavigationRailItem(
                     selected = selected,
                     onClick = soundClick { onNavigate(item.route) },
@@ -489,13 +516,13 @@ private fun AppNavRail(
                     icon = {
                         Icon(
                             imageVector = item.icon,
-                            contentDescription = item.label,
+                            contentDescription = itemLabel,
                             modifier = Modifier.size(22.dp),
                         )
                     },
                     label = {
                         Text(
-                            text = item.label,
+                            text = itemLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,

@@ -1,5 +1,8 @@
 package com.moneymanagement.app.data
 
+import com.moneymanagement.app.R
+import com.moneymanagement.app.ui.common.DisplayNameMapper
+import com.moneymanagement.app.ui.common.UiText
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
@@ -31,6 +34,7 @@ data class FrameworkValidationResult(
     val isValid: Boolean,
     val totalPercent: Double,
     val errorMessage: String? = null,
+    val errorUi: UiText? = errorMessage?.let { UiText.Plain(it) },
 )
 
 enum class IncomeBasisSource(val label: String) {
@@ -368,6 +372,7 @@ object FrameworkEngine {
                 isValid = false,
                 totalPercent = buckets.sumOf { it.targetPercent },
                 errorMessage = "A framework must have between 2 and 6 pillars.",
+                errorUi = UiText.Res(R.string.fw_val_bucket_count),
             )
         }
         if (buckets.any { it.name.isBlank() }) {
@@ -375,6 +380,7 @@ object FrameworkEngine {
                 isValid = false,
                 totalPercent = buckets.sumOf { it.targetPercent },
                 errorMessage = "Every pillar needs a name.",
+                errorUi = UiText.Res(R.string.fw_val_bucket_name),
             )
         }
         if (buckets.any { it.targetPercent < 0.0 || it.targetPercent > 100.0 }) {
@@ -382,6 +388,7 @@ object FrameworkEngine {
                 isValid = false,
                 totalPercent = buckets.sumOf { it.targetPercent },
                 errorMessage = "Percentages must be between 0% and 100%.",
+                errorUi = UiText.Res(R.string.fw_val_percent_range),
             )
         }
         val total = buckets.sumOf { it.targetPercent }
@@ -390,6 +397,7 @@ object FrameworkEngine {
                 isValid = false,
                 totalPercent = total,
                 errorMessage = "Allocations must add up to 100% (currently ${"%.1f".format(Locale.US, total)}%).",
+                errorUi = UiText.Res(R.string.fw_val_percent_sum, total),
             )
         }
         return FrameworkValidationResult(isValid = true, totalPercent = total)
@@ -718,12 +726,20 @@ object FrameworkEngine {
         val sts = snapshot.safeToSpend
 
         if (sts.effectiveMonthlyIncome > 0.0) {
+            val dailySafeInt = sts.dailySafeToSpend.toInt()
             val statusTitle = when (sts.status) {
                 SafeToSpendStatus.OVER_BUDGET -> "Framework Living Pool Exceeded"
                 SafeToSpendStatus.CASH_CONSTRAINED -> "Safe-to-Spend Limited by Cash Balance"
                 SafeToSpendStatus.TIGHT -> "Safe-to-Spend Running Tight"
-                SafeToSpendStatus.COMFORTABLE -> "Safe to Spend: $currencySymbol${sts.dailySafeToSpend.toInt()}/day"
+                SafeToSpendStatus.COMFORTABLE -> "Safe to Spend: $currencySymbol$dailySafeInt/day"
                 SafeToSpendStatus.NO_INCOME_BASELINE -> "Set Monthly Income for Safe-to-Spend"
+            }
+            val statusTitleUi = when (sts.status) {
+                SafeToSpendStatus.OVER_BUDGET -> UiText.Res(R.string.fw_insight_over_budget_title)
+                SafeToSpendStatus.CASH_CONSTRAINED -> UiText.Res(R.string.fw_insight_cash_constrained_title)
+                SafeToSpendStatus.TIGHT -> UiText.Res(R.string.fw_insight_tight_title)
+                SafeToSpendStatus.COMFORTABLE -> UiText.Res(R.string.fw_insight_comfortable_title, currencySymbol, dailySafeInt)
+                SafeToSpendStatus.NO_INCOME_BASELINE -> UiText.Res(R.string.fw_insight_no_income_title)
             }
             val desc = when (sts.status) {
                 SafeToSpendStatus.OVER_BUDGET ->
@@ -733,14 +749,37 @@ object FrameworkEngine {
                 else ->
                     "$currencySymbol${sts.effectiveMonthlySafeToSpend.coerceAtLeast(0.0).toInt()} left across ${sts.daysRemainingInMonth} days this month."
             }
+            val descUi = when (sts.status) {
+                SafeToSpendStatus.OVER_BUDGET -> UiText.Res(
+                    R.string.fw_insight_over_budget_desc,
+                    DisplayNameMapper.frameworkNameUiText(snapshot.framework),
+                    currencySymbol,
+                    abs(sts.frameworkRemaining).toInt(),
+                )
+                SafeToSpendStatus.CASH_CONSTRAINED -> UiText.Res(
+                    R.string.fw_insight_cash_constrained_desc,
+                    currencySymbol,
+                    sts.frameworkRemaining.toInt(),
+                    sts.liquidityAvailableAfterBills.coerceAtLeast(0.0).toInt(),
+                )
+                else -> UiText.Res(
+                    R.string.fw_insight_days_left_desc,
+                    currencySymbol,
+                    sts.effectiveMonthlySafeToSpend.coerceAtLeast(0.0).toInt(),
+                    sts.daysRemainingInMonth,
+                )
+            }
             insights.add(
                 SmartInsight(
                     id = "safe_to_spend_status",
                     iconType = "savings",
                     title = statusTitle,
                     description = desc,
-                    highlightText = "$currencySymbol${sts.dailySafeToSpend.toInt()}/day",
+                    highlightText = "$currencySymbol$dailySafeInt/day",
                     isPositive = sts.status == SafeToSpendStatus.COMFORTABLE,
+                    titleUi = statusTitleUi,
+                    descriptionUi = descUi,
+                    highlightUi = UiText.Res(R.string.fw_insight_daily_highlight, currencySymbol, dailySafeInt),
                 )
             )
         }
@@ -751,6 +790,7 @@ object FrameworkEngine {
             .maxByOrNull { it.utilizationRatio }
         if (exceededBucket != null) {
             val overAmt = abs(exceededBucket.remainingAmount).toInt()
+            val bucketNameUi = DisplayNameMapper.bucketNameUiText(exceededBucket.bucket)
             insights.add(
                 SmartInsight(
                     id = "framework_bucket_over_${exceededBucket.bucket.bucketKey}",
@@ -759,6 +799,18 @@ object FrameworkEngine {
                     description = "Spent ${exceededBucket.actualPercentOfIncome.toInt()}% of income ($currencySymbol$overAmt over target).",
                     highlightText = "+$currencySymbol$overAmt over",
                     isPositive = false,
+                    titleUi = UiText.Res(
+                        R.string.fw_insight_bucket_over_title,
+                        bucketNameUi,
+                        exceededBucket.bucket.targetPercent.toInt(),
+                    ),
+                    descriptionUi = UiText.Res(
+                        R.string.fw_insight_bucket_over_desc,
+                        exceededBucket.actualPercentOfIncome.toInt(),
+                        currencySymbol,
+                        overAmt,
+                    ),
+                    highlightUi = UiText.Res(R.string.fw_insight_bucket_over_highlight, currencySymbol, overAmt),
                 )
             )
         }
@@ -767,6 +819,10 @@ object FrameworkEngine {
         if (wealthBucket != null && wealthBucket.targetAmount > 0.0) {
             val isFulfilled = wealthBucket.health == BucketHealthStatus.FULFILLED
             val gap = (wealthBucket.targetAmount - wealthBucket.actualAmount).coerceAtLeast(0.0).toInt()
+            val bucketNameUi = DisplayNameMapper.bucketNameUiText(wealthBucket.bucket)
+            val bucketSubUi = DisplayNameMapper.bucketSubtitleUiText(wealthBucket.bucket)
+            val actualPctInt = wealthBucket.actualPercentOfIncome.toInt()
+            val targetPctInt = wealthBucket.bucket.targetPercent.toInt()
             insights.add(
                 SmartInsight(
                     id = "framework_wealth_${wealthBucket.bucket.bucketKey}",
@@ -774,15 +830,26 @@ object FrameworkEngine {
                     title = if (isFulfilled) {
                         "${wealthBucket.bucket.name} Goal Fulfilled"
                     } else {
-                        "${wealthBucket.bucket.name} at ${wealthBucket.actualPercentOfIncome.toInt()}% vs ${wealthBucket.bucket.targetPercent.toInt()}%"
+                        "${wealthBucket.bucket.name} at $actualPctInt% vs $targetPctInt%"
                     },
                     description = if (isFulfilled) {
                         "Allocated $currencySymbol${wealthBucket.actualAmount.toInt()} toward ${wealthBucket.bucket.subtitle.lowercase(Locale.getDefault())}."
                     } else {
-                        "$currencySymbol$gap left to allocate to reach your ${wealthBucket.bucket.targetPercent.toInt()}% target."
+                        "$currencySymbol$gap left to allocate to reach your $targetPctInt% target."
                     },
-                    highlightText = "${wealthBucket.actualPercentOfIncome.toInt()}% / ${wealthBucket.bucket.targetPercent.toInt()}%",
+                    highlightText = "$actualPctInt% / $targetPctInt%",
                     isPositive = isFulfilled,
+                    titleUi = if (isFulfilled) {
+                        UiText.Res(R.string.fw_insight_wealth_fulfilled_title, bucketNameUi)
+                    } else {
+                        UiText.Res(R.string.fw_insight_wealth_under_title, bucketNameUi, actualPctInt, targetPctInt)
+                    },
+                    descriptionUi = if (isFulfilled) {
+                        UiText.Res(R.string.fw_insight_wealth_fulfilled_desc, currencySymbol, wealthBucket.actualAmount.toInt(), bucketSubUi)
+                    } else {
+                        UiText.Res(R.string.fw_insight_wealth_under_desc, currencySymbol, gap, targetPctInt)
+                    },
+                    highlightUi = UiText.Plain("$actualPctInt% / $targetPctInt%"),
                 )
             )
         }

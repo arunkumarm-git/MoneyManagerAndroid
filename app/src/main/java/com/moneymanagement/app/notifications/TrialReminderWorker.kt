@@ -4,10 +4,13 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.moneymanagement.app.MoneyManagerApplication
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.billing.EntitlementStatus
 import com.moneymanagement.app.data.ProUsageSummary
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.ui.common.UiText
 
 class TrialReminderWorker(
     private val context: Context,
@@ -32,8 +35,14 @@ class TrialReminderWorker(
         }
 
         val summary = runCatching { app.repository.getProUsageSummary() }.getOrDefault(ProUsageSummary())
-        val (title, message) = buildTrialEndingNotificationCopy(trial.daysLeft, summary)
-        NotificationHelper.showTrialEndingNotification(context, title, message)
+        val localizedContext = LocaleHelper.localizedContext(context)
+        NotificationHelper.createChannel(localizedContext)
+        val (titleUi, messageUi) = buildTrialEndingNotificationCopy(trial.daysLeft, summary)
+        NotificationHelper.showTrialEndingNotification(
+            context = localizedContext,
+            title = titleUi.resolve(localizedContext),
+            message = messageUi.resolve(localizedContext),
+        )
         AppSettings.markDay13TrialReminderSent()
         return Result.success()
     }
@@ -42,28 +51,28 @@ class TrialReminderWorker(
         internal fun buildTrialEndingNotificationCopy(
             daysLeft: Int,
             summary: ProUsageSummary,
-        ): Pair<String, String> {
+        ): Pair<UiText, UiText> {
             val title = if (daysLeft <= 1) {
-                "Last day of your Aura Pro trial"
+                UiText.Res(R.string.notif_trial_last_day)
             } else {
-                "$daysLeft days left in your Aura Pro trial"
+                UiText.Plural(R.plurals.notif_trial_days_left, daysLeft, daysLeft)
             }
 
-            val highlights = mutableListOf<String>()
+            val highlights = mutableListOf<UiText>()
             if (summary.detectedSmsCount > 0) {
-                highlights += "${summary.detectedSmsCount} auto-detected bank/UPI alerts"
+                highlights += UiText.Plural(R.plurals.notif_trial_hl_sms, summary.detectedSmsCount, summary.detectedSmsCount)
             }
             if (summary.creditCardsCount > 0) {
-                highlights += "${summary.creditCardsCount} tracked card${if (summary.creditCardsCount == 1) "" else "s"}"
+                highlights += UiText.Plural(R.plurals.notif_trial_hl_cards, summary.creditCardsCount, summary.creditCardsCount)
             }
             if (summary.activeRecurringCount > 0) {
-                highlights += "${summary.activeRecurringCount} scheduled bill${if (summary.activeRecurringCount == 1) "" else "s"}"
+                highlights += UiText.Plural(R.plurals.notif_trial_hl_recurring, summary.activeRecurringCount, summary.activeRecurringCount)
             }
 
             val message = if (highlights.isNotEmpty()) {
-                "Keep ${highlights.joinToString(" & ")} with Annual or Lifetime Pro — your existing data stays safe."
+                UiText.Res(R.string.notif_trial_body_highlights, UiText.Joined(" & ", highlights))
             } else {
-                "Keep automatic bank/UPI SMS tracking, wealth planners & card alerts with Annual or Lifetime Pro — your existing data stays safe."
+                UiText.Res(R.string.notif_trial_body_default)
             }
             return title to message
         }

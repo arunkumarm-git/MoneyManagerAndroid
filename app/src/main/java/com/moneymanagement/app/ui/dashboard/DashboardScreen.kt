@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,13 +58,13 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +72,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,15 +83,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.billing.EntitlementStatus
 import com.moneymanagement.app.data.BudgetStatusRow
@@ -109,13 +116,19 @@ import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
 import com.moneymanagement.app.ui.common.ReviewPromptDialog
 import com.moneymanagement.app.ui.common.SectionHeader
+import com.moneymanagement.app.ui.common.TransactionTagBadgesRow
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
+import com.moneymanagement.app.ui.common.labelRes
+import com.moneymanagement.app.ui.common.localizedAccountName
+import com.moneymanagement.app.ui.common.localizedBucketName
+import com.moneymanagement.app.ui.common.localizedCategoryName
+import com.moneymanagement.app.ui.common.localizedFrameworkName
+import com.moneymanagement.app.ui.common.localizedRelativeDateLabel
 import com.moneymanagement.app.ui.common.parseHexColor
 import com.moneymanagement.app.ui.common.findActivity
-import com.moneymanagement.app.ui.common.relativeDateLabel
 import com.moneymanagement.app.ui.common.signedAmountText
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.theme.AppMotion
@@ -156,10 +169,10 @@ fun DashboardScreen(
     val upcomingBills by repository.upcomingCreditCardBills.collectAsStateWithLifecycle(initialValue = emptyList())
     val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
-    var pendingType by remember { mutableStateOf<String?>(null) }
-    var editingRecentTxn by remember { mutableStateOf<TransactionRow?>(null) }
-    var showSettings by remember { mutableStateOf(false) }
-    var showReviewDialog by remember { mutableStateOf(false) }
+    var pendingType by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingRecentTxnId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showReviewDialog by rememberSaveable { mutableStateOf(false) }
     var isQuickScanning by remember { mutableStateOf(false) }
 
     ReportDrawnWhen { !state.isLoading }
@@ -183,18 +196,22 @@ fun DashboardScreen(
                 try {
                     val stats = SmsSyncManager.scanHistoricalSmsDetailed(context, repository, 30)
                     val total = stats.transactionsFound + stats.billsFound
-                    val msg = if (total > 0) "Found $total new items from SMS!" else "No new transactions found in SMS."
-                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    Toast.makeText(context, "Scan failed: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-                } finally {
-                    isQuickScanning = false
+                        val msg = if (total > 0) {
+                            context.resources.getQuantityString(R.plurals.settings_sms_found_items_toast, total, total)
+                        } else {
+                            context.getString(R.string.settings_sms_none_found)
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(context, context.getString(R.string.dashboard_scan_failed, e.localizedMessage ?: ""), Toast.LENGTH_SHORT).show()
+                    } finally {
+                        isQuickScanning = false
+                    }
                 }
+            } else {
+                Toast.makeText(context, context.getString(R.string.dashboard_sms_permission_required), Toast.LENGTH_SHORT).show()
             }
-        } else {
-            Toast.makeText(context, "SMS permission required to scan bank transactions", Toast.LENGTH_SHORT).show()
         }
-    }
 
     val triggerSmsScan: () -> Unit = {
         if (!entitlement.hasProAccess) {
@@ -210,10 +227,14 @@ fun DashboardScreen(
                     try {
                         val stats = SmsSyncManager.scanHistoricalSmsDetailed(context, repository, 30)
                         val total = stats.transactionsFound + stats.billsFound
-                        val msg = if (total > 0) "Found $total new items from SMS!" else "No new transactions found in SMS."
+                        val msg = if (total > 0) {
+                            context.resources.getQuantityString(R.plurals.settings_sms_found_items_toast, total, total)
+                        } else {
+                            context.getString(R.string.settings_sms_none_found)
+                        }
                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     } catch (e: Exception) {
-                        Toast.makeText(context, "Scan failed: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.dashboard_scan_failed, e.localizedMessage ?: ""), Toast.LENGTH_SHORT).show()
                     } finally {
                         isQuickScanning = false
                     }
@@ -237,7 +258,7 @@ fun DashboardScreen(
         usageSummary = usageSummary,
         isQuickScanning = isQuickScanning,
         onQuickAddTransaction = { pendingType = it },
-        onEditRecentTransaction = { editingRecentTxn = it },
+        onEditRecentTransaction = { editingRecentTxnId = it.txn.id },
         onTriggerSmsScan = triggerSmsScan,
         onOpenSettings = { showSettings = true },
         onOpenPaywall = launchPaywall,
@@ -258,9 +279,10 @@ fun DashboardScreen(
             initial = null,
             initialType = presetType,
             frameworkSnapshot = state.frameworkSnapshot,
+            availableTags = state.availableTags,
             onDismiss = { pendingType = null },
-            onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note ->
-                viewModel.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+            onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags ->
+                viewModel.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags, notifyContext = context)
                 AppSettings.incrementTransactionCountForReview()
                 if (AppSettings.shouldShowReviewPrompt()) {
                     showReviewDialog = true
@@ -270,6 +292,9 @@ fun DashboardScreen(
         )
     }
 
+    val editingRecentTxn = remember(editingRecentTxnId, state.recentTransactions) {
+        editingRecentTxnId?.let { id -> state.recentTransactions.find { it.txn.id == id } }
+    }
     editingRecentTxn?.let { row ->
         TransactionDialog(
             accounts = state.accounts,
@@ -277,9 +302,10 @@ fun DashboardScreen(
             creditCards = state.creditCards,
             initial = row,
             frameworkSnapshot = state.frameworkSnapshot,
-            onDismiss = { editingRecentTxn = null },
-            onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note ->
-                viewModel.updateTransaction(row.txn.id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+            availableTags = state.availableTags,
+            onDismiss = { editingRecentTxnId = null },
+            onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags ->
+                viewModel.updateTransaction(row.txn.id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags, notifyContext = context)
             },
         )
     }
@@ -339,12 +365,12 @@ private fun DashboardContent(
     onNavigateToDebtPayoff: () -> Unit,
     onNavigateToFramework: () -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -358,15 +384,19 @@ private fun DashboardContent(
                         )
                         Column {
                             Text(
-                                "Aura",
-                                style = MaterialTheme.typography.headlineSmall,
+                                stringResource(R.string.dashboard_brand_short),
+                                style = MaterialTheme.typography.titleLarge.copy(lineHeight = 26.sp),
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = (-0.5).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                "Calm, Offline Money",
-                                style = MaterialTheme.typography.labelSmall,
+                                stringResource(R.string.dashboard_tagline),
+                                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -377,14 +407,14 @@ private fun DashboardContent(
                         onClick = onNavigateToSms,
                     )
                     IconButton(onClick = soundClick(onNavigateToAccounts)) {
-                        Icon(Icons.Filled.AccountBalanceWallet, contentDescription = "Accounts")
+                        Icon(Icons.Filled.AccountBalanceWallet, contentDescription = stringResource(R.string.accounts_title))
                     }
                     IconButton(onClick = soundClick(onOpenSettings)) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.dashboard_settings_cd))
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
@@ -394,7 +424,7 @@ private fun DashboardContent(
             ExtendedFloatingActionButton(
                 onClick = soundClick { onQuickAddTransaction("expense") },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add", fontWeight = FontWeight.SemiBold) },
+                text = { Text(stringResource(R.string.action_add), fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -418,7 +448,7 @@ private fun DashboardContent(
                     .fillMaxSize()
                     .widthIn(max = 840.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(bottom = 92.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp),
             ) {
                 item {
                     SummaryCard(
@@ -503,7 +533,7 @@ private fun DashboardContent(
 
                 item {
                     SectionHeader(
-                        "Budget Watch",
+                        stringResource(R.string.dashboard_budget_watch),
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
@@ -511,8 +541,8 @@ private fun DashboardContent(
                     item {
                         EmptyState(
                             icon = Icons.Filled.Savings,
-                            title = "All budgets on track",
-                            subtitle = "You'll see a heads-up here once a category nears its monthly limit.",
+                            title = stringResource(R.string.dashboard_budgets_on_track),
+                            subtitle = stringResource(R.string.dashboard_budgets_on_track_sub),
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
@@ -529,8 +559,8 @@ private fun DashboardContent(
 
                 item {
                     SectionHeader(
-                        "Recent Transactions",
-                        trailing = { TextButton(onClick = soundClick(onSeeAllTransactions)) { Text("See all") } },
+                        stringResource(R.string.dashboard_recent_txns),
+                        trailing = { TextButton(onClick = soundClick(onSeeAllTransactions)) { Text(stringResource(R.string.dashboard_see_all)) } },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
@@ -538,9 +568,9 @@ private fun DashboardContent(
                     item {
                         EmptyState(
                             icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                            title = "No transactions yet",
-                            subtitle = "Tap Add below to record your first expense or income.",
-                            actionLabel = "Add Transaction",
+                            title = stringResource(R.string.txns_empty_title),
+                            subtitle = stringResource(R.string.dashboard_recent_empty_sub),
+                            actionLabel = stringResource(R.string.txns_add_cta),
                             onAction = { onQuickAddTransaction("expense") },
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
@@ -615,7 +645,7 @@ private fun SummaryCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        "Total Balance",
+                        stringResource(R.string.accounts_total_balance),
                         style = MaterialTheme.typography.titleSmall,
                         color = Color.White.copy(alpha = 0.8f),
                         letterSpacing = 0.8.sp,
@@ -625,7 +655,7 @@ private fun SummaryCard(
                         color = Color.White.copy(alpha = 0.16f),
                     ) {
                         Text(
-                            "Accounts →",
+                            stringResource(R.string.dashboard_accounts_pill),
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -640,7 +670,7 @@ private fun SummaryCard(
                 ) {
                     Icon(
                         if (privacyMode) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                        contentDescription = "Toggle Privacy",
+                        contentDescription = stringResource(R.string.dashboard_toggle_privacy_cd),
                         tint = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(20.dp),
                     )
@@ -666,11 +696,11 @@ private fun SummaryCard(
                 ) {
                     Text(
                         if (privacyMode) {
-                            "This Month: ••••••"
+                            stringResource(R.string.dashboard_month_net_masked)
                         } else if (isDeficit) {
-                            "🔻 This Month Net: -$currencySymbol ${formatMoney(kotlin.math.abs(netSavings), 0)} (Deficit)"
+                            stringResource(R.string.dashboard_month_net_deficit, currencySymbol, formatMoney(kotlin.math.abs(netSavings), 0))
                         } else {
-                            "🔺 This Month Net: +$currencySymbol ${formatMoney(netSavings, 0)} (Saved)"
+                            stringResource(R.string.dashboard_month_net_saved, currencySymbol, formatMoney(netSavings, 0))
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
@@ -685,7 +715,7 @@ private fun SummaryCard(
             ) {
                 MoneyPill(
                     icon = Icons.Filled.ArrowUpward,
-                    label = "Income",
+                    label = stringResource(R.string.type_income),
                     amount = income,
                     currency = currencySymbol,
                     prefix = "+",
@@ -694,7 +724,7 @@ private fun SummaryCard(
                 )
                 MoneyPill(
                     icon = Icons.Filled.ArrowDownward,
-                    label = "Expense",
+                    label = stringResource(R.string.type_expense),
                     amount = expense,
                     currency = currencySymbol,
                     prefix = "-",
@@ -758,13 +788,14 @@ private fun SafeToSpendDashboardCard(
     val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
     val sts = snapshot.safeToSpend
 
-    val (badgeLabel, badgeColor) = when (sts.status) {
-        SafeToSpendStatus.COMFORTABLE -> "On Pace" to IncomeGreen
-        SafeToSpendStatus.TIGHT -> "Running Tight" to AmberWarning
-        SafeToSpendStatus.CASH_CONSTRAINED -> "Cash Limited" to AmberWarning
-        SafeToSpendStatus.OVER_BUDGET -> "Over Pool" to ExpenseRed
-        SafeToSpendStatus.NO_INCOME_BASELINE -> "Setup" to MaterialTheme.colorScheme.primary
+    val (badgeLabelRes, badgeColor) = when (sts.status) {
+        SafeToSpendStatus.COMFORTABLE -> R.string.dashboard_status_on_pace to IncomeGreen
+        SafeToSpendStatus.TIGHT -> R.string.dashboard_status_running_tight to AmberWarning
+        SafeToSpendStatus.CASH_CONSTRAINED -> R.string.dashboard_status_cash_limited to AmberWarning
+        SafeToSpendStatus.OVER_BUDGET -> R.string.dashboard_status_over_pool to ExpenseRed
+        SafeToSpendStatus.NO_INCOME_BASELINE -> R.string.dashboard_status_setup to MaterialTheme.colorScheme.primary
     }
+    val badgeLabel = stringResource(badgeLabelRes)
 
     Card(
         modifier = modifier
@@ -802,12 +833,12 @@ private fun SafeToSpendDashboardCard(
                     }
                     Column {
                         Text(
-                            text = "Safe to Spend Today",
+                            text = stringResource(R.string.dashboard_safe_to_spend_today),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = snapshot.framework.name,
+                            text = localizedFrameworkName(snapshot.framework),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -831,13 +862,13 @@ private fun SafeToSpendDashboardCard(
 
             if (sts.status == SafeToSpendStatus.NO_INCOME_BASELINE) {
                 Text(
-                    text = "Shows your daily guilt-free spending limit after protecting savings & upcoming bills. Set expected monthly income to activate it.",
+                    text = stringResource(R.string.dashboard_safe_no_income_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(
-                    text = "Daily spending allowance left after protecting savings & upcoming bills — keeps your goals on track.",
+                    text = stringResource(R.string.dashboard_safe_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -849,9 +880,9 @@ private fun SafeToSpendDashboardCard(
                     Column {
                         Text(
                             text = if (privacyMode) {
-                                "${AppSettings.currencySymbol.value} ••••••/day"
+                                stringResource(R.string.dashboard_daily_rate_masked, AppSettings.currencySymbol.value)
                             } else {
-                                "${formatMoneyWithSymbol(sts.dailySafeToSpend, 0, false)}/day"
+                                stringResource(R.string.dashboard_daily_rate, formatMoneyWithSymbol(sts.dailySafeToSpend, 0, false))
                             },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold,
@@ -859,7 +890,7 @@ private fun SafeToSpendDashboardCard(
                         )
                         if (!privacyMode && sts.discretionaryDailySafeToSpend > 0.0) {
                             Text(
-                                text = "Guilt-free lifestyle: ${formatMoneyWithSymbol(sts.discretionaryDailySafeToSpend, 0, false)}/day",
+                                text = stringResource(R.string.dashboard_guilt_free_daily, formatMoneyWithSymbol(sts.discretionaryDailySafeToSpend, 0, false)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -867,7 +898,7 @@ private fun SafeToSpendDashboardCard(
                     }
 
                     Text(
-                        text = "${formatMoneyWithSymbol(sts.effectiveMonthlySafeToSpend, 0, privacyMode)} left (${sts.daysRemainingInMonth}d)",
+                        text = stringResource(R.string.dashboard_left_days, formatMoneyWithSymbol(sts.effectiveMonthlySafeToSpend, 0, privacyMode), sts.daysRemainingInMonth),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = if (sts.effectiveMonthlySafeToSpend < 0.0) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -915,7 +946,7 @@ private fun SafeToSpendDashboardCard(
                                 color = chipColor.copy(alpha = 0.12f),
                             ) {
                                 Text(
-                                    text = "${bs.bucket.name} ${(bs.utilizationRatio * 100).toInt()}%",
+                                    text = "${localizedBucketName(bs.bucket)} ${(bs.utilizationRatio * 100).toInt()}%",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = chipColor,
@@ -933,18 +964,20 @@ private fun SafeToSpendDashboardCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = when {
-                        !isFrameworkConfigured -> "Switch to 50/30/20 or Custom anytime"
-                        sts.isLiquidityConstrained -> "Capped by liquid cash after upcoming bills"
-                        else -> "Tap to inspect pillars & map categories"
-                    },
+                    text = stringResource(
+                        when {
+                            !isFrameworkConfigured -> R.string.dashboard_fw_switch_hint
+                            sts.isLiquidityConstrained -> R.string.dashboard_fw_liquidity_hint
+                            else -> R.string.dashboard_fw_inspect_hint
+                        }
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (isFrameworkConfigured) "Explore →" else "Choose →",
+                    text = stringResource(if (isFrameworkConfigured) R.string.dashboard_explore_cta else R.string.dashboard_choose_cta),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -1005,12 +1038,12 @@ private fun EmergencyFundDashboardCard(
 
                     Column {
                         Text(
-                            text = "Emergency Safety Net",
+                            text = stringResource(R.string.dashboard_ef_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "${String.format("%.1f", analysis.coverageMonths)} Months Living Expenses",
+                            text = stringResource(R.string.dashboard_ef_months_living, formatMoney(analysis.coverageMonths, 1)),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1022,7 +1055,7 @@ private fun EmergencyFundDashboardCard(
                     color = parseHexColor(analysis.healthStatus.colorHex, EmergencyCyan).copy(alpha = 0.15f),
                 ) {
                     Text(
-                        text = analysis.healthStatus.label,
+                        text = stringResource(analysis.healthStatus.labelRes),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = parseHexColor(analysis.healthStatus.colorHex, EmergencyCyan),
@@ -1044,7 +1077,10 @@ private fun EmergencyFundDashboardCard(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Goal: ${if (privacyMode) "••••••" else "$currencySymbol ${formatMoney(analysis.targetAmount, 0)}"}",
+                    text = stringResource(
+                        R.string.dashboard_ef_goal,
+                        if (privacyMode) "••••••" else "$currencySymbol ${formatMoney(analysis.targetAmount, 0)}",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1075,7 +1111,7 @@ private fun EmergencyFundDashboardCard(
                             color = parseHexColor(item.colorHex, EmergencyCyan).copy(alpha = 0.12f),
                         ) {
                             Text(
-                                text = "${item.icon} ${String.format("%.0f", item.percentage)}%",
+                                text = "${item.icon} ${formatMoney(item.percentage, 0)}%",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = parseHexColor(item.colorHex, EmergencyCyan),
@@ -1087,7 +1123,7 @@ private fun EmergencyFundDashboardCard(
                     Spacer(modifier = Modifier.weight(1f))
 
                     Text(
-                        text = "View Breakdown →",
+                        text = stringResource(R.string.dashboard_ef_view_breakdown),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = EmergencyCyan,
@@ -1100,12 +1136,12 @@ private fun EmergencyFundDashboardCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Track where your safety reserves are stored",
+                        text = stringResource(R.string.dashboard_ef_track_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "Manage →",
+                        text = stringResource(R.string.dashboard_ef_manage),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = EmergencyCyan,
@@ -1135,28 +1171,28 @@ private fun QuickToolsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         WealthStripChip(
-            label = "Income",
+            label = stringResource(R.string.type_income),
             icon = Icons.Filled.ArrowUpward,
             accent = IncomeGreen,
             onClick = onIncome,
             modifier = Modifier.weight(1f),
         )
         WealthStripChip(
-            label = "Safety Net",
+            label = stringResource(R.string.dashboard_quick_safety_net),
             icon = Icons.Filled.Shield,
             accent = EmergencyCyan,
             onClick = onSafetyNet,
             modifier = Modifier.weight(1f),
         )
         WealthStripChip(
-            label = "Debt Plan",
+            label = stringResource(R.string.dashboard_quick_debt_plan),
             icon = Icons.Filled.AutoAwesome,
             accent = appColors.plannerPurple,
             onClick = onDebtPayoff,
             modifier = Modifier.weight(1f),
         )
         WealthStripChip(
-            label = "Cards",
+            label = stringResource(R.string.dashboard_quick_cards),
             icon = Icons.Filled.CreditCard,
             accent = MaterialTheme.colorScheme.primary,
             onClick = onCards,
@@ -1225,14 +1261,15 @@ private fun BudgetAlertRow(status: BudgetStatusRow, modifier: Modifier = Modifie
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
+        val catName = localizedCategoryName(status.name)
         Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            CategoryAvatar(status.id, status.name)
+            CategoryAvatar(status.id, catName)
             Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(status.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(catName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
                         "${(pct * 100).toInt()}%",
                         style = MaterialTheme.typography.labelMedium,
@@ -1241,7 +1278,7 @@ private fun BudgetAlertRow(status: BudgetStatusRow, modifier: Modifier = Modifie
                     )
                 }
                 Text(
-                    "$currencySymbol${formatMoney(status.spent, 0)} of $currencySymbol${formatMoney(budget, 0)}",
+                    stringResource(R.string.dashboard_budget_of, currencySymbol, formatMoney(status.spent, 0), formatMoney(budget, 0)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1272,7 +1309,8 @@ private fun RecentTransactionRow(
     modifier: Modifier = Modifier,
 ) {
     val txn = row.txn
-    val label = row.categoryName ?: if (txn.type == "transfer") "Transfer" else "Uncategorized"
+    val label = row.categoryName?.let { localizedCategoryName(it) }
+        ?: stringResource(if (txn.type == "transfer") R.string.type_transfer else R.string.common_uncategorized)
     val accentColor = when (txn.type) {
         "income" -> IncomeGreen
         "expense" -> ExpenseRed
@@ -1288,12 +1326,17 @@ private fun RecentTransactionRow(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             // Left accent border clipped by Card shape
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(64.dp)
+                    .fillMaxHeight()
                     .background(accentColor),
             )
             Row(
@@ -1305,10 +1348,15 @@ private fun RecentTransactionRow(
                 TransactionTypeAvatar(txn.type)
                 Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    val accDisplay = row.accountName?.let { localizedAccountName(it) } ?: ""
                     Text(
-                        "${relativeDateLabel(txn.txnDate)} · ${row.accountName ?: ""}",
+                        "${localizedRelativeDateLabel(txn.txnDate)} · $accDisplay",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TransactionTagBadgesRow(
+                        rawTags = txn.tags,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
                 Text(
@@ -1367,13 +1415,13 @@ private fun PendingSmsBanner(
                 }
                 Column(modifier = Modifier.padding(start = 12.dp)) {
                     Text(
-                        text = if (count == 1) "1 SMS transaction detected" else "$count SMS transactions detected",
+                        text = pluralStringResource(R.plurals.dashboard_pending_sms_title, count, count),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                     Text(
-                        text = "Tap to review, categorize & log",
+                        text = stringResource(R.string.dashboard_pending_sms_sub),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
                     )
@@ -1381,7 +1429,7 @@ private fun PendingSmsBanner(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Review →",
+                text = stringResource(R.string.dashboard_review_cta),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.tertiary,
@@ -1450,31 +1498,37 @@ private fun CreditCardAlertBanner(
                     if (overLimitCard != null) {
                         val excess = overLimitCard.currentBalance - overLimitCard.creditLimit
                         Text(
-                            text = "🚨 ${overLimitCard.cardName}: Over Limit!",
+                            text = stringResource(R.string.dashboard_cc_over_limit_title, overLimitCard.cardName),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = onContainerColor,
                         )
                         Text(
-                            text = "Exceeded by $currencySymbol ${formatMoney(excess, 0)} (${formatMoney(overLimitCard.currentBalance, 0)} / ${formatMoney(overLimitCard.creditLimit, 0)}). Pay now.",
+                            text = stringResource(
+                                R.string.dashboard_cc_over_limit_sub,
+                                currencySymbol,
+                                formatMoney(excess, 0),
+                                formatMoney(overLimitCard.currentBalance, 0),
+                                formatMoney(overLimitCard.creditLimit, 0),
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = onContainerColor.copy(alpha = 0.90f),
                         )
                     } else if (firstBill != null) {
                         Text(
-                            text = "${firstBill.cardName}: $currencySymbol ${formatMoney(firstBill.totalDue, 0)} due",
+                            text = stringResource(R.string.dashboard_cc_due_title, firstBill.cardName, currencySymbol, formatMoney(firstBill.totalDue, 0)),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = onContainerColor,
                         )
                         Text(
                             text = when {
-                                daysUntil == null -> "Due: ${firstBill.dueDate}"
-                                daysUntil < 0 -> "Overdue by ${-daysUntil} days! Pay now"
-                                daysUntil == 0L -> "🚨 Payment due today!"
-                                daysUntil == 1L -> "⚠️ Payment due tomorrow!"
-                                else -> "Due in $daysUntil days (${firstBill.dueDate})"
+                                daysUntil == null -> stringResource(R.string.dashboard_cc_due_raw, firstBill.dueDate ?: "")
+                                daysUntil < 0 -> pluralStringResource(R.plurals.dashboard_cc_overdue_days, (-daysUntil).toInt(), (-daysUntil).toInt())
+                                daysUntil == 0L -> stringResource(R.string.dashboard_cc_due_today)
+                                daysUntil == 1L -> stringResource(R.string.dashboard_cc_due_tomorrow)
+                                else -> pluralStringResource(R.plurals.dashboard_cc_due_in_days, daysUntil.toInt(), daysUntil.toInt(), firstBill.dueDate ?: "")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = if (isUrgent) FontWeight.SemiBold else FontWeight.Normal,
@@ -1485,7 +1539,7 @@ private fun CreditCardAlertBanner(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (isOverLimit) "Fix →" else "Pay →",
+                text = stringResource(if (isOverLimit) R.string.dashboard_fix_cta else R.string.dashboard_pay_cta),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = onContainerColor,
@@ -1537,13 +1591,13 @@ private fun ScanSmsQuickCard(
                 }
                 Column(modifier = Modifier.padding(start = 12.dp, end = 8.dp)) {
                     Text(
-                        text = if (isProUnlocked) "Bank SMS Sync" else "Bank SMS Sync · Pro",
+                        text = stringResource(if (isProUnlocked) R.string.dashboard_sms_sync_title else R.string.dashboard_sms_sync_pro_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = if (isProUnlocked) "Scan last 30 days bank SMS" else "Unlock Pro to auto-track bank SMS",
+                        text = stringResource(if (isProUnlocked) R.string.dashboard_sms_sync_sub else R.string.dashboard_sms_sync_pro_sub),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1569,7 +1623,7 @@ private fun ScanSmsQuickCard(
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        if (isProUnlocked) "Scan 30d" else "Unlock",
+                        stringResource(if (isProUnlocked) R.string.dashboard_scan_30d else R.string.common_unlock),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                     )

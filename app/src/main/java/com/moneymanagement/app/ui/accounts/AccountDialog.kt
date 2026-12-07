@@ -14,22 +14,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.moneymanagement.app.R
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.ui.common.AmountField
 import com.moneymanagement.app.ui.common.DropdownField
 import com.moneymanagement.app.ui.common.EditSheet
+import com.moneymanagement.app.ui.common.localizedAccountType
 import com.moneymanagement.app.ui.common.parseValidatedDouble
 import com.moneymanagement.app.ui.common.rememberHapticClick
 import com.moneymanagement.app.ui.common.soundClick
 
-private val ACCOUNT_TYPE_OPTIONS = listOf(
-    "bank" to "Bank",
-    "cash" to "Cash",
-    "card" to "Card",
-    "wallet" to "Wallet",
-    "other" to "Other",
-)
+private val ACCOUNT_TYPE_KEYS = listOf("bank", "cash", "card", "wallet", "other")
 
 @Composable
 fun AccountDialog(
@@ -38,7 +35,7 @@ fun AccountDialog(
     onSave: (name: String, type: String, initialBalance: Double) -> Unit,
 ) {
     var name by remember { mutableStateOf(account?.name ?: "") }
-    var type by remember { mutableStateOf(account?.type ?: ACCOUNT_TYPE_OPTIONS.first().first) }
+    var type by remember { mutableStateOf(account?.type ?: ACCOUNT_TYPE_KEYS.first()) }
     var balanceText by remember {
         mutableStateOf(
             account?.initialBalance?.let {
@@ -48,33 +45,35 @@ fun AccountDialog(
     }
     var nameError by remember { mutableStateOf<String?>(null) }
     var balanceError by remember { mutableStateOf<String?>(null) }
+    val errNameMsg = stringResource(R.string.accounts_error_name)
+    val errBalanceMsg = stringResource(R.string.accounts_error_balance)
 
     EditSheet(onDismiss = onDismiss) { dismiss ->
         Text(
-            if (account != null) "Edit Account" else "Add Account",
+            stringResource(if (account != null) R.string.accounts_edit_title else R.string.accounts_add_cta),
             style = MaterialTheme.typography.titleLarge,
         )
 
         OutlinedTextField(
             value = name,
             onValueChange = { name = it; nameError = null },
-            label = { Text("Account name") },
+            label = { Text(stringResource(R.string.accounts_field_name)) },
             isError = nameError != null,
             supportingText = nameError?.let { { Text(it) } },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        val typeLabels = ACCOUNT_TYPE_KEYS.associateWith { localizedAccountType(it) }
         DropdownField(
-            label = "Account type",
-            options = ACCOUNT_TYPE_OPTIONS.map { it.second },
-            selected = ACCOUNT_TYPE_OPTIONS.firstOrNull { it.first == type }?.second ?: "Bank",
-            onSelect = { label ->
-                type = ACCOUNT_TYPE_OPTIONS.firstOrNull { it.second == label }?.first ?: "bank"
-            },
+            label = stringResource(R.string.accounts_field_type),
+            options = ACCOUNT_TYPE_KEYS,
+            selected = type,
+            labelOf = { typeLabels[it] ?: it },
+            onSelect = { type = it },
             modifier = Modifier.fillMaxWidth(),
         )
         AmountField(
-            label = "Opening balance",
+            label = stringResource(R.string.accounts_field_opening_balance),
             value = balanceText,
             onValueChange = { balanceText = it; balanceError = null },
             isError = balanceError != null,
@@ -85,8 +84,8 @@ fun AccountDialog(
         val saveAction = rememberHapticClick {
             val trimmedName = name.trim()
             val balance = if (balanceText.isBlank()) 0.0 else parseValidatedDouble(balanceText, allowZero = true)
-            nameError = if (trimmedName.isEmpty()) "Enter an account name" else null
-            balanceError = if (balance == null) "Enter a valid opening balance" else null
+            nameError = if (trimmedName.isEmpty()) errNameMsg else null
+            balanceError = if (balance == null) errBalanceMsg else null
             if (nameError == null && balanceError == null && balance != null) {
                 onSave(trimmedName, type, balance)
                 dismiss()
@@ -94,12 +93,12 @@ fun AccountDialog(
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton(onClick = soundClick(dismiss)) { Text("Cancel") }
+            TextButton(onClick = soundClick(dismiss)) { Text(stringResource(R.string.action_cancel)) }
             Button(
                 onClick = saveAction,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(if (account != null) "Save Changes" else "Add Account")
+                Text(stringResource(if (account != null) R.string.action_save_changes else R.string.accounts_add_cta))
             }
         }
     }

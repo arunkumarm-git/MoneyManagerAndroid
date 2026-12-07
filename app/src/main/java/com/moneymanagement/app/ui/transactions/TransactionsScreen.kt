@@ -5,14 +5,17 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -65,15 +69,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.R
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CreditCard
@@ -91,7 +100,10 @@ import com.moneymanagement.app.ui.common.ListScreenSkeleton
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
-import com.moneymanagement.app.ui.common.formatTransactionItemDate
+import com.moneymanagement.app.ui.common.labelRes
+import com.moneymanagement.app.ui.common.localizedAccountName
+import com.moneymanagement.app.ui.common.localizedCategoryName
+import com.moneymanagement.app.ui.common.localizedTransactionItemDate
 import com.moneymanagement.app.ui.common.relativeDateLabel
 import com.moneymanagement.app.ui.common.signedAmountText
 import com.moneymanagement.app.ui.common.soundClick
@@ -107,29 +119,37 @@ fun TransactionsScreen(
     repository: MoneyRepository,
     onNavigateToSms: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
+    LocalConfiguration.current
     val viewModel: TransactionsViewModel = viewModel(factory = GenericViewModelFactory { TransactionsViewModel(repository) })
+    androidx.compose.runtime.LaunchedEffect(context) {
+        viewModel.attachLocalizedContext(context)
+    }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingSmsCount by repository.pendingSmsCount.collectAsStateWithLifecycle(initialValue = 0)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var editingTxn by remember { mutableStateOf<TransactionRow?>(null) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var editingTxnId by rememberSaveable { mutableStateOf<Long?>(null) }
     var deletingTxn by remember { mutableStateOf<TransactionRow?>(null) }
-    var showSearchBar by remember { mutableStateOf(false) }
-    var showFilterSheet by remember { mutableStateOf(false) }
+    var showSearchBar by rememberSaveable { mutableStateOf(false) }
+    var showFilterSheet by rememberSaveable { mutableStateOf(false) }
 
     val options = state.filterOptions
-    val grouped = remember(state.transactions, options.isAmountSorted) {
-        if (options.isAmountSorted) emptyMap() else state.transactions.groupBy { relativeDateLabel(it.txn.txnDate) }
+    val localeTag by AppSettings.appLanguage.collectAsStateWithLifecycle()
+    val grouped = remember(state.transactions, options.isAmountSorted, localeTag) {
+        if (options.isAmountSorted) emptyMap() else state.transactions.groupBy { relativeDateLabel(it.txn.txnDate, context) }
     }
 
+    val deletedMsg = stringResource(R.string.txns_deleted_snackbar)
+    val undoLabel = stringResource(R.string.txns_undo)
     val handleSwipeDelete: (TransactionRow) -> Unit = { itemToDelete ->
         viewModel.deleteTransaction(itemToDelete.txn.id)
         scope.launch {
             val result = snackbarHostState.showSnackbar(
-                message = "Transaction deleted",
-                actionLabel = "Undo",
+                message = deletedMsg,
+                actionLabel = undoLabel,
                 duration = SnackbarDuration.Short,
             )
             if (result == SnackbarResult.ActionPerformed) {
@@ -142,6 +162,7 @@ fun TransactionsScreen(
                     toAccountId = itemToDelete.txn.toAccountId,
                     creditCardId = itemToDelete.txn.creditCardId,
                     note = itemToDelete.txn.note ?: "",
+                    tags = itemToDelete.txn.tags,
                 )
             }
         }
@@ -152,7 +173,7 @@ fun TransactionsScreen(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        "Transactions",
+                        stringResource(R.string.txns_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -161,7 +182,7 @@ fun TransactionsScreen(
                     IconButton(onClick = soundClick { showSearchBar = !showSearchBar }) {
                         Icon(
                             imageVector = Icons.Filled.Search,
-                            contentDescription = "Search transactions",
+                            contentDescription = stringResource(R.string.txns_search_cd),
                             tint = if (showSearchBar || options.searchQuery.isNotBlank()) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -179,7 +200,7 @@ fun TransactionsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Tune,
-                                contentDescription = "Filter & sort options",
+                                contentDescription = stringResource(R.string.txns_filter_sort_cd),
                                 tint = if (options.sheetFilterCount > 0) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
@@ -202,7 +223,7 @@ fun TransactionsScreen(
             ExtendedFloatingActionButton(
                 onClick = soundClick { showAddDialog = true },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add Transaction", fontWeight = FontWeight.SemiBold) },
+                text = { Text(stringResource(R.string.txns_add_cta), fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -223,12 +244,12 @@ fun TransactionsScreen(
                     OutlinedTextField(
                         value = options.searchQuery,
                         onValueChange = { viewModel.setSearchQuery(it) },
-                        placeholder = { Text("Search notes, category, account, card, amount...") },
+                        placeholder = { Text(stringResource(R.string.txns_search_placeholder)) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         trailingIcon = {
                             if (options.searchQuery.isNotEmpty()) {
                                 IconButton(onClick = soundClick { viewModel.setSearchQuery("") }) {
-                                    Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                                    Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.common_clear_search))
                                 }
                             }
                         },
@@ -240,7 +261,7 @@ fun TransactionsScreen(
                     )
                 }
 
-                // Primary Type Filter Chips Bar (Secondary filters live in TopAppBar Filter Sheet)
+                // Primary Type & Tag Filter Chips Bar (Secondary filters live in TopAppBar Filter Sheet)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -248,24 +269,35 @@ fun TransactionsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TRANSACTION_FILTERS.forEach { name ->
-                        FilterChip(
-                            selected = state.filter == name,
-                            onClick = soundClick { viewModel.setFilter(name) },
-                            label = {
-                                Text(
-                                    name,
-                                    fontWeight = if (state.filter == name) FontWeight.Bold else FontWeight.Normal,
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TRANSACTION_FILTERS.forEach { name ->
+                            val filterLabel = when (name) {
+                                "Income" -> stringResource(R.string.type_income)
+                                "Expense" -> stringResource(R.string.type_expense)
+                                else -> stringResource(R.string.type_all)
+                            }
+                            FilterChip(
+                                selected = state.filter == name,
+                                onClick = soundClick { viewModel.setFilter(name) },
+                                label = {
+                                    Text(
+                                        filterLabel,
+                                        fontWeight = if (state.filter == name) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                            )
+                        }
                     }
-
-                    Spacer(modifier = Modifier.weight(1f))
 
                     if (options.hasAnyActiveFilter) {
                         TextButton(
@@ -274,7 +306,7 @@ fun TransactionsScreen(
                                 viewModel.resetFilters()
                             },
                         ) {
-                            Text("Reset")
+                            Text(stringResource(R.string.common_reset))
                         }
                     }
                 }
@@ -293,9 +325,9 @@ fun TransactionsScreen(
                             val dateLabel = if (options.timeRangePreset == TimeRangePreset.CUSTOM) {
                                 val s = options.customStartDate
                                 val e = options.customEndDate
-                                if (s != null && e != null) "$s – $e" else "Custom"
+                                if (s != null && e != null) "$s – $e" else stringResource(R.string.txns_custom_label)
                             } else {
-                                options.timeRangePreset.displayName
+                                stringResource(options.timeRangePreset.labelRes)
                             }
                             ActiveFilterChip(
                                 label = dateLabel,
@@ -304,12 +336,12 @@ fun TransactionsScreen(
                         }
                         state.categories.find { it.id == options.categoryId }?.let { cat ->
                             ActiveFilterChip(
-                                label = cat.name,
+                                label = localizedCategoryName(cat.name),
                                 onClear = { viewModel.setCategoryFilter(null) },
                             )
                         }
-                        val selectedSourceLabel = state.accounts.find { it.id == options.accountId }?.name
-                            ?: state.creditCards.find { it.id == options.creditCardId }?.let { "${it.cardName} (Card)" }
+                        val selectedSourceLabel = state.accounts.find { it.id == options.accountId }?.let { localizedAccountName(it.name) }
+                            ?: state.creditCards.find { it.id == options.creditCardId }?.let { stringResource(R.string.common_card_suffix, it.cardName) }
                         if (selectedSourceLabel != null) {
                             ActiveFilterChip(
                                 label = selectedSourceLabel,
@@ -321,7 +353,7 @@ fun TransactionsScreen(
                         }
                         if (options.sortOption != TransactionSortOption.DATE_DESC) {
                             ActiveFilterChip(
-                                label = options.sortOption.label,
+                                label = stringResource(options.sortOption.labelRes),
                                 onClear = { viewModel.setSortOption(TransactionSortOption.DATE_DESC) },
                             )
                         }
@@ -345,9 +377,9 @@ fun TransactionsScreen(
                     if (state.totalCount > 0) {
                         EmptyState(
                             icon = Icons.Filled.Tune,
-                            title = "No matching transactions",
-                            subtitle = "Try adjusting or clearing your filter options.",
-                            actionLabel = "Clear filters",
+                            title = stringResource(R.string.txns_empty_filtered_title),
+                            subtitle = stringResource(R.string.txns_empty_filtered_subtitle),
+                            actionLabel = stringResource(R.string.txns_clear_filters),
                             onAction = {
                                 showSearchBar = false
                                 viewModel.resetFilters()
@@ -357,9 +389,9 @@ fun TransactionsScreen(
                     } else {
                         EmptyState(
                             icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                            title = "No transactions yet",
-                            subtitle = "Record an expense, income, or transfer in seconds.",
-                            actionLabel = "Add transaction",
+                            title = stringResource(R.string.txns_empty_title),
+                            subtitle = stringResource(R.string.txns_empty_subtitle),
+                            actionLabel = stringResource(R.string.txns_add_btn_lower),
                             onAction = { showAddDialog = true },
                             modifier = Modifier.padding(16.dp),
                         )
@@ -374,7 +406,7 @@ fun TransactionsScreen(
                             items(state.transactions, key = { "txn-${it.txn.id}" }) { row ->
                                 SwipeableTransactionItem(
                                     row = row,
-                                    onEdit = { editingTxn = row },
+                                    onEdit = { editingTxnId = row.txn.id },
                                     onDelete = { deletingTxn = row },
                                     onSwipeDelete = { handleSwipeDelete(row) },
                                     modifier = Modifier.animateItemPlacement(),
@@ -400,7 +432,7 @@ fun TransactionsScreen(
                                 items(rows, key = { "txn-${it.txn.id}" }) { row ->
                                     SwipeableTransactionItem(
                                         row = row,
-                                        onEdit = { editingTxn = row },
+                                        onEdit = { editingTxnId = row.txn.id },
                                         onDelete = { deletingTxn = row },
                                         onSwipeDelete = { handleSwipeDelete(row) },
                                         modifier = Modifier.animateItemPlacement(),
@@ -442,12 +474,16 @@ fun TransactionsScreen(
             creditCards = state.creditCards,
             initial = null,
             frameworkSnapshot = state.frameworkSnapshot,
+            availableTags = state.availableTags,
             onDismiss = { showAddDialog = false },
-            onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note ->
-                viewModel.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+            onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags ->
+                viewModel.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags, notifyContext = context)
                 AppSettings.incrementTransactionCountForReview()
             },
         )
+    }
+    val editingTxn = remember(editingTxnId, state.transactions) {
+        editingTxnId?.let { id -> state.transactions.find { it.txn.id == id } }
     }
     editingTxn?.let { row ->
         TransactionDialog(
@@ -456,17 +492,18 @@ fun TransactionsScreen(
             creditCards = state.creditCards,
             initial = row,
             frameworkSnapshot = state.frameworkSnapshot,
-            onDismiss = { editingTxn = null },
-            onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note ->
-                viewModel.updateTransaction(row.txn.id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+            availableTags = state.availableTags,
+            onDismiss = { editingTxnId = null },
+            onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags ->
+                viewModel.updateTransaction(row.txn.id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags, notifyContext = context)
             },
         )
     }
     deletingTxn?.let { row ->
         ConfirmDeleteDialog(
-            title = "Delete Transaction?",
-            message = "Delete this transaction from your ledger?",
-            confirmLabel = "Delete Transaction",
+            title = stringResource(R.string.txns_delete_title),
+            message = stringResource(R.string.txns_delete_message),
+            confirmLabel = stringResource(R.string.txns_delete_confirm),
             onConfirm = { viewModel.deleteTransaction(row.txn.id) },
             onDismiss = { deletingTxn = null },
         )
@@ -494,7 +531,7 @@ private fun FilterSummaryStrip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Showing $shownCount of $totalCount",
+                text = stringResource(R.string.txns_showing_count, shownCount, totalCount),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
@@ -533,7 +570,7 @@ private fun ActiveFilterChip(
         trailingIcon = {
             Icon(
                 imageVector = Icons.Filled.Clear,
-                contentDescription = "Clear $label filter",
+                contentDescription = stringResource(R.string.txns_clear_filter_cd, label),
                 modifier = Modifier.size(14.dp),
             )
         },
@@ -583,7 +620,7 @@ private fun SwipeableTransactionItem(
             ) {
                 Icon(
                     Icons.Filled.Delete,
-                    contentDescription = "Delete",
+                    contentDescription = stringResource(R.string.action_delete),
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.size(24.dp),
                 )
@@ -625,9 +662,9 @@ private fun TransactionFilterSheet(
         }
     }
 
-    EditSheet(onDismiss = onDismiss, title = "Filter & Sort Transactions") {
+    EditSheet(onDismiss = onDismiss, title = stringResource(R.string.txns_filter_sheet_title)) {
         // 1. Date Range
-        Text("Date Range", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.txns_filter_date_range), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -646,7 +683,7 @@ private fun TransactionFilterSheet(
                             draft.copy(timeRangePreset = preset)
                         }
                     },
-                    label = { Text(preset.displayName) },
+                    label = { Text(stringResource(preset.labelRes)) },
                 )
             }
         }
@@ -661,13 +698,13 @@ private fun TransactionFilterSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 AppDatePickerField(
-                    label = "From",
+                    label = stringResource(R.string.common_from),
                     value = startLocalDate,
                     onChange = { date -> updateRange(date.toString(), endLocalDate.toString()) },
                     modifier = Modifier.weight(1f),
                 )
                 AppDatePickerField(
-                    label = "To",
+                    label = stringResource(R.string.common_to),
                     value = endLocalDate,
                     onChange = { date -> updateRange(startLocalDate.toString(), date.toString()) },
                     modifier = Modifier.weight(1f),
@@ -676,7 +713,7 @@ private fun TransactionFilterSheet(
         }
 
         // 3. Category
-        Text("Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.txns_filter_category), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -684,19 +721,19 @@ private fun TransactionFilterSheet(
             FilterChip(
                 selected = draft.categoryId == null,
                 onClick = soundClick { draft = draft.copy(categoryId = null) },
-                label = { Text("All Categories") },
+                label = { Text(stringResource(R.string.txns_filter_all_categories)) },
             )
             sheetCategories.forEach { cat ->
                 FilterChip(
                     selected = draft.categoryId == cat.id,
                     onClick = soundClick { draft = draft.copy(categoryId = cat.id) },
-                    label = { Text(cat.name) },
+                    label = { Text(localizedCategoryName(cat.name)) },
                 )
             }
         }
 
         // 4. Account / Credit Card
-        Text("Account & Card", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.txns_filter_account_card), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -704,26 +741,26 @@ private fun TransactionFilterSheet(
             FilterChip(
                 selected = draft.accountId == null && draft.creditCardId == null,
                 onClick = soundClick { draft = draft.copy(accountId = null, creditCardId = null) },
-                label = { Text("All") },
+                label = { Text(stringResource(R.string.type_all)) },
             )
             accounts.forEach { acc ->
                 FilterChip(
                     selected = draft.accountId == acc.id,
                     onClick = soundClick { draft = draft.copy(accountId = acc.id, creditCardId = null) },
-                    label = { Text(acc.name) },
+                    label = { Text(localizedAccountName(acc.name)) },
                 )
             }
             creditCards.forEach { card ->
                 FilterChip(
                     selected = draft.creditCardId == card.id,
                     onClick = soundClick { draft = draft.copy(creditCardId = card.id, accountId = null) },
-                    label = { Text("${card.cardName} (Card)") },
+                    label = { Text(stringResource(R.string.common_card_suffix, card.cardName)) },
                 )
             }
         }
 
         // 5. Sort By
-        Text("Sort By", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.txns_filter_sort_by), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -732,7 +769,7 @@ private fun TransactionFilterSheet(
                 FilterChip(
                     selected = draft.sortOption == sortOpt,
                     onClick = soundClick { draft = draft.copy(sortOption = sortOpt) },
-                    label = { Text(sortOpt.label) },
+                    label = { Text(stringResource(sortOpt.labelRes)) },
                 )
             }
         }
@@ -747,13 +784,13 @@ private fun TransactionFilterSheet(
                 onClick = soundClick(onReset),
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Reset All")
+                Text(stringResource(R.string.txns_filter_reset_all))
             }
             Button(
                 onClick = soundClick { onApply(draft) },
                 modifier = Modifier.weight(1f),
             ) {
-                Text("Apply Filters", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.txns_filter_apply), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -763,10 +800,11 @@ private fun TransactionFilterSheet(
 private fun TransactionCard(row: TransactionRow, onEdit: () -> Unit, onDelete: () -> Unit) {
     val txn = row.txn
     var menuOpen by remember { mutableStateOf(false) }
-    // Build subtitle: credit card name, or account · category
+    val catLabel = row.categoryName?.let { localizedCategoryName(it) } ?: stringResource(R.string.common_uncategorized)
+    val accLabel = row.accountName?.let { localizedAccountName(it) } ?: ""
     val subtitle = when {
-        row.creditCardName != null -> "${row.creditCardName} · ${row.categoryName ?: "Uncategorized"}"
-        else -> "${row.accountName ?: ""} · ${row.categoryName ?: "Uncategorized"}"
+        row.creditCardName != null -> "${row.creditCardName} · $catLabel"
+        else -> "$accLabel · $catLabel"
     }
     val accentColor = when (txn.type) {
         "income" -> IncomeGreen
@@ -781,12 +819,17 @@ private fun TransactionCard(row: TransactionRow, onEdit: () -> Unit, onDelete: (
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             // Left accent border clipped by Card shape
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(72.dp)
+                    .fillMaxHeight()
                     .background(accentColor),
             )
             Row(
@@ -807,7 +850,7 @@ private fun TransactionCard(row: TransactionRow, onEdit: () -> Unit, onDelete: (
                         )
                     }
                     Text(
-                        formatTransactionItemDate(txn.txnDate),
+                        localizedTransactionItemDate(txn.txnDate),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     )
@@ -820,16 +863,16 @@ private fun TransactionCard(row: TransactionRow, onEdit: () -> Unit, onDelete: (
                 )
                 Box {
                     IconButton(onClick = soundClick { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "More options")
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more_options))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Edit") },
+                            text = { Text(stringResource(R.string.action_edit)) },
                             leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                             onClick = soundClick { menuOpen = false; onEdit() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete") },
+                            text = { Text(stringResource(R.string.action_delete)) },
                             leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                             onClick = soundClick { menuOpen = false; onDelete() },
                         )

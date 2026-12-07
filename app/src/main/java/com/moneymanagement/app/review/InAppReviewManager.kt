@@ -9,6 +9,7 @@ import android.util.Log
 import android.widget.Toast
 import com.google.android.play.core.review.ReviewManagerFactory
 import com.moneymanagement.app.BuildConfig
+import com.moneymanagement.app.R
 import com.moneymanagement.app.settings.AppSettings
 
 object InAppReviewManager {
@@ -85,7 +86,7 @@ object InAppReviewManager {
         }
 
         Log.w(TAG, "Unable to open Google Play Store or browser for $packageName")
-        Toast.makeText(context, "Could not open Google Play Store.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.review_play_store_error), Toast.LENGTH_SHORT).show()
     }
 
     /**
@@ -111,7 +112,7 @@ object InAppReviewManager {
             context.startActivity(intent)
         } catch (e: Exception) {
             Log.e(TAG, "No email client found", e)
-            Toast.makeText(context, "No email app found to send feedback.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.review_no_email_app), Toast.LENGTH_SHORT).show()
         }
     }
 }

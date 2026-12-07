@@ -13,6 +13,8 @@ import com.google.android.play.core.install.InstallStateUpdatedListener
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
+import com.moneymanagement.app.R
+import com.moneymanagement.app.settings.LocaleHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -79,7 +81,8 @@ class InAppUpdateManager(private val context: Context) {
             if (appUpdateInfo.installStatus() == InstallStatus.DOWNLOADED) {
                 _isUpdateDownloaded.value = true
                 if (isUserInitiated) {
-                    Toast.makeText(context, "Update downloaded! Restart to apply.", Toast.LENGTH_SHORT).show()
+                    val localized = LocaleHelper.localizedContext(context)
+                    Toast.makeText(localized, localized.getString(R.string.update_downloaded_toast), Toast.LENGTH_SHORT).show()
                 }
                 return@addOnSuccessListener
             }
@@ -91,7 +94,12 @@ class InAppUpdateManager(private val context: Context) {
                 } catch (e: Exception) {
                     Log.e(TAG, "Error starting in-app update flow", e)
                     if (isUserInitiated) {
-                        Toast.makeText(context, "Could not start update: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                        val localized = LocaleHelper.localizedContext(context)
+                        Toast.makeText(
+                            localized,
+                            localized.getString(R.string.update_start_failed_toast, e.localizedMessage ?: ""),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     }
                 }
             } else if (availability == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
@@ -104,13 +112,15 @@ class InAppUpdateManager(private val context: Context) {
                 }
             } else {
                 if (isUserInitiated) {
-                    Toast.makeText(context, "You are using the latest version!", Toast.LENGTH_SHORT).show()
+                    val localized = LocaleHelper.localizedContext(context)
+                    Toast.makeText(localized, localized.getString(R.string.update_latest_toast), Toast.LENGTH_SHORT).show()
                 }
             }
         }.addOnFailureListener { e ->
             Log.w(TAG, "Failed to check for app update: ${e.localizedMessage}")
             if (isUserInitiated) {
-                Toast.makeText(context, "Could not check for updates right now.", Toast.LENGTH_SHORT).show()
+                val localized = LocaleHelper.localizedContext(context)
+                Toast.makeText(localized, localized.getString(R.string.update_check_failed_toast), Toast.LENGTH_SHORT).show()
             }
         }
     }

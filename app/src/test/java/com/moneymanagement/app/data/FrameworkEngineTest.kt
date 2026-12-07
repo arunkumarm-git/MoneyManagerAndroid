@@ -22,6 +22,7 @@ class FrameworkEngineTest {
         Category(id = 9L, name = "Investments & SIP", type = "expense", monthlyBudget = null, createdAt = "2026-11-01T00:00:00"),
         Category(id = 10L, name = "Learning & Gifts", type = "expense", monthlyBudget = null, createdAt = "2026-11-01T00:00:00"),
         Category(id = 11L, name = "Charity / Dāna", type = "expense", monthlyBudget = null, createdAt = "2026-11-01T00:00:00"),
+        Category(id = 12L, name = "Debt", type = "expense", monthlyBudget = null, createdAt = "2026-11-01T00:00:00"),
     )
 
     private fun builtInWithIds(frameworkId: String): Pair<BudgetFramework, List<FrameworkBucket>> {
@@ -74,6 +75,7 @@ class FrameworkEngineTest {
         assertEquals("kama", bucketKeyByCatName["Entertainment"])
         assertEquals("kama", bucketKeyByCatName["Other"])
         assertEquals("artha", bucketKeyByCatName["Investments & SIP"])
+        assertEquals("artha", bucketKeyByCatName["Debt"])
         assertEquals("yashas", bucketKeyByCatName["Learning & Gifts"])
         assertEquals("donation", bucketKeyByCatName["Charity / Dāna"])
     }
@@ -93,6 +95,7 @@ class FrameworkEngineTest {
         assertEquals("wants", bucketKeyByCatName["Shopping"])
         assertEquals("wants", bucketKeyByCatName["Entertainment"])
         assertEquals("savings", bucketKeyByCatName["Investments & SIP"])
+        assertEquals("savings", bucketKeyByCatName["Debt"])
     }
 
     @Test

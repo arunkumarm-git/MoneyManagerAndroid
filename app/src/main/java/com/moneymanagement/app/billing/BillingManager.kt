@@ -15,6 +15,8 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.UnfetchedProduct
+import com.moneymanagement.app.R
+import com.moneymanagement.app.ui.common.UiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,12 +52,14 @@ sealed interface OfferLoadState {
         val reason: OfferUnavailableReason,
         val message: String,
         val isRetryable: Boolean = true,
+        val uiText: UiText = UiText.Plain(message),
     ) : OfferLoadState
 }
 
 data class BillingNotice(
     val message: String,
     val id: Long,
+    val uiText: UiText = UiText.Plain(message),
 )
 
 data class VerifiedPurchaseState(
@@ -133,8 +137,12 @@ class BillingManager(
         )
         .build()
 
-    private fun postNotice(message: String) {
-        _billingNotice.value = BillingNotice(message = message, id = noticeCounter.incrementAndGet())
+    private fun postNotice(uiText: UiText, message: String = "") {
+        _billingNotice.value = BillingNotice(
+            message = message,
+            id = noticeCounter.incrementAndGet(),
+            uiText = uiText,
+        )
     }
 
     fun connectAndQuery() {
@@ -159,7 +167,12 @@ class BillingManager(
                     if (retryable && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
                         scheduleReconnect()
                     } else {
-                        val failure = classifyBillingFailure(result.responseCode, result.debugMessage, planLabel = "Aura Pro")
+                        val failure = classifyBillingFailure(
+                            responseCode = result.responseCode,
+                            debugMessage = result.debugMessage,
+                            planLabel = "Aura Pro",
+                            planLabelUi = UiText.Res(R.string.billing_plan_pro),
+                        )
                         if (_lifetimeOffer.value == null) _lifetimeOfferState.value = failure
                         if (_annualOffer.value == null) _annualOfferState.value = failure
                     }
@@ -203,13 +216,19 @@ class BillingManager(
 
     fun launchPurchaseFlow(activity: Activity, plan: ProPlanOption = ProPlanOption.LIFETIME) {
         if (!billingClient.isReady) {
-            postNotice("Connecting to Google Play Store. Please try again in a moment.")
+            postNotice(
+                UiText.Res(R.string.billing_notice_connecting),
+                "Connecting to Google Play Store. Please try again in a moment.",
+            )
             connectAndQuery()
             return
         }
 
         if (plan == ProPlanOption.ANNUAL && synchronized(purchaseLock) { lastVerifiedState.hasLifetime }) {
-            postNotice("You already own Aura Pro Lifetime.")
+            postNotice(
+                UiText.Res(R.string.billing_notice_already_lifetime),
+                "You already own Aura Pro Lifetime.",
+            )
             return
         }
 
@@ -219,11 +238,14 @@ class BillingManager(
         }
 
         if (details == null || offerUi == null || (plan == ProPlanOption.ANNUAL && offerToken.isNullOrBlank())) {
-            val noticeMsg = when (loadState) {
-                is OfferLoadState.Unavailable -> loadState.message
-                else -> "Loading price from Google Play. Please tap again in a moment."
+            if (loadState is OfferLoadState.Unavailable) {
+                postNotice(loadState.uiText, loadState.message)
+            } else {
+                postNotice(
+                    UiText.Res(R.string.billing_notice_loading_price),
+                    "Loading price from Google Play. Please tap again in a moment.",
+                )
             }
-            postNotice(noticeMsg)
             retryProductDetails()
             return
         }
@@ -242,13 +264,25 @@ class BillingManager(
         if (result.responseCode != BillingClient.BillingResponseCode.OK &&
             result.responseCode != BillingClient.BillingResponseCode.USER_CANCELED
         ) {
-            postNotice("Could not start Play Store checkout (${result.debugMessage.ifBlank { "Error ${result.responseCode}" }}).")
+            val detailText = result.debugMessage.ifBlank { "Error ${result.responseCode}" }
+            val detailUi: UiText = if (result.debugMessage.isNotBlank()) {
+                UiText.Plain(result.debugMessage)
+            } else {
+                UiText.Res(R.string.billing_error_code, result.responseCode)
+            }
+            postNotice(
+                UiText.Res(R.string.billing_notice_checkout_error, detailUi),
+                "Could not start Play Store checkout ($detailText).",
+            )
         }
     }
 
     fun restorePurchases() {
         if (!billingClient.isReady) {
-            postNotice("Connecting to Google Play to check purchases...")
+            postNotice(
+                UiText.Res(R.string.billing_notice_connecting_restore),
+                "Connecting to Google Play to check purchases...",
+            )
             connectAndQuery()
             return
         }
@@ -273,7 +307,16 @@ class BillingManager(
                 // No intrusive message needed on cancel
             }
             else -> {
-                postNotice("Purchase did not complete (${result.debugMessage.ifBlank { "Code ${result.responseCode}" }}).")
+                val detailText = result.debugMessage.ifBlank { "Code ${result.responseCode}" }
+                val detailUi: UiText = if (result.debugMessage.isNotBlank()) {
+                    UiText.Plain(result.debugMessage)
+                } else {
+                    UiText.Res(R.string.billing_code_fallback, result.responseCode)
+                }
+                postNotice(
+                    UiText.Res(R.string.billing_notice_incomplete, detailUi),
+                    "Purchase did not complete ($detailText).",
+                )
             }
         }
     }
@@ -306,6 +349,7 @@ class BillingManager(
         isLifetime: Boolean,
         billingResult: BillingResult,
         planLabel: String,
+        planLabelUi: UiText,
         cachedOffer: PlanOfferUi?,
         stateFlow: MutableStateFlow<OfferLoadState>,
         retryAction: () -> Unit,
@@ -319,6 +363,7 @@ class BillingManager(
                 responseCode = billingResult.responseCode,
                 debugMessage = billingResult.debugMessage,
                 planLabel = planLabel,
+                planLabelUi = planLabelUi,
             )
         }
     }
@@ -327,6 +372,7 @@ class BillingManager(
         isLifetime: Boolean,
         productId: String,
         planLabel: String,
+        planLabelUi: UiText,
         unfetchedList: List<UnfetchedProduct>,
         offerFlow: MutableStateFlow<PlanOfferUi?>,
         stateFlow: MutableStateFlow<OfferLoadState>,
@@ -345,6 +391,7 @@ class BillingManager(
         stateFlow.value = classifyUnfetchedProduct(
             statusCode = unfetched?.statusCode,
             planLabel = planLabel,
+            planLabelUi = planLabelUi,
         )
     }
 
@@ -364,6 +411,7 @@ class BillingManager(
                     isLifetime = true,
                     billingResult = billingResult,
                     planLabel = "Lifetime Pro",
+                    planLabelUi = UiText.Res(R.string.billing_plan_lifetime),
                     cachedOffer = _lifetimeOffer.value,
                     stateFlow = _lifetimeOfferState,
                     retryAction = { queryOneTimeProductDetails(resetRetries = false) },
@@ -377,6 +425,7 @@ class BillingManager(
                     isLifetime = true,
                     productId = LIFETIME_PRODUCT_ID,
                     planLabel = "Lifetime Pro",
+                    planLabelUi = UiText.Res(R.string.billing_plan_lifetime),
                     unfetchedList = result.unfetchedProductList,
                     offerFlow = _lifetimeOffer,
                     stateFlow = _lifetimeOfferState,
@@ -410,6 +459,7 @@ class BillingManager(
                     reason = OfferUnavailableReason.NO_ELIGIBLE_OFFER,
                     message = "Lifetime offer is not available for this account or region right now.",
                     isRetryable = true,
+                    uiText = UiText.Res(R.string.billing_offer_lifetime_unavailable),
                 )
                 return@queryProductDetailsAsync
             }
@@ -442,6 +492,7 @@ class BillingManager(
                     isLifetime = false,
                     billingResult = billingResult,
                     planLabel = "Annual Pro",
+                    planLabelUi = UiText.Res(R.string.billing_plan_annual),
                     cachedOffer = _annualOffer.value,
                     stateFlow = _annualOfferState,
                     retryAction = { querySubscriptionProductDetails(resetRetries = false) },
@@ -455,6 +506,7 @@ class BillingManager(
                     isLifetime = false,
                     productId = ANNUAL_PRODUCT_ID,
                     planLabel = "Annual Pro",
+                    planLabelUi = UiText.Res(R.string.billing_plan_annual),
                     unfetchedList = result.unfetchedProductList,
                     offerFlow = _annualOffer,
                     stateFlow = _annualOfferState,
@@ -491,6 +543,7 @@ class BillingManager(
                     reason = OfferUnavailableReason.NO_ELIGIBLE_OFFER,
                     message = "Annual plan is not available for this account or region right now.",
                     isRetryable = true,
+                    uiText = UiText.Res(R.string.billing_offer_annual_unavailable),
                 )
                 return@queryProductDetailsAsync
             }
@@ -562,14 +615,20 @@ class BillingManager(
                 val hasPending = synchronized(purchaseLock) {
                     (inAppPurchasesCache + subsPurchasesCache).any { it.purchaseState == Purchase.PurchaseState.PENDING }
                 }
-                postNotice(
-                    when {
-                        state.hasAnyPro -> "Aura Pro purchase restored!"
-                        hasPending -> "Payment is pending confirmation (UPI/Bank). Aura Pro will unlock automatically once Google Play confirms it."
-                        anyError -> "Could not verify purchases with Google Play right now."
-                        else -> "No prior Aura Pro purchase found on this Google account."
-                    }
-                )
+                val (noticeUi, noticeFallback) = when {
+                    state.hasAnyPro ->
+                        UiText.Res(R.string.billing_notice_restored) to "Aura Pro purchase restored!"
+                    hasPending ->
+                        UiText.Res(R.string.billing_notice_pending) to
+                            "Payment is pending confirmation (UPI/Bank). Aura Pro will unlock automatically once Google Play confirms it."
+                    anyError ->
+                        UiText.Res(R.string.billing_notice_verify_error) to
+                            "Could not verify purchases with Google Play right now."
+                    else ->
+                        UiText.Res(R.string.billing_notice_none_found) to
+                            "No prior Aura Pro purchase found on this Google account."
+                }
+                postNotice(noticeUi, noticeFallback)
             }
         }
     }
@@ -596,22 +655,27 @@ class BillingManager(
         acknowledgePendingPurchases(lifetimeList + annualList) { newlyUnlocked ->
             val state = recomputeAndDispatchState(emitEvenIfPartial = true)
             if (newlyUnlocked) {
-                postNotice(
-                    when {
-                        justPurchasedLifetime && state.isAnnualAutoRenewing ->
+                val (noticeUi, noticeFallback) = when {
+                    justPurchasedLifetime && state.isAnnualAutoRenewing ->
+                        UiText.Res(R.string.billing_notice_lifetime_cancel_annual) to
                             "Lifetime Pro unlocked! Remember to cancel your old Annual renewal in Google Play."
-                        justPurchasedLifetime ->
+                    justPurchasedLifetime ->
+                        UiText.Res(R.string.billing_notice_lifetime_unlocked) to
                             "Lifetime Pro unlocked! Thank you for supporting an offline app."
-                        else ->
+                    else ->
+                        UiText.Res(R.string.billing_notice_annual_unlocked) to
                             "Annual Pro activated! All Aura Pro features are now unlocked."
-                    }
-                )
+                }
+                postNotice(noticeUi, noticeFallback)
             }
         }
 
         val state = recomputeAndDispatchState(emitEvenIfPartial = true)
         if (justPending && !state.hasAnyPro) {
-            postNotice("Payment is pending confirmation (UPI/Bank). Aura Pro will unlock automatically once Google Play confirms it.")
+            postNotice(
+                UiText.Res(R.string.billing_notice_pending),
+                "Payment is pending confirmation (UPI/Bank). Aura Pro will unlock automatically once Google Play confirms it.",
+            )
         }
     }
 
@@ -737,12 +801,14 @@ class BillingManager(
             responseCode: Int,
             debugMessage: String?,
             planLabel: String,
+            planLabelUi: UiText = UiText.Plain(planLabel),
         ): OfferLoadState.Unavailable = when (responseCode) {
             BillingClient.BillingResponseCode.BILLING_UNAVAILABLE,
             BillingClient.BillingResponseCode.FEATURE_NOT_SUPPORTED -> OfferLoadState.Unavailable(
                 reason = OfferUnavailableReason.PLAY_UNAVAILABLE,
                 message = "Google Play Billing is unavailable on this device or account.",
                 isRetryable = false,
+                uiText = UiText.Res(R.string.billing_unavail_device),
             )
             BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE,
             BillingClient.BillingResponseCode.SERVICE_DISCONNECTED,
@@ -751,37 +817,46 @@ class BillingManager(
                 reason = OfferUnavailableReason.PLAY_UNAVAILABLE,
                 message = "Couldn't reach Google Play to load $planLabel price. Check your connection and retry.",
                 isRetryable = true,
+                uiText = UiText.Res(R.string.billing_unavail_network, planLabelUi),
             )
             else -> OfferLoadState.Unavailable(
                 reason = OfferUnavailableReason.ERROR,
                 message = "Could not load $planLabel from Google Play${debugMessage?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}.",
                 isRetryable = isRetryableResponseCode(responseCode),
+                uiText = debugMessage?.takeIf { it.isNotBlank() }?.let { detail ->
+                    UiText.Res(R.string.billing_unavail_load_error_detail, planLabelUi, detail)
+                } ?: UiText.Res(R.string.billing_unavail_load_error, planLabelUi),
             )
         }
 
         internal fun classifyUnfetchedProduct(
             statusCode: Int?,
             planLabel: String,
+            planLabelUi: UiText = UiText.Plain(planLabel),
         ): OfferLoadState.Unavailable = when (statusCode) {
             UnfetchedProduct.StatusCode.PRODUCT_NOT_FOUND -> OfferLoadState.Unavailable(
                 reason = OfferUnavailableReason.NOT_FOUND,
                 message = "$planLabel is not yet published or active in Google Play for this build.",
                 isRetryable = true,
+                uiText = UiText.Res(R.string.billing_unavail_not_found, planLabelUi),
             )
             UnfetchedProduct.StatusCode.NO_ELIGIBLE_OFFER -> OfferLoadState.Unavailable(
                 reason = OfferUnavailableReason.NO_ELIGIBLE_OFFER,
                 message = "$planLabel has no active purchase offer for your Google account or region.",
                 isRetryable = true,
+                uiText = UiText.Res(R.string.billing_unavail_no_offer, planLabelUi),
             )
             UnfetchedProduct.StatusCode.INVALID_PRODUCT_ID_FORMAT -> OfferLoadState.Unavailable(
                 reason = OfferUnavailableReason.ERROR,
                 message = "Invalid Play Store product configuration for $planLabel.",
                 isRetryable = false,
+                uiText = UiText.Res(R.string.billing_unavail_invalid_id, planLabelUi),
             )
             else -> OfferLoadState.Unavailable(
                 reason = OfferUnavailableReason.NOT_FOUND,
                 message = "$planLabel could not be fetched from Google Play right now. Tap Retry.",
                 isRetryable = true,
+                uiText = UiText.Res(R.string.billing_unavail_fetch_retry, planLabelUi),
             )
         }
 

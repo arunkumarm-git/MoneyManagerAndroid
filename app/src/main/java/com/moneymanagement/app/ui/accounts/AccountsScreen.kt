@@ -47,11 +47,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.MoneyRepository
@@ -66,6 +68,8 @@ import com.moneymanagement.app.ui.common.ListScreenSkeleton
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
+import com.moneymanagement.app.ui.common.localizedAccountName
+import com.moneymanagement.app.ui.common.localizedAccountType
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.theme.AccountBankEnd
 import com.moneymanagement.app.ui.theme.AccountBankStart
@@ -99,7 +103,7 @@ fun AccountsScreen(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        "Accounts",
+                        stringResource(R.string.accounts_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -107,7 +111,7 @@ fun AccountsScreen(
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = soundClick(onBack)) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                         }
                     }
                 },
@@ -123,7 +127,7 @@ fun AccountsScreen(
                     }
                 },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add Account", fontWeight = FontWeight.SemiBold) },
+                text = { Text(stringResource(R.string.accounts_add_cta), fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -150,9 +154,9 @@ fun AccountsScreen(
                 ) {
                     EmptyState(
                         icon = Icons.Filled.AccountBalanceWallet,
-                        title = "No accounts yet",
-                        subtitle = "Add a cash, bank, or card account to start tracking balances.",
-                        actionLabel = "Add Account",
+                        title = stringResource(R.string.accounts_empty_title),
+                        subtitle = stringResource(R.string.accounts_empty_subtitle),
+                        actionLabel = stringResource(R.string.accounts_add_cta),
                         onAction = { showAddDialog = true },
                         modifier = Modifier.padding(16.dp),
                     )
@@ -169,8 +173,8 @@ fun AccountsScreen(
                     if (!entitlement.hasProAccess && state.accounts.size >= 2) {
                         item {
                             ProPausedBanner(
-                                title = "Free Plan: 2 Accounts Included",
-                                subtitle = "All existing accounts stay active. Unlock Pro to add more accounts.",
+                                title = stringResource(R.string.accounts_free_banner_title),
+                                subtitle = stringResource(R.string.accounts_free_banner_subtitle),
                                 onUnlockClick = { launchPaywall(ProFeatureHighlight.ACCOUNTS) },
                             )
                         }
@@ -208,9 +212,9 @@ fun AccountsScreen(
     }
     deletingAccount?.let { acc ->
         ConfirmDeleteDialog(
-            title = "Delete Account?",
-            message = "Delete '${acc.name}'? Transactions linked to it will also be removed.",
-            confirmLabel = "Delete Account",
+            title = stringResource(R.string.accounts_delete_title),
+            message = stringResource(R.string.accounts_delete_message, localizedAccountName(acc.name)),
+            confirmLabel = stringResource(R.string.accounts_delete_confirm),
             onConfirm = { viewModel.deleteAccount(acc.id) },
             onDismiss = { deletingAccount = null },
         )
@@ -244,7 +248,7 @@ private fun TotalBalanceHeroCard(total: Double) {
     ) {
         Column {
             Text(
-                "Total Balance",
+                stringResource(R.string.accounts_total_balance),
                 style = MaterialTheme.typography.titleSmall,
                 color = Color.White.copy(alpha = 0.75f),
             )
@@ -312,12 +316,12 @@ private fun AccountRow(
                 AccountTypeAvatar(account.type)
                 Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(
-                        account.name,
+                        localizedAccountName(account.name),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        account.type.replaceFirstChar { it.uppercase() },
+                        localizedAccountType(account.type),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -330,16 +334,16 @@ private fun AccountRow(
                 )
                 Box {
                     IconButton(onClick = soundClick { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "More options")
+                        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more_options))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Edit") },
+                            text = { Text(stringResource(R.string.action_edit)) },
                             leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                             onClick = soundClick { menuOpen = false; onEdit() },
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete") },
+                            text = { Text(stringResource(R.string.action_delete)) },
                             leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                             onClick = soundClick { menuOpen = false; onDelete() },
                         )

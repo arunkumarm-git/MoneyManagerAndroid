@@ -1,8 +1,10 @@
 package com.moneymanagement.app.sms
 
+import com.moneymanagement.app.data.CreditCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -217,6 +219,246 @@ class SmsParserTest {
         val gossipSms = SmsParser.parse("AD-HDFCBK", "Rs. 300.00 paid to GOSSIP CORNER from A/c XX1234 on 14-Nov-26")
         assertTrue(gossipSms.isFinancial)
         assertEquals("Other", gossipSms.suggestedCategory)
+    }
+
+    @Test
+    fun testNumericReferenceNotUsedAsMerchantAndCardMatchingWorks() {
+        val numericSms = SmsParser.parse(
+            "JD-IOBCHN-T",
+            "Rs 10,000.00 debited from A/c XX8312 for payee 670510 on 05-Dec-26",
+        )
+        assertTrue(numericSms.isFinancial)
+        assertEquals("SMS Txn (IOB)", numericSms.merchantOrNote)
+        assertFalse(numericSms.isCardLikely)
+
+        val ccSms = SmsParser.parse(
+            "AD-HDFCBK",
+            "Spent Rs.2,450.00 On HDFC Credit Card ending 8378 at AMAZON on 05-Dec-26",
+        )
+        assertTrue(ccSms.isFinancial)
+        assertTrue(ccSms.isCardLikely)
+        assertEquals("XX8378", ccSms.accountReference)
+
+        val debitCardSms = SmsParser.parse(
+            "AD-HDFCBK",
+            "Rs.500.00 spent on your Debit Card ending 8378 at COFFEE SHOP",
+        )
+        assertTrue(debitCardSms.isFinancial)
+        assertFalse(debitCardSms.isCardLikely)
+
+        val tataNeu = CreditCard(
+            id = 7L,
+            cardName = "Tata neu",
+            bankName = "HDFC",
+            lastFourDigits = "8378",
+            creditLimit = 150_000.0,
+            currentBalance = 54_023.0,
+            createdAt = "2026-12-01T10:00:00",
+        )
+        assertEquals(
+            tataNeu,
+            SmsParser.findMatchingCreditCard(
+                creditCards = listOf(tataNeu),
+                accountReference = "XX8378",
+                rawBody = "Spent Rs.2,450.00 On HDFC Credit Card ending 8378 at AMAZON",
+                type = "expense",
+            ),
+        )
+        assertNull(
+            SmsParser.findMatchingCreditCard(
+                creditCards = listOf(tataNeu),
+                accountReference = "XX8378",
+                rawBody = "Rs.500 spent on Debit Card ending 8378",
+                type = "expense",
+            ),
+        )
+        assertNull(
+            SmsParser.findMatchingCreditCard(
+                creditCards = listOf(tataNeu),
+                accountReference = "XX8378",
+                rawBody = "Refund credited on Card ending 8378",
+                type = "income",
+            ),
+        )
+    }
+
+    @Test
+    fun testIndianCardSmsPhrasingsTagsAndBillDueDates() {
+        val icici = SmsParser.parse(
+            "VM-ICICIB",
+            "Your ICICI Bank Credit Card XX4321 has been used for a transaction of Rs. 2,499.00 on 06-Dec-26. Info: AMAZON.",
+        )
+        assertTrue(icici.isFinancial)
+        assertEquals("expense", icici.type)
+        assertEquals(2499.0, icici.amount, 0.01)
+        assertEquals("AMAZON", icici.merchantOrNote)
+        assertEquals("Shopping", icici.suggestedCategory)
+        assertTrue(icici.isCardLikely)
+        assertTrue(icici.suggestedTags.contains("Credit Card"))
+
+        val sbiFuel = SmsParser.parse(
+            "VK-SBICRD",
+            "Thank you for using your SBI Card ending 9876 for Rs. 1,500.00 at HPCL PETROL PUMP on 06-Dec-26. Avl Lmt Rs. 48,500.",
+        )
+        assertTrue(sbiFuel.isFinancial)
+        assertEquals("expense", sbiFuel.type)
+        assertEquals("Transport", sbiFuel.suggestedCategory)
+        assertTrue(sbiFuel.isCardLikely)
+        assertTrue(sbiFuel.suggestedTags.contains("Credit Card"))
+        assertTrue(sbiFuel.suggestedTags.contains("Fuel"))
+
+        val upiFood = SmsParser.parse(
+            "AD-HDFCBK",
+            "Txn of Rs.450.00 on HDFC Credit Card XX8378 at SWIGGY via UPI. Avl Limit: Rs 95000",
+        )
+        assertTrue(upiFood.isFinancial)
+        assertEquals("Food", upiFood.suggestedCategory)
+        assertTrue(upiFood.suggestedTags.contains("Credit Card"))
+        assertTrue(upiFood.suggestedTags.contains("UPI"))
+
+        // Bank/Card name fallback when SMS omits last 4 digits
+        val regalia = CreditCard(
+            id = 11L,
+            cardName = "Regalia Gold",
+            bankName = "Axis",
+            lastFourDigits = "1122",
+            creditLimit = 200_000.0,
+            currentBalance = 12_000.0,
+            createdAt = "2026-12-01T10:00:00",
+        )
+        val matchedByBank = SmsParser.findMatchingCreditCard(
+            creditCards = listOf(regalia),
+            accountReference = null,
+            rawBody = "Spent INR 999 on your Axis Bank Credit Card at ZOMATO",
+            type = "expense",
+        )
+        assertEquals(regalia, matchedByBank)
+
+        // ISO due date parsing in credit card bill statement
+        val bill = SmsParser.parseCreditCardBill(
+            sender = "VK-SBICRD",
+            body = "SBI Card Statement: Total Due Rs. 12,450.00, Min Due Rs. 625.00, Payment Due Date: 2026-12-25.",
+        )
+        assertTrue(bill.isBillStatement)
+        assertEquals(12450.0, bill.totalDue, 0.01)
+        assertEquals(625.0, bill.minDue, 0.01)
+        assertEquals("2026-12-25", bill.dueDate)
+    }
+
+    @Test
+    fun testConflictingCardLast4NeverMatchesWrongCardAndDebtCategoryInferred() {
+        val hdfcTataNeu = CreditCard(
+            id = 7L,
+            cardName = "Tata neu",
+            bankName = "HDFC",
+            lastFourDigits = "8378",
+            creditLimit = 150_000.0,
+            currentBalance = 54_023.0,
+            createdAt = "2026-12-01T10:00:00",
+        )
+
+        // Bank account XX8312 must NOT match Tata neu ••8378 (even with stale suggestion id)
+        assertNull(
+            SmsParser.findMatchingCreditCard(
+                creditCards = listOf(hdfcTataNeu),
+                accountReference = "XX8312",
+                rawBody = "Rs 10,000.00 debited from A/c XX8312 for payee 670510",
+                type = "expense",
+                suggestedCreditCardId = 7L,
+            ),
+        )
+
+        // Another HDFC card XX1111 must NOT fall back to HDFC bank name match for Tata neu ••8378
+        assertNull(
+            SmsParser.findMatchingCreditCard(
+                creditCards = listOf(hdfcTataNeu),
+                accountReference = "XX1111",
+                rawBody = "Spent Rs 950.00 on HDFC Bank Credit Card XX1111 at SWIGGY",
+                type = "expense",
+                suggestedCreditCardId = 7L,
+            ),
+        )
+
+        // Exact XX8378 matches cleanly
+        assertEquals(
+            hdfcTataNeu,
+            SmsParser.findMatchingCreditCard(
+                creditCards = listOf(hdfcTataNeu),
+                accountReference = "XX8378",
+                rawBody = "Spent Rs 950.00 on HDFC Bank Credit Card XX8378 at SWIGGY",
+                type = "expense",
+            ),
+        )
+
+        // Debt / EMI SMS category detection + false-positive guard
+        val emiSms = SmsParser.parse(
+            "AD-HDFCBK",
+            "Rs. 8,500.00 debited from A/c XX8312 towards Bajaj Finserv Loan EMI.",
+        )
+        assertTrue(emiSms.isFinancial)
+        assertEquals("Debt", emiSms.suggestedCategory)
+
+        val nonEmiWordSms = SmsParser.parse(
+            "AD-HDFCBK",
+            "Rs. 450.00 paid to Premier Studio from A/c XX8312.",
+        )
+        assertTrue(nonEmiWordSms.isFinancial)
+        assertEquals("Other", nonEmiWordSms.suggestedCategory)
+    }
+
+    @Test
+    fun testHdfcMultilineCardUpiSmsWithoutOfOrMerchantDetectedCleanly() {
+        val hdfcTataNeu = CreditCard(
+            id = 7L,
+            cardName = "Tata neu",
+            bankName = "HDFC",
+            lastFourDigits = "8378",
+            creditLimit = 150_000.0,
+            currentBalance = 54_023.0,
+            createdAt = "2026-12-01T10:00:00",
+        )
+
+        val smsNa = """
+            Txn Rs.2427.00
+            On HDFC Bank Card 8378
+            At NA 
+            by UPI 6340
+            On 06-12
+            Not You?
+            Call 18002586161/SMS BLOCK CC 8378 to 7308080808
+        """.trimIndent()
+
+        val parsed = SmsParser.parse("JX-HDFCBK-S", smsNa)
+        assertTrue("Multiline HDFC Txn Rs Card/UPI SMS must be detected", parsed.isFinancial)
+        assertEquals("expense", parsed.type)
+        assertEquals(2427.0, parsed.amount, 0.001)
+        assertEquals("XX8378", parsed.accountReference)
+        assertTrue(parsed.isCardLikely)
+        assertEquals("UPI Payment (HDFC Bank)", parsed.merchantOrNote)
+        assertEquals(
+            hdfcTataNeu,
+            SmsParser.findMatchingCreditCard(
+                creditCards = listOf(hdfcTataNeu),
+                accountReference = parsed.accountReference,
+                rawBody = smsNa,
+                type = parsed.type,
+            ),
+        )
+
+        val smsWithMerchant = """
+            Txn Rs.450.00
+            On HDFC Bank Card 8378
+            At SWIGGY
+            by UPI 6340
+            On 06-12
+            Not You?
+            Call 18002586161/SMS BLOCK CC 8378 to 7308080808
+        """.trimIndent()
+        val parsedMerchant = SmsParser.parse("JX-HDFCBK-S", smsWithMerchant)
+        assertTrue(parsedMerchant.isFinancial)
+        assertEquals("SWIGGY", parsedMerchant.merchantOrNote)
+        assertEquals("Food", parsedMerchant.suggestedCategory)
+        assertEquals("XX8378", parsedMerchant.accountReference)
     }
 }
 

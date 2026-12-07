@@ -1,13 +1,20 @@
 package com.moneymanagement.app.ui.cards
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneymanagement.app.data.Account
+import com.moneymanagement.app.data.Calculations
+import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CreditCard
+import com.moneymanagement.app.data.DEFAULT_TRANSACTION_TAGS
+import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.notifications.NotificationHelper
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,6 +31,36 @@ class CreditCardsViewModel(private val repository: MoneyRepository) : ViewModel(
 
     val transactions: StateFlow<List<TransactionRow>> = repository.transactions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val categories: StateFlow<List<Category>> = repository.categories
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val frameworkSnapshot: StateFlow<FrameworkMonthlySnapshot?> = repository.observeCurrentMonthFrameworkSnapshot()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val availableTags: StateFlow<List<String>> = repository.transactions
+        .map { Calculations.collectAvailableTags(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DEFAULT_TRANSACTION_TAGS)
+
+    fun addTransaction(
+        accountId: Long?,
+        type: String,
+        amount: Double,
+        txnDate: String,
+        categoryId: Long?,
+        toAccountId: Long?,
+        creditCardId: Long?,
+        note: String,
+        tags: String = "",
+        notifyContext: Context? = null,
+    ) {
+        viewModelScope.launch {
+            repository.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags)
+            if (notifyContext != null && type == "expense" && creditCardId != null) {
+                NotificationHelper.checkAndNotifyCardUtilization(notifyContext.applicationContext, repository, creditCardId)
+            }
+        }
+    }
 
     fun addCreditCard(
         cardName: String,
@@ -69,6 +106,7 @@ class CreditCardsViewModel(private val repository: MoneyRepository) : ViewModel(
         billingCycleDay: Int?,
         colorHex: String,
         linkedAccountId: Long?,
+        notifyContext: Context? = null,
     ) {
         viewModelScope.launch {
             repository.updateCreditCard(
@@ -86,6 +124,9 @@ class CreditCardsViewModel(private val repository: MoneyRepository) : ViewModel(
                 colorHex = colorHex,
                 linkedAccountId = linkedAccountId,
             )
+            if (notifyContext != null) {
+                NotificationHelper.checkAndNotifyCardUtilization(notifyContext.applicationContext, repository, id)
+            }
         }
     }
 

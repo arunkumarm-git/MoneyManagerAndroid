@@ -14,6 +14,7 @@ object AppSettings {
     private const val KEY_SOUND_ENABLED = "sound_enabled"
     private const val KEY_CURRENCY_SYMBOL = "currency_symbol"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_APP_LANGUAGE = "app_language"
     private const val KEY_BIOMETRIC_LOCK = "biometric_lock"
     private const val KEY_PRIVACY_MODE = "privacy_mode"
     private const val KEY_SMS_TRACKING = "sms_tracking"
@@ -42,6 +43,8 @@ object AppSettings {
     private const val KEY_REVIEW_DISMISS_COUNT = "review_dismiss_count"
     private const val KEY_REVIEW_COMPLETED = "review_completed"
     private const val KEY_DAY13_TRIAL_REMINDER_SENT = "day13_trial_reminder_sent"
+    private const val KEY_LAST_TXN_PAY_SOURCE = "last_txn_pay_source"
+    private const val KEY_LAST_USED_CREDIT_CARD_ID = "last_used_credit_card_id"
 
     private lateinit var prefs: SharedPreferences
 
@@ -56,6 +59,10 @@ object AppSettings {
     // Theme: "system", "light", or "dark"
     private val _themeMode = MutableStateFlow("system")
     val themeMode: StateFlow<String> = _themeMode
+
+    // App Language: "en" (default), "ta", or "hi"
+    private val _appLanguage = MutableStateFlow(AppLanguage.DEFAULT.tag)
+    val appLanguage: StateFlow<String> = _appLanguage
 
     // Biometric Security Lock
     private val _biometricLockEnabled = MutableStateFlow(false)
@@ -120,14 +127,23 @@ object AppSettings {
     private val _hasCompletedReview = MutableStateFlow(false)
     val hasCompletedReview: StateFlow<Boolean> = _hasCompletedReview
 
+    // Last used payment source ("account" or "card") & card id for faster repeat entries
+    private val _lastTransactionPaySource = MutableStateFlow("account")
+    val lastTransactionPaySource: StateFlow<String> = _lastTransactionPaySource
+
+    private val _lastUsedCreditCardId = MutableStateFlow<Long?>(null)
+    val lastUsedCreditCardId: StateFlow<Long?> = _lastUsedCreditCardId
+
     val supportedCurrencies = listOf("₹", "$", "€", "£", "¥")
 
     fun init(context: Context) {
+        FormDraftStore.init(context)
         if (::prefs.isInitialized) return
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _soundEnabled.value = prefs.getBoolean(KEY_SOUND_ENABLED, true)
         _currencySymbol.value = prefs.getString(KEY_CURRENCY_SYMBOL, "₹") ?: "₹"
         _themeMode.value = prefs.getString(KEY_THEME_MODE, "system") ?: "system"
+        _appLanguage.value = AppLanguage.fromTag(prefs.getString(KEY_APP_LANGUAGE, AppLanguage.DEFAULT.tag)).tag
         _biometricLockEnabled.value = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false)
         _privacyModeEnabled.value = prefs.getBoolean(KEY_PRIVACY_MODE, false)
         _smsTrackingEnabled.value = prefs.getBoolean(KEY_SMS_TRACKING, false)
@@ -146,6 +162,9 @@ object AppSettings {
         _countUnspentAsWealthBucket.value = prefs.getBoolean(KEY_COUNT_UNSPENT_AS_WEALTH, true)
         _hasCompletedOnboarding.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         _hasCompletedReview.value = prefs.getBoolean(KEY_REVIEW_COMPLETED, false)
+        _lastTransactionPaySource.value = prefs.getString(KEY_LAST_TXN_PAY_SOURCE, "account") ?: "account"
+        val savedCardId = prefs.getLong(KEY_LAST_USED_CREDIT_CARD_ID, -1L)
+        _lastUsedCreditCardId.value = if (savedCardId > 0L) savedCardId else null
 
         if (!prefs.contains(KEY_FIRST_INSTALL_TIME)) {
             prefs.edit().putLong(KEY_FIRST_INSTALL_TIME, System.currentTimeMillis()).apply()
@@ -165,6 +184,17 @@ object AppSettings {
     fun setThemeMode(mode: String) {
         _themeMode.value = mode
         prefs.edit().putString(KEY_THEME_MODE, mode).apply()
+    }
+
+    fun hasExplicitAppLanguage(): Boolean =
+        ::prefs.isInitialized && prefs.contains(KEY_APP_LANGUAGE)
+
+    fun setAppLanguage(languageTag: String) {
+        val resolved = AppLanguage.fromTag(languageTag).tag
+        _appLanguage.value = resolved
+        if (::prefs.isInitialized) {
+            prefs.edit().putString(KEY_APP_LANGUAGE, resolved).apply()
+        }
     }
 
     fun setBiometricLockEnabled(enabled: Boolean) {
@@ -325,6 +355,23 @@ object AppSettings {
     fun markDay13TrialReminderSent() {
         if (::prefs.isInitialized) {
             prefs.edit().putBoolean(KEY_DAY13_TRIAL_REMINDER_SENT, true).apply()
+        }
+    }
+
+    fun recordLastTransactionPaymentMethod(paySource: String, creditCardId: Long?) {
+        val normalizedSource = if (paySource == "card" && creditCardId != null) "card" else "account"
+        val resolvedCardId = if (normalizedSource == "card") creditCardId else _lastUsedCreditCardId.value
+        _lastTransactionPaySource.value = normalizedSource
+        _lastUsedCreditCardId.value = resolvedCardId
+        if (::prefs.isInitialized) {
+            prefs.edit().apply {
+                putString(KEY_LAST_TXN_PAY_SOURCE, normalizedSource)
+                if (resolvedCardId != null) {
+                    putLong(KEY_LAST_USED_CREDIT_CARD_ID, resolvedCardId)
+                } else {
+                    remove(KEY_LAST_USED_CREDIT_CARD_ID)
+                }
+            }.apply()
         }
     }
 }

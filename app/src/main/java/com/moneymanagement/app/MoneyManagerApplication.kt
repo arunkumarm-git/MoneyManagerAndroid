@@ -7,6 +7,7 @@ import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.notifications.ReminderScheduler
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.common.ClickSound
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ class MoneyManagerApplication : Application() {
         // Initialize EntitlementManager before AppSettings.init() so legacy-user detection runs accurately
         EntitlementManager.init(this)
         AppSettings.init(this)
+        LocaleHelper.applyStartupLocale(this)
 
         val db = AppDatabase.getInstance(this)
         repository = MoneyRepository(db)
@@ -37,7 +39,7 @@ class MoneyManagerApplication : Application() {
             }
         }
 
-        NotificationHelper.createChannel(this)
+        NotificationHelper.createChannel(LocaleHelper.localizedContext(this))
         ReminderScheduler.scheduleDailyReminders(this)
         EntitlementManager.syncTrialReminderSchedule()
 

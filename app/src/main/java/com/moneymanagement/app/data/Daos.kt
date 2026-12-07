@@ -69,7 +69,8 @@ interface TransactionDao {
         """
         UPDATE transactions
         SET accountId=:accountId, toAccountId=:toAccountId, categoryId=:categoryId,
-            creditCardId=:creditCardId, type=:type, amount=:amount, note=:note, txnDate=:txnDate
+            creditCardId=:creditCardId, type=:type, amount=:amount, note=:note, txnDate=:txnDate,
+            tags=:tags
         WHERE id=:id
         """
     )
@@ -83,6 +84,7 @@ interface TransactionDao {
         amount: Double,
         note: String?,
         txnDate: String,
+        tags: String,
     )
 
     @Query("DELETE FROM transactions WHERE id=:id")
@@ -101,6 +103,9 @@ interface TransactionDao {
         """
     )
     fun observeAll(): Flow<List<TransactionRow>>
+
+    @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): Transaction?
 
     @Query("SELECT * FROM transactions ORDER BY id")
     suspend fun getAll(): List<Transaction>
@@ -270,8 +275,14 @@ interface CreditCardDao {
     @Query("UPDATE credit_cards SET isPaid=:isPaid WHERE id=:id")
     suspend fun updatePaidStatus(id: Long, isPaid: Boolean)
 
-    @Query("UPDATE credit_cards SET currentBalance = currentBalance + :delta WHERE id=:id")
+    @Query("UPDATE credit_cards SET currentBalance = MAX(0.0, currentBalance + :delta) WHERE id=:id")
     suspend fun addToBalance(id: Long, delta: Double)
+
+    @Query("UPDATE credit_cards SET currentBalance=:currentBalance, totalDue=:totalDue, isPaid=:isPaid WHERE id=:id")
+    suspend fun updatePaymentProgress(id: Long, currentBalance: Double, totalDue: Double, isPaid: Boolean)
+
+    @Query("SELECT * FROM credit_cards WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): CreditCard?
 
     @Query("DELETE FROM credit_cards WHERE id=:id")
     suspend fun delete(id: Long)

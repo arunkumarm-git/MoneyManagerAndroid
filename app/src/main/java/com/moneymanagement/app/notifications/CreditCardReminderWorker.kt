@@ -4,9 +4,12 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.moneymanagement.app.MoneyManagerApplication
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.ui.common.DisplayNameMapper
 import com.moneymanagement.app.ui.common.formatMoney
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -18,13 +21,16 @@ class CreditCardReminderWorker(
 
     override suspend fun doWork(): Result {
         val app = context.applicationContext as? MoneyManagerApplication ?: return Result.success()
-        val repository = app.repository
         EntitlementManager.init(context)
         AppSettings.init(context)
 
         if (!AppSettings.creditCardAlertsEnabled.value || !EntitlementManager.hasProAccess) {
             return Result.success()
         }
+
+        val localizedContext = LocaleHelper.localizedContext(context)
+        NotificationHelper.createChannel(localizedContext)
+        val repository = app.repository
 
         try {
             val allCards = repository.getAllCreditCards()
@@ -34,29 +40,9 @@ class CreditCardReminderWorker(
             val accounts = repository.getAllAccounts()
             val transactions = repository.getAllTransactions()
 
-            // 1. Over-limit & High utilization alerts across all cards
-            val utilThreshold = (AppSettings.ccUtilizationThreshold.value / 100.0).coerceIn(0.3, 0.95)
+            // 1. Over-limit, Critical & High utilization alerts across all cards
             for (card in allCards) {
-                if (card.creditLimit > 0.0) {
-                    if (card.currentBalance > card.creditLimit) {
-                        val excess = card.currentBalance - card.creditLimit
-                        val pct = ((card.currentBalance / card.creditLimit) * 100).toInt()
-                        NotificationHelper.showCreditCardNotification(
-                            context = context,
-                            title = "🚨 Over-Limit Alert: ${card.cardName}",
-                            message = "${card.cardName} balance ($currency ${formatMoney(card.currentBalance, 0)}) exceeds limit ($currency ${formatMoney(card.creditLimit, 0)}) by $currency ${formatMoney(excess, 0)} ($pct% used). Pay down immediately.",
-                            notificationId = 4100 + (card.id % 500).toInt(),
-                        )
-                    } else if ((card.currentBalance / card.creditLimit) >= utilThreshold) {
-                        val pct = ((card.currentBalance / card.creditLimit) * 100).toInt()
-                        NotificationHelper.showCreditCardNotification(
-                            context = context,
-                            title = "High Credit Card Utilization ($pct%)",
-                            message = "${card.cardName} usage is at $pct% of limit ($currency ${formatMoney(card.creditLimit, 0)}). Keeping it under 30% helps your credit score.",
-                            notificationId = 4200 + (card.id % 500).toInt(),
-                        )
-                    }
-                }
+                NotificationHelper.notifyCardUtilizationIfNeeded(localizedContext, card)
             }
 
             // 2. Due date & Bank account deficit alerts across pending bills
@@ -68,41 +54,70 @@ class CreditCardReminderWorker(
                 when {
                     daysUntil == 7L -> {
                         NotificationHelper.showCreditCardNotification(
-                            context = context,
-                            title = "Upcoming Card Due in 7 Days",
-                            message = "${card.cardName}: $currency ${formatMoney(card.totalDue, 0)} due on $dueStr. Plan your payment ahead.",
+                            context = localizedContext,
+                            title = localizedContext.getString(R.string.cc_notif_due_7d_title),
+                            message = localizedContext.getString(
+                                R.string.cc_notif_due_7d_msg,
+                                card.cardName,
+                                currency,
+                                formatMoney(card.totalDue, 0),
+                                dueStr,
+                            ),
                             notificationId = 4300 + (card.id % 500).toInt(),
                         )
                     }
                     daysUntil == 3L -> {
                         NotificationHelper.showCreditCardNotification(
-                            context = context,
-                            title = "Credit Card Due in 3 Days",
-                            message = "${card.cardName}: $currency ${formatMoney(card.totalDue, 0)} is due on $dueStr. Pay early to avoid late fees.",
+                            context = localizedContext,
+                            title = localizedContext.getString(R.string.cc_notif_due_3d_title),
+                            message = localizedContext.getString(
+                                R.string.cc_notif_due_3d_msg,
+                                card.cardName,
+                                currency,
+                                formatMoney(card.totalDue, 0),
+                                dueStr,
+                            ),
                             notificationId = 4300 + (card.id % 500).toInt(),
                         )
                     }
                     daysUntil == 1L -> {
                         NotificationHelper.showCreditCardNotification(
-                            context = context,
-                            title = "⚠️ Credit Card Due Tomorrow",
-                            message = "Action Required: ${card.cardName} bill of $currency ${formatMoney(card.totalDue, 0)} is due tomorrow ($dueStr)!",
+                            context = localizedContext,
+                            title = localizedContext.getString(R.string.cc_notif_due_tomorrow_title),
+                            message = localizedContext.getString(
+                                R.string.cc_notif_due_tomorrow_msg,
+                                card.cardName,
+                                currency,
+                                formatMoney(card.totalDue, 0),
+                                dueStr,
+                            ),
                             notificationId = 4300 + (card.id % 500).toInt(),
                         )
                     }
                     daysUntil == 0L -> {
                         NotificationHelper.showCreditCardNotification(
-                            context = context,
-                            title = "🚨 Credit Card Bill Due Today!",
-                            message = "Urgent: Pay ${card.cardName} bill of $currency ${formatMoney(card.totalDue, 0)} today to avoid interest charges.",
+                            context = localizedContext,
+                            title = localizedContext.getString(R.string.cc_notif_due_today_title),
+                            message = localizedContext.getString(
+                                R.string.cc_notif_due_today_msg,
+                                card.cardName,
+                                currency,
+                                formatMoney(card.totalDue, 0),
+                            ),
                             notificationId = 4300 + (card.id % 500).toInt(),
                         )
                     }
                     daysUntil < 0L -> {
                         NotificationHelper.showCreditCardNotification(
-                            context = context,
-                            title = "⛔ Overdue Credit Card Bill",
-                            message = "${card.cardName} bill of $currency ${formatMoney(card.totalDue, 0)} is overdue since $dueStr! Please pay immediately.",
+                            context = localizedContext,
+                            title = localizedContext.getString(R.string.cc_notif_overdue_title),
+                            message = localizedContext.getString(
+                                R.string.cc_notif_overdue_msg,
+                                card.cardName,
+                                currency,
+                                formatMoney(card.totalDue, 0),
+                                dueStr,
+                            ),
                             notificationId = 4300 + (card.id % 500).toInt(),
                         )
                     }
@@ -115,10 +130,18 @@ class CreditCardReminderWorker(
                         val bankBal = Calculations.calculateAccountBalance(linkedAccount, transactions)
                         if (bankBal < card.totalDue) {
                             val deficit = card.totalDue - bankBal
+                            val accDisplayName = DisplayNameMapper.accountName(localizedContext, linkedAccount.name)
                             NotificationHelper.showCreditCardNotification(
-                                context = context,
-                                title = "⚠️ Low Bank Balance for ${card.cardName}",
-                                message = "Your ${linkedAccount.name} has only $currency ${formatMoney(bankBal, 0)}, which is short of your upcoming bill ($currency ${formatMoney(card.totalDue, 0)}) by $currency ${formatMoney(deficit, 0)}.",
+                                context = localizedContext,
+                                title = localizedContext.getString(R.string.cc_notif_low_bal_title, card.cardName),
+                                message = localizedContext.getString(
+                                    R.string.cc_notif_low_bal_msg,
+                                    accDisplayName,
+                                    currency,
+                                    formatMoney(bankBal, 0),
+                                    formatMoney(card.totalDue, 0),
+                                    formatMoney(deficit, 0),
+                                ),
                                 notificationId = 4400 + (card.id % 500).toInt(),
                             )
                         }

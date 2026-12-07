@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -28,6 +32,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Payment
@@ -52,22 +58,31 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Calculations
@@ -76,15 +91,26 @@ import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.CreditCardFormDraft
+import com.moneymanagement.app.settings.FormDraftStore
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
+import com.moneymanagement.app.ui.common.DisplayNameMapper
+import com.moneymanagement.app.ui.common.DropdownField
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
+import com.moneymanagement.app.ui.common.FormDiscardDraftDialog
+import com.moneymanagement.app.ui.common.FormDraftRestoredBanner
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
+import com.moneymanagement.app.ui.common.OptionalAppDatePickerField
 import com.moneymanagement.app.ui.common.formatMoney
+import com.moneymanagement.app.ui.common.localizedAccountName
+import com.moneymanagement.app.ui.common.localizedCategoryName
+import com.moneymanagement.app.ui.common.localizedTransactionItemDate
 import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.transactions.TransactionDialog
 import com.moneymanagement.app.ui.theme.AmberWarning
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
@@ -115,14 +141,18 @@ fun CreditCardsScreen(
     val cards by viewModel.cards.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val frameworkSnapshot by viewModel.frameworkSnapshot.collectAsStateWithLifecycle()
+    val availableTags by viewModel.availableTags.collectAsStateWithLifecycle()
     val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var showHowAlertsWorkDialog by remember { mutableStateOf(false) }
-    var editingCard by remember { mutableStateOf<CreditCard?>(null) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var showHowAlertsWorkDialog by rememberSaveable { mutableStateOf(false) }
+    var editingCardId by rememberSaveable { mutableStateOf<Long?>(null) }
     var deletingCard by remember { mutableStateOf<CreditCard?>(null) }
     var payingCard by remember { mutableStateOf<CreditCard?>(null) }
+    var purchasingCardId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val gateCardEdit: (() -> Unit) -> Unit = { action ->
         if (entitlement.hasProAccess) action() else launchPaywall(ProFeatureHighlight.CREDIT_CARDS)
@@ -131,18 +161,18 @@ fun CreditCardsScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Credit Cards & Alerts") },
+                title = { Text(stringResource(R.string.cc_title)) },
                 navigationIcon = {
                     IconButton(onClick = soundClick(onBack)) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = soundClick(onNavigateToDebtPayoff)) {
-                        Icon(Icons.Filled.AutoAwesome, contentDescription = "Debt Payoff Planner")
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = stringResource(R.string.cc_debt_planner_cd))
                     }
                     IconButton(onClick = soundClick { showHowAlertsWorkDialog = true }) {
-                        Icon(Icons.Filled.Info, contentDescription = "How Alerts Work")
+                        Icon(Icons.Filled.Info, contentDescription = stringResource(R.string.cc_how_alerts_cd))
                     }
                 },
             )
@@ -151,7 +181,7 @@ fun CreditCardsScreen(
             ExtendedFloatingActionButton(
                 onClick = soundClick { gateCardEdit { showAddDialog = true } },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Add Card") },
+                text = { Text(stringResource(R.string.cc_add_cta)) },
             )
         },
     ) { innerPadding ->
@@ -171,15 +201,15 @@ fun CreditCardsScreen(
             ) {
                 if (!entitlement.hasProAccess) {
                     ProPausedBanner(
-                        title = "Credit Card Alerts · Pro",
-                        subtitle = "Unlock Pro to add credit cards and enable due date, utilization & low-balance alerts.",
+                        title = stringResource(R.string.cc_pro_banner_title),
+                        subtitle = stringResource(R.string.cc_pro_banner_sub),
                         onUnlockClick = { launchPaywall(ProFeatureHighlight.CREDIT_CARDS) },
                     )
                 }
                 EmptyState(
                     icon = Icons.Filled.CreditCard,
-                    title = "No Credit Cards Tracked",
-                    subtitle = "Add your credit cards to receive bill due date alerts, utilization warnings, and log expenses directly with your credit cards.",
+                    title = stringResource(R.string.cc_empty_title),
+                    subtitle = stringResource(R.string.cc_empty_sub),
                 )
             }
         } else {
@@ -193,8 +223,8 @@ fun CreditCardsScreen(
                 if (!entitlement.hasProAccess) {
                     item {
                         ProPausedBanner(
-                            title = "Bill & Utilization Alerts Paused",
-                            subtitle = "Your saved cards remain readable. Unlock Pro to add/edit cards and resume background bill alerts.",
+                            title = stringResource(R.string.cc_paused_banner_title),
+                            subtitle = stringResource(R.string.cc_paused_banner_sub),
                             onUnlockClick = { launchPaywall(ProFeatureHighlight.CREDIT_CARDS) },
                         )
                     }
@@ -221,19 +251,19 @@ fun CreditCardsScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Automatic Bill & Due Alerts",
+                                    stringResource(R.string.cc_info_banner_title),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                                 Text(
-                                    "Alerts notify 3d prior, 1d prior, & due date. Expenses paid with credit cards update balances automatically.",
+                                    stringResource(R.string.cc_info_banner_sub),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                                 )
                             }
                             TextButton(onClick = soundClick { showHowAlertsWorkDialog = true }) {
-                                Text("Details", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.cc_details_btn), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -271,13 +301,13 @@ fun CreditCardsScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Debt Payoff Planner",
+                                    stringResource(R.string.cc_debt_banner_title),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 )
                                 Text(
-                                    "Snowball vs. Avalanche engine. Calculate debt-free dates and interest savings.",
+                                    stringResource(R.string.cc_debt_banner_sub),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
                                 )
@@ -291,7 +321,7 @@ fun CreditCardsScreen(
                                 ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
-                                Text("Plan", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.cc_plan_btn), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -302,12 +332,17 @@ fun CreditCardsScreen(
                         card = card,
                         accounts = accounts,
                         transactions = transactions,
-                        onEdit = { gateCardEdit { editingCard = card } },
+                        onEdit = { gateCardEdit { editingCardId = card.id } },
                         onDelete = { deletingCard = card },
+                        onLogPurchase = { purchasingCardId = card.id },
                         onPay = { payingCard = card },
                         onTogglePaid = { isPaid ->
                             viewModel.markBillPaid(card.id, isPaid)
-                            val msg = if (isPaid) "Marked bill as paid!" else "Marked bill as unpaid."
+                            val msg = if (isPaid) {
+                                context.getString(R.string.cc_marked_paid_toast)
+                            } else {
+                                context.getString(R.string.cc_marked_unpaid_toast)
+                            }
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         },
                     )
@@ -320,23 +355,50 @@ fun CreditCardsScreen(
     if (showAddDialog) {
         CreditCardDialog(
             card = null,
+            accounts = accounts,
             onDismiss = { showAddDialog = false },
             onSave = { cardName, bankName, last4, limit, balance, totalDue, minDue, dueDate, billingDay, colorHex, linkedAccId ->
                 viewModel.addCreditCard(cardName, bankName, last4, limit, balance, totalDue, minDue, dueDate, billingDay, colorHex, linkedAccId)
                 showAddDialog = false
-                Toast.makeText(context, "Credit card added!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.cc_added_toast), Toast.LENGTH_SHORT).show()
             },
         )
     }
 
+    val editingCard = remember(editingCardId, cards) {
+        editingCardId?.let { id -> cards.find { it.id == id } }
+    }
     editingCard?.let { card ->
         CreditCardDialog(
             card = card,
-            onDismiss = { editingCard = null },
+            accounts = accounts,
+            onDismiss = { editingCardId = null },
             onSave = { cardName, bankName, last4, limit, balance, totalDue, minDue, dueDate, billingDay, colorHex, linkedAccId ->
-                viewModel.updateCreditCard(card.id, cardName, bankName, last4, limit, balance, totalDue, minDue, dueDate, card.isPaid, billingDay, colorHex, linkedAccId)
-                editingCard = null
-                Toast.makeText(context, "Credit card updated!", Toast.LENGTH_SHORT).show()
+                viewModel.updateCreditCard(card.id, cardName, bankName, last4, limit, balance, totalDue, minDue, dueDate, card.isPaid, billingDay, colorHex, linkedAccId, notifyContext = context)
+                editingCardId = null
+                Toast.makeText(context, context.getString(R.string.cc_updated_toast), Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    val purchasingCard = remember(purchasingCardId, cards) {
+        purchasingCardId?.let { id -> cards.find { it.id == id } }
+    }
+    purchasingCard?.let { card ->
+        TransactionDialog(
+            accounts = accounts,
+            categories = categories,
+            creditCards = cards,
+            initial = null,
+            initialType = "expense",
+            initialPaySource = "card",
+            initialCreditCardId = card.id,
+            frameworkSnapshot = frameworkSnapshot,
+            availableTags = availableTags,
+            onDismiss = { purchasingCardId = null },
+            onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags ->
+                viewModel.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags, notifyContext = context)
+                AppSettings.incrementTransactionCountForReview()
             },
         )
     }
@@ -344,13 +406,13 @@ fun CreditCardsScreen(
 
     deletingCard?.let { card ->
         ConfirmDeleteDialog(
-            title = "Delete Card?",
-            message = "Delete '${card.cardName}'? Tracked bill reminders for this card will be removed.",
-            confirmLabel = "Delete Card",
+            title = stringResource(R.string.cc_delete_title),
+            message = stringResource(R.string.cc_delete_message, card.cardName),
+            confirmLabel = stringResource(R.string.cc_delete_confirm),
             onConfirm = {
                 viewModel.deleteCard(card.id)
                 deletingCard = null
-                Toast.makeText(context, "Credit card deleted", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.cc_deleted_toast), Toast.LENGTH_SHORT).show()
             },
             onDismiss = { deletingCard = null },
         )
@@ -365,7 +427,7 @@ fun CreditCardsScreen(
             onConfirmPay = { fromAccountId, amount ->
                 viewModel.markBillPaid(card.id, true, fromAccountId, amount)
                 payingCard = null
-                Toast.makeText(context, "Bill payment logged successfully!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.cc_bill_paid_toast), Toast.LENGTH_SHORT).show()
             },
         )
     }
@@ -381,7 +443,7 @@ fun CreditCardsScreen(
                 )
             },
             title = {
-                Text("Credit Card Alerts & Expenses", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.cc_how_title), fontWeight = FontWeight.Bold)
             },
             text = {
                 Column(
@@ -389,7 +451,7 @@ fun CreditCardsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        "Here is how credit card alerts and expense tracking work:",
+                        stringResource(R.string.cc_how_intro),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
@@ -404,15 +466,15 @@ fun CreditCardsScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                "📅 Due Date Notifications",
+                                stringResource(R.string.cc_how_due_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            Text("• 3 Days Before: Early reminder to prepare payment", style = MaterialTheme.typography.bodySmall)
-                            Text("• 1 Day Before: Priority alert for tomorrow's due date", style = MaterialTheme.typography.bodySmall)
-                            Text("• Due Date: Urgent notification to pay today", style = MaterialTheme.typography.bodySmall)
-                            Text("• Overdue: Alerts continue until marked as paid", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.cc_how_due_1), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.cc_how_due_2), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.cc_how_due_3), style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.cc_how_due_4), style = MaterialTheme.typography.bodySmall)
                         }
                     }
 
@@ -426,21 +488,21 @@ fun CreditCardsScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                "💳 Credit Card Expense Tracking",
+                                stringResource(R.string.cc_how_exp_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                "• In the Add Expense dialog, choose 'Pay with: Credit Card'.",
+                                stringResource(R.string.cc_how_exp_1),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                "• The expense is categorized and your card's used balance increases automatically.",
+                                stringResource(R.string.cc_how_exp_2),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                "• Bank balances stay intact until you pay the card bill via 'Pay Bill'.",
+                                stringResource(R.string.cc_how_exp_3),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -456,13 +518,13 @@ fun CreditCardsScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                "⚠️ Utilization Alert (>70%)",
+                                stringResource(R.string.cc_how_util_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = ExpenseRed,
                             )
                             Text(
-                                "Triggered automatically when used balance exceeds 70% of credit limit to protect your credit score.",
+                                stringResource(R.string.cc_how_util_body),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -471,7 +533,7 @@ fun CreditCardsScreen(
             },
             confirmButton = {
                 Button(onClick = soundClick { showHowAlertsWorkDialog = false }) {
-                    Text("Got it")
+                    Text(stringResource(R.string.action_got_it))
                 }
             },
         )
@@ -485,13 +547,19 @@ private fun CreditCardItem(
     transactions: List<TransactionRow>,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onLogPurchase: () -> Unit,
     onPay: () -> Unit,
     onTogglePaid: (Boolean) -> Unit,
 ) {
     val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val ccUtilThreshold by AppSettings.ccUtilizationThreshold.collectAsStateWithLifecycle()
     val cardColor = parseHexColor(card.colorHex)
-    val risk = Calculations.evaluateCreditCardRisk(card, accounts, transactions)
+    val risk = Calculations.evaluateCreditCardRisk(card, accounts, transactions, ccUtilThreshold)
     val daysUntilDue = calculateDaysUntil(card.dueDate)
+    val cardPurchases = remember(transactions, card.id) {
+        transactions.filter { it.txn.creditCardId == card.id && it.txn.type == "expense" }
+    }
+    var showRecentPurchases by remember { mutableStateOf(false) }
 
     Card(
 
@@ -524,7 +592,12 @@ private fun CreditCardItem(
                         Icon(Icons.Filled.Warning, contentDescription = null, tint = androidx.compose.ui.graphics.lerp(ExpenseRed, Color.White, 0.45f), modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            "🚨 OVER LIMIT by $currencySymbol ${formatMoney(risk.overLimitAmount, 0)} (${(risk.utilizationPct * 100).toInt()}% used). Pay down to avoid penalty fees.",
+                            stringResource(
+                                R.string.cc_over_limit_banner,
+                                currencySymbol,
+                                formatMoney(risk.overLimitAmount, 0),
+                                (risk.utilizationPct * 100).toInt(),
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -546,8 +619,16 @@ private fun CreditCardItem(
                     ) {
                         Icon(Icons.Filled.Info, contentDescription = null, tint = androidx.compose.ui.graphics.lerp(AmberWarning, Color.White, 0.50f), modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
+                        val linkedName = risk.linkedAccountName?.let { localizedAccountName(it) }
+                            ?: stringResource(R.string.cc_linked_account_fallback)
                         Text(
-                            "⚠️ Low Bank Balance: ${risk.linkedAccountName ?: "Linked account"} has $currencySymbol ${formatMoney(risk.linkedAccountBalance ?: 0.0, 0)} (Short of bill by $currencySymbol ${formatMoney(risk.deficitAmount, 0)}).",
+                            stringResource(
+                                R.string.cc_low_bank_banner,
+                                linkedName,
+                                currencySymbol,
+                                formatMoney(risk.linkedAccountBalance ?: 0.0, 0),
+                                formatMoney(risk.deficitAmount, 0),
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
@@ -579,10 +660,10 @@ private fun CreditCardItem(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = soundClick(onEdit), modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Edit", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.action_edit), tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = soundClick(onDelete), modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_delete), tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -608,12 +689,12 @@ private fun CreditCardItem(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        "Used: $currencySymbol ${formatMoney(card.currentBalance, 0)}",
+                        stringResource(R.string.cc_used_label, currencySymbol, formatMoney(card.currentBalance, 0)),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.85f),
                     )
                     Text(
-                        "Limit: $currencySymbol ${formatMoney(card.creditLimit, 0)}",
+                        stringResource(R.string.cc_limit_label, currencySymbol, formatMoney(card.creditLimit, 0)),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.85f),
                     )
@@ -628,7 +709,7 @@ private fun CreditCardItem(
                         .clip(CircleShape),
                     color = when {
                         risk.isOverLimit || risk.isHighUtilization -> ExpenseRed
-                        risk.utilizationPct >= 0.30 -> AmberWarning
+                        risk.utilizationPct >= (ccUtilThreshold / 100.0) * 0.65 -> AmberWarning
                         else -> IncomeGreen
                     },
                     trackColor = Color.White.copy(alpha = 0.2f),
@@ -642,7 +723,7 @@ private fun CreditCardItem(
                     ) {
                         Icon(Icons.Filled.Warning, contentDescription = null, tint = overLimitTint, modifier = Modifier.size(14.dp))
                         Text(
-                            " Over Limit (${(risk.utilizationPct * 100).toInt()}%). Reduce balance below limit immediately.",
+                            stringResource(R.string.cc_over_limit_inline, (risk.utilizationPct * 100).toInt()),
                             style = MaterialTheme.typography.labelSmall,
                             color = overLimitTint,
                             fontWeight = FontWeight.Bold,
@@ -656,7 +737,7 @@ private fun CreditCardItem(
                     ) {
                         Icon(Icons.Filled.Warning, contentDescription = null, tint = highUtilTint, modifier = Modifier.size(14.dp))
                         Text(
-                            " High Utilization (${(risk.utilizationPct * 100).toInt()}%). Pay down to boost credit score.",
+                            stringResource(R.string.cc_high_util_inline, (risk.utilizationPct * 100).toInt()),
                             style = MaterialTheme.typography.labelSmall,
                             color = highUtilTint,
                         )
@@ -679,7 +760,7 @@ private fun CreditCardItem(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column {
-                            Text("Total Bill Due", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                            Text(stringResource(R.string.cc_total_bill_due), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
                             Text(
                                 "$currencySymbol ${formatMoney(card.totalDue, 2)}",
                                 style = MaterialTheme.typography.titleMedium,
@@ -688,7 +769,7 @@ private fun CreditCardItem(
                             )
                             if (card.minDue > 0) {
                                 Text(
-                                    "Min Due: $currencySymbol ${formatMoney(card.minDue, 2)}",
+                                    stringResource(R.string.cc_min_due, currencySymbol, formatMoney(card.minDue, 2)),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.75f),
                                 )
@@ -696,9 +777,9 @@ private fun CreditCardItem(
                         }
 
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("Due Date", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                            Text(stringResource(R.string.cc_due_date_label), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
                             Text(
-                                card.dueDate ?: "Not set",
+                                card.dueDate?.let { localizedTransactionItemDate(it) } ?: stringResource(R.string.cc_due_not_set),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
@@ -710,7 +791,7 @@ private fun CreditCardItem(
                                     modifier = Modifier.padding(top = 4.dp),
                                 ) {
                                     Text(
-                                        "Paid ✅",
+                                        stringResource(R.string.cc_paid_badge),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = IncomeGreen,
                                         fontWeight = FontWeight.Bold,
@@ -719,10 +800,10 @@ private fun CreditCardItem(
                                 }
                             } else if (daysUntilDue != null) {
                                 val dueTag = when {
-                                    daysUntilDue < 0 -> "Overdue by ${-daysUntilDue}d"
-                                    daysUntilDue == 0L -> "Due Today"
-                                    daysUntilDue == 1L -> "Due Tomorrow"
-                                    else -> "Due in ${daysUntilDue}d"
+                                    daysUntilDue < 0 -> stringResource(R.string.cc_overdue_tag, (-daysUntilDue).toInt())
+                                    daysUntilDue == 0L -> stringResource(R.string.cc_due_today_tag)
+                                    daysUntilDue == 1L -> stringResource(R.string.cc_due_tomorrow_tag)
+                                    else -> stringResource(R.string.cc_due_in_tag, daysUntilDue.toInt())
                                 }
                                 val tagColor = if (daysUntilDue <= 3) ExpenseRed else AmberWarning
                                 val tagTextTint = androidx.compose.ui.graphics.lerp(tagColor, Color.White, 0.50f)
@@ -743,41 +824,143 @@ private fun CreditCardItem(
                         }
                     }
 
-                    if (card.totalDue > 0) {
+                    if (cardPurchases.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = soundClick { showRecentPurchases = !showRecentPurchases }),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (!card.isPaid) {
-                                Button(
-                                    onClick = soundClick(onPay),
-                                    modifier = Modifier.weight(1f),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color.White,
-                                        contentColor = cardColor,
-                                    ),
-                                ) {
-                                    Icon(Icons.Filled.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Pay Bill", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = stringResource(R.string.cc_recent_purchases_header, cardPurchases.size),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.85f),
+                            )
+                            Icon(
+                                imageVector = if (showRecentPurchases) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        if (showRecentPurchases) {
+                            Column(
+                                modifier = Modifier.padding(top = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                cardPurchases.take(3).forEach { row ->
+                                    val catLabel = row.categoryName?.let { localizedCategoryName(it) }
+                                        ?: stringResource(R.string.common_uncategorized)
+                                    val titleLabel = row.txn.note?.takeIf { it.isNotBlank() } ?: catLabel
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(
+                                                text = titleLabel,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = "${localizedTransactionItemDate(row.txn.txnDate)} · $catLabel",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.65f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Text(
+                                            text = "-$currencySymbol ${formatMoney(row.txn.amount, 0)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                        )
+                                    }
                                 }
+                            }
+                        }
+                    }
 
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            onClick = soundClick(onLogPurchase),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = cardColor,
+                            ),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                stringResource(R.string.cc_log_purchase_cta),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        if (!card.isPaid && (card.totalDue > 0 || card.currentBalance > 0)) {
+                            OutlinedButton(
+                                onClick = soundClick(onPay),
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+                            ) {
+                                Icon(Icons.Filled.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    stringResource(if (card.totalDue > 0) R.string.cc_pay_bill_cta else R.string.cc_pay_card_cta),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            if (card.totalDue > 0) {
                                 OutlinedButton(
                                     onClick = soundClick { onTogglePaid(true) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
                                 ) {
                                     Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                                 }
-                            } else {
+                            }
+                        } else if (card.isPaid) {
+                            if (card.currentBalance > 0) {
+                                OutlinedButton(
+                                    onClick = soundClick(onPay),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+                                ) {
+                                    Text(stringResource(R.string.cc_pay_card_cta), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (card.totalDue > 0) {
                                 OutlinedButton(
                                     onClick = soundClick { onTogglePaid(false) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White.copy(alpha = 0.8f)),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White.copy(alpha = 0.85f)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
                                 ) {
-                                    Text("Mark as Unpaid")
+                                    Text(stringResource(R.string.cc_mark_unpaid_cta), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -788,6 +971,7 @@ private fun CreditCardItem(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PayBillDialog(
     card: CreditCard,
@@ -797,18 +981,19 @@ private fun PayBillDialog(
     onConfirmPay: (fromAccountId: Long?, amount: Double) -> Unit,
 ) {
     val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val defaultPayAmount = if (card.totalDue > 0.0) card.totalDue else card.currentBalance
     var selectedAccountId by remember {
         mutableStateOf(
             card.linkedAccountId?.takeIf { id -> accounts.any { it.id == id } }
                 ?: preferredDefaultAccount(accounts)?.id
         )
     }
-    var payAmountText by remember { mutableStateOf(card.totalDue.toString()) }
+    var payAmountText by remember { mutableStateOf(formatEditableAmount(defaultPayAmount)) }
     var showDeficitConfirmDialog by remember { mutableStateOf(false) }
 
     val selectedAccount = accounts.find { it.id == selectedAccountId }
     val availableBalance = selectedAccount?.let { Calculations.accountBalance(it, transactions) } ?: 0.0
-    val enteredAmt = payAmountText.toDoubleOrNull() ?: card.totalDue
+    val enteredAmt = payAmountText.toDoubleOrNull() ?: defaultPayAmount
     val balanceCheck = selectedAccount?.let {
         Calculations.checkPaymentVersusAccountBalance(it, transactions, enteredAmt)
     }
@@ -816,35 +1001,47 @@ private fun PayBillDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Pay ${card.cardName} Bill") },
+        title = { Text(stringResource(R.string.cc_pay_dialog_title, card.cardName)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "Total Due: $currencySymbol ${formatMoney(card.totalDue, 2)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                if (card.totalDue > 0.0) {
+                    Text(
+                        stringResource(R.string.cc_pay_total_due, currencySymbol, formatMoney(card.totalDue, 2)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (card.currentBalance > 0.0 && card.totalDue != card.currentBalance) {
+                    Text(
+                        stringResource(R.string.cc_pay_used_balance, currencySymbol, formatMoney(card.currentBalance, 2)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
                 OutlinedTextField(
                     value = payAmountText,
                     onValueChange = { payAmountText = it },
-                    label = { Text("Payment Amount") },
+                    label = { Text(stringResource(R.string.cc_pay_amount_field)) },
+                    leadingIcon = { Text(currencySymbol, style = MaterialTheme.typography.titleMedium) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
 
                 if (accounts.isNotEmpty()) {
-                    Text("Pay from Account:", style = MaterialTheme.typography.labelSmall)
-                    Row(
+                    Text(stringResource(R.string.cc_pay_from_account), style = MaterialTheme.typography.labelSmall)
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         accounts.forEach { acc ->
                             val accBal = Calculations.accountBalance(acc, transactions)
                             FilterChip(
                                 selected = selectedAccountId == acc.id,
                                 onClick = soundClick { selectedAccountId = acc.id },
-                                label = { Text("${acc.name} ($currencySymbol ${formatMoney(accBal, 0)})", style = MaterialTheme.typography.labelSmall) },
+                                label = { Text("${localizedAccountName(acc.name)} ($currencySymbol ${formatMoney(accBal, 0)})", style = MaterialTheme.typography.labelSmall) },
                             )
                         }
                     }
@@ -852,7 +1049,7 @@ private fun PayBillDialog(
 
                 if (selectedAccount != null) {
                     Text(
-                        "Selected Account Balance: $currencySymbol ${formatMoney(availableBalance, 2)}",
+                        stringResource(R.string.cc_selected_account_bal, currencySymbol, formatMoney(availableBalance, 2)),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (hasDeficit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (hasDeficit) FontWeight.Bold else FontWeight.Normal,
@@ -872,7 +1069,13 @@ private fun PayBillDialog(
                             Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "⚠️ Warning: Account balance ($currencySymbol ${formatMoney(availableBalance, 2)}) is lower than payment ($currencySymbol ${formatMoney(enteredAmt, 2)}). Short by $currencySymbol ${formatMoney(balanceCheck?.deficit ?: 0.0, 2)}. Paying will overdraft this account.",
+                                text = stringResource(
+                                    R.string.cc_pay_deficit_warning,
+                                    currencySymbol,
+                                    formatMoney(availableBalance, 2),
+                                    formatMoney(enteredAmt, 2),
+                                    formatMoney(balanceCheck?.deficit ?: 0.0, 2),
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
@@ -884,7 +1087,8 @@ private fun PayBillDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val amt = payAmountText.toDoubleOrNull() ?: card.totalDue
+                    val amt = payAmountText.toDoubleOrNull() ?: defaultPayAmount
+                    if (amt <= 0.0) return@Button
                     if (hasDeficit) {
                         showDeficitConfirmDialog = true
                     } else {
@@ -892,25 +1096,35 @@ private fun PayBillDialog(
                     }
                 }
             ) {
-                Text("Confirm Payment")
+                Text(stringResource(R.string.cc_confirm_payment_cta))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.action_cancel))
             }
         },
     )
 
     if (showDeficitConfirmDialog) {
         val deficit = balanceCheck?.deficit ?: 0.0
-        val accName = selectedAccount?.name ?: "bank account"
+        val accName = selectedAccount?.name?.let { localizedAccountName(it) }
+            ?: stringResource(R.string.cc_bank_account_fallback)
         AlertDialog(
             onDismissRequest = { showDeficitConfirmDialog = false },
             icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Overdraft Warning") },
+            title = { Text(stringResource(R.string.cc_overdraft_title)) },
             text = {
-                Text("Your $accName only has $currencySymbol ${formatMoney(availableBalance, 2)}, but you are paying $currencySymbol ${formatMoney(enteredAmt, 2)}.\n\nThis will overdraft your account by $currencySymbol ${formatMoney(deficit, 2)}. Do you still want to proceed?")
+                Text(
+                    stringResource(
+                        R.string.cc_overdraft_body,
+                        accName,
+                        currencySymbol,
+                        formatMoney(availableBalance, 2),
+                        formatMoney(enteredAmt, 2),
+                        formatMoney(deficit, 2),
+                    )
+                )
             },
             confirmButton = {
                 Button(
@@ -920,12 +1134,12 @@ private fun PayBillDialog(
                         onConfirmPay(selectedAccountId, enteredAmt)
                     }
                 ) {
-                    Text("Proceed Anyway")
+                    Text(stringResource(R.string.txn_proceed_anyway))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeficitConfirmDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -935,9 +1149,9 @@ private fun PayBillDialog(
 @Composable
 private fun CreditCardDialog(
     card: CreditCard?,
+    accounts: List<Account>,
     onDismiss: () -> Unit,
     onSave: (
-
         cardName: String,
         bankName: String,
         last4: String?,
@@ -951,23 +1165,154 @@ private fun CreditCardDialog(
         linkedAccountId: Long?,
     ) -> Unit,
 ) {
-    var cardName by remember { mutableStateOf(card?.cardName ?: "") }
-    var bankName by remember { mutableStateOf(card?.bankName ?: "") }
-    var last4 by remember { mutableStateOf(card?.lastFourDigits ?: "") }
-    var limitText by remember { mutableStateOf(card?.creditLimit?.takeIf { it > 0 }?.toString() ?: "") }
-    var balanceText by remember { mutableStateOf(card?.currentBalance?.takeIf { it > 0 }?.toString() ?: "") }
-    var totalDueText by remember { mutableStateOf(card?.totalDue?.takeIf { it > 0 }?.toString() ?: "") }
-    var minDueText by remember { mutableStateOf(card?.minDue?.takeIf { it > 0 }?.toString() ?: "") }
-    var dueDate by remember { mutableStateOf(card?.dueDate ?: "") }
-    var selectedColor by remember { mutableStateOf(card?.colorHex ?: CARD_COLORS.first().first) }
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val draftKey = remember(card?.id) { if (card != null) "edit_${card.id}" else "add" }
+    val restoredDraft = remember(draftKey) { FormDraftStore.getCreditCardDraft(draftKey) }
+    var draftRestored by remember(draftKey) { mutableStateOf(restoredDraft != null) }
+    var draftClearedOrSaved by remember(draftKey) { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
 
-    EditSheet(onDismiss = onDismiss) {
-        Text(if (card == null) "Add Credit Card" else "Edit Credit Card", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    val baseCardName = card?.cardName ?: ""
+    val baseBankName = card?.bankName ?: ""
+    val baseLast4 = card?.lastFourDigits ?: ""
+    val baseLimitText = card?.creditLimit?.takeIf { it > 0 }?.let { formatEditableAmount(it) } ?: ""
+    val baseBalanceText = card?.currentBalance?.takeIf { it > 0 }?.let { formatEditableAmount(it) } ?: ""
+    val baseTotalDueText = card?.totalDue?.takeIf { it > 0 }?.let { formatEditableAmount(it) } ?: ""
+    val baseMinDueText = card?.minDue?.takeIf { it > 0 }?.let { formatEditableAmount(it) } ?: ""
+    val baseDueDate = card?.dueDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val baseBillingCycleDayText = card?.billingCycleDay?.toString() ?: ""
+    val baseLinkedAccountId = card?.linkedAccountId
+    val baseColor = card?.colorHex ?: CARD_COLORS.first().first
+
+    var cardName by remember(draftKey) { mutableStateOf(restoredDraft?.cardName ?: baseCardName) }
+    var bankName by remember(draftKey) { mutableStateOf(restoredDraft?.bankName ?: baseBankName) }
+    var last4 by remember(draftKey) { mutableStateOf(restoredDraft?.last4 ?: baseLast4) }
+    var limitText by remember(draftKey) { mutableStateOf(restoredDraft?.limitText ?: baseLimitText) }
+    var balanceText by remember(draftKey) { mutableStateOf(restoredDraft?.balanceText ?: baseBalanceText) }
+    var totalDueText by remember(draftKey) { mutableStateOf(restoredDraft?.totalDueText ?: baseTotalDueText) }
+    var minDueText by remember(draftKey) { mutableStateOf(restoredDraft?.minDueText ?: baseMinDueText) }
+    var dueDate by remember(draftKey) {
+        mutableStateOf(
+            if (restoredDraft != null) {
+                restoredDraft.dueDate.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            } else {
+                baseDueDate
+            }
+        )
+    }
+    var billingCycleDayText by remember(draftKey) {
+        mutableStateOf(restoredDraft?.billingCycleDayText ?: baseBillingCycleDayText)
+    }
+    var linkedAccountId by remember(draftKey) {
+        mutableStateOf(
+            if (restoredDraft != null) {
+                restoredDraft.linkedAccountId?.takeIf { id -> accounts.any { it.id == id } }
+            } else {
+                baseLinkedAccountId
+            }
+        )
+    }
+    var selectedColor by remember(draftKey) { mutableStateOf(restoredDraft?.colorHex ?: baseColor) }
+
+    val hasDirtyChanges = if (card != null) {
+        cardName != baseCardName ||
+            bankName != baseBankName ||
+            last4 != baseLast4 ||
+            billingCycleDayText != baseBillingCycleDayText ||
+            limitText != baseLimitText ||
+            balanceText != baseBalanceText ||
+            totalDueText != baseTotalDueText ||
+            minDueText != baseMinDueText ||
+            dueDate != baseDueDate ||
+            linkedAccountId != baseLinkedAccountId ||
+            selectedColor != baseColor
+    } else {
+        cardName.isNotBlank() ||
+            bankName.isNotBlank() ||
+            last4.isNotBlank() ||
+            billingCycleDayText.isNotBlank() ||
+            limitText.isNotBlank() ||
+            balanceText.isNotBlank() ||
+            totalDueText.isNotBlank() ||
+            minDueText.isNotBlank() ||
+            dueDate != null ||
+            linkedAccountId != null
+    }
+
+    LaunchedEffect(
+        draftKey,
+        draftClearedOrSaved,
+        cardName,
+        bankName,
+        last4,
+        billingCycleDayText,
+        limitText,
+        balanceText,
+        totalDueText,
+        minDueText,
+        dueDate,
+        linkedAccountId,
+        selectedColor,
+    ) {
+        if (!draftClearedOrSaved) {
+            if (hasDirtyChanges) {
+                FormDraftStore.saveCreditCardDraft(
+                    draftKey,
+                    CreditCardFormDraft(
+                        cardName = cardName,
+                        bankName = bankName,
+                        last4 = last4,
+                        billingCycleDayText = billingCycleDayText,
+                        limitText = limitText,
+                        balanceText = balanceText,
+                        totalDueText = totalDueText,
+                        minDueText = minDueText,
+                        dueDate = dueDate?.toString() ?: "",
+                        linkedAccountId = linkedAccountId,
+                        colorHex = selectedColor,
+                    ),
+                )
+            } else {
+                FormDraftStore.clearCreditCardDraft(draftKey)
+            }
+        }
+    }
+
+    val bankFallback = stringResource(R.string.cc_bank_fallback)
+    val noneAccountLabel = stringResource(R.string.common_none_standalone)
+
+    EditSheet(
+        onDismiss = onDismiss,
+        title = if (card == null) stringResource(R.string.cc_dialog_add_title) else stringResource(R.string.cc_dialog_edit_title),
+    ) {
+        if (draftRestored) {
+            FormDraftRestoredBanner(
+                onClear = {
+                    FormDraftStore.clearCreditCardDraft(draftKey)
+                    draftRestored = false
+                    cardName = baseCardName
+                    bankName = baseBankName
+                    last4 = baseLast4
+                    billingCycleDayText = baseBillingCycleDayText
+                    limitText = baseLimitText
+                    balanceText = baseBalanceText
+                    totalDueText = baseTotalDueText
+                    minDueText = baseMinDueText
+                    dueDate = baseDueDate
+                    linkedAccountId = baseLinkedAccountId
+                    selectedColor = baseColor
+                },
+            )
+        }
 
         OutlinedTextField(
             value = cardName,
             onValueChange = { cardName = it },
-            label = { Text("Card Name (e.g. HDFC Regalia)") },
+            label = { Text(stringResource(R.string.cc_field_card_name)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
@@ -975,15 +1320,9 @@ private fun CreditCardDialog(
         OutlinedTextField(
             value = bankName,
             onValueChange = { bankName = it },
-            label = { Text("Bank Name (e.g. HDFC Bank)") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
-
-        OutlinedTextField(
-            value = last4,
-            onValueChange = { if (it.length <= 4) last4 = it },
-            label = { Text("Last 4 Digits (for SMS auto-matching)") },
+            label = { Text(stringResource(R.string.cc_field_bank_name)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
@@ -993,16 +1332,49 @@ private fun CreditCardDialog(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedTextField(
+                value = last4,
+                onValueChange = { input ->
+                    val digits = input.filter { it.isDigit() }
+                    if (digits.length <= 4) last4 = digits
+                },
+                label = { Text(stringResource(R.string.cc_field_last4)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                modifier = Modifier.weight(1.4f),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = billingCycleDayText,
+                onValueChange = { input ->
+                    val digits = input.filter { it.isDigit() }
+                    if (digits.length <= 2) billingCycleDayText = digits
+                },
+                label = { Text(stringResource(R.string.cc_field_billing_cycle_day)) },
+                placeholder = { Text(stringResource(R.string.cc_field_billing_cycle_hint)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
                 value = limitText,
                 onValueChange = { limitText = it },
-                label = { Text("Credit Limit") },
+                label = { Text(stringResource(R.string.cc_field_limit)) },
+                leadingIcon = { Text(currencySymbol, style = MaterialTheme.typography.titleMedium) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
             OutlinedTextField(
                 value = balanceText,
                 onValueChange = { balanceText = it },
-                label = { Text("Current Used") },
+                label = { Text(stringResource(R.string.cc_field_used)) },
+                leadingIcon = { Text(currencySymbol, style = MaterialTheme.typography.titleMedium) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
@@ -1015,29 +1387,71 @@ private fun CreditCardDialog(
             OutlinedTextField(
                 value = totalDueText,
                 onValueChange = { totalDueText = it },
-                label = { Text("Total Due") },
+                label = { Text(stringResource(R.string.cc_field_total_due)) },
+                leadingIcon = { Text(currencySymbol, style = MaterialTheme.typography.titleMedium) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
             OutlinedTextField(
                 value = minDueText,
                 onValueChange = { minDueText = it },
-                label = { Text("Min Due") },
+                label = { Text(stringResource(R.string.cc_field_min_due)) },
+                leadingIcon = { Text(currencySymbol, style = MaterialTheme.typography.titleMedium) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
         }
 
-        OutlinedTextField(
+        val enteredBalance = balanceText.toDoubleOrNull() ?: 0.0
+        if (enteredBalance > 0.0 && totalDueText.isBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.cc_due_vs_used_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                FilterChip(
+                    selected = false,
+                    onClick = soundClick { totalDueText = balanceText },
+                    label = { Text(stringResource(R.string.cc_match_used_btn), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
+            }
+        } else {
+            Text(
+                text = stringResource(R.string.cc_due_vs_used_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        OptionalAppDatePickerField(
+            label = stringResource(R.string.cc_field_due_date_calendar),
             value = dueDate,
-            onValueChange = { dueDate = it },
-            label = { Text("Due Date (YYYY-MM-DD)") },
-            placeholder = { Text("e.g. 2026-08-25") },
+            onChange = { dueDate = it },
+            placeholder = stringResource(R.string.cc_field_due_date_placeholder),
+            initialPickerDate = dueDate ?: suggestedDueDateFromCycle(billingCycleDayText.toIntOrNull()) ?: LocalDate.now(),
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
         )
 
-        Text("Card Color", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        if (accounts.isNotEmpty()) {
+            DropdownField(
+                label = stringResource(R.string.cc_field_linked_account),
+                options = listOf<Account?>(null) + accounts,
+                selected = accounts.find { it.id == linkedAccountId },
+                labelOf = { it?.let { acc -> DisplayNameMapper.accountName(context, acc.name) } ?: noneAccountLabel },
+                onSelect = { linkedAccountId = it?.id },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        Text(stringResource(R.string.cc_card_color), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1060,29 +1474,77 @@ private fun CreditCardDialog(
             }
         }
 
-        Button(
-            onClick = soundClick {
-                if (cardName.isBlank()) return@soundClick
-                onSave(
-                    cardName,
-                    if (bankName.isBlank()) "Bank" else bankName,
-                    last4.takeIf { it.isNotBlank() },
-                    limitText.toDoubleOrNull() ?: 0.0,
-                    balanceText.toDoubleOrNull() ?: 0.0,
-                    totalDueText.toDoubleOrNull() ?: 0.0,
-                    minDueText.toDoubleOrNull() ?: 0.0,
-                    dueDate.takeIf { it.isNotBlank() },
-                    null,
-                    selectedColor,
-                    null,
-                )
-            },
-            enabled = cardName.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(if (card == null) "Add Credit Card" else "Save Changes")
+            TextButton(
+                onClick = soundClick {
+                    if (hasDirtyChanges) {
+                        showDiscardDialog = true
+                    } else {
+                        onDismiss()
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+            Button(
+                onClick = soundClick {
+                    if (cardName.isBlank()) return@soundClick
+                    val parsedCycleDay = billingCycleDayText.toIntOrNull()?.coerceIn(1, 28)
+                    draftClearedOrSaved = true
+                    FormDraftStore.clearCreditCardDraft(draftKey)
+                    onSave(
+                        cardName.trim(),
+                        if (bankName.isBlank()) bankFallback else bankName.trim(),
+                        last4.takeIf { it.isNotBlank() },
+                        limitText.toDoubleOrNull() ?: 0.0,
+                        balanceText.toDoubleOrNull() ?: 0.0,
+                        totalDueText.toDoubleOrNull() ?: 0.0,
+                        minDueText.toDoubleOrNull() ?: 0.0,
+                        dueDate?.toString(),
+                        parsedCycleDay,
+                        selectedColor,
+                        linkedAccountId,
+                    )
+                },
+                enabled = cardName.isNotBlank(),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(if (card == null) stringResource(R.string.cc_dialog_add_title) else stringResource(R.string.action_save_changes))
+            }
+        }
+
+        if (showDiscardDialog) {
+            FormDiscardDraftDialog(
+                onKeepDraft = {
+                    showDiscardDialog = false
+                    onDismiss()
+                },
+                onDiscard = {
+                    showDiscardDialog = false
+                    draftClearedOrSaved = true
+                    FormDraftStore.clearCreditCardDraft(draftKey)
+                    onDismiss()
+                },
+                onDismissRequest = { showDiscardDialog = false },
+            )
         }
     }
+}
+
+private fun formatEditableAmount(amount: Double): String =
+    if (amount <= 0.0) "" else if (amount % 1.0 == 0.0) amount.toLong().toString() else amount.toString()
+
+private fun suggestedDueDateFromCycle(cycleDay: Int?): LocalDate? {
+    if (cycleDay == null || cycleDay !in 1..31) return null
+    val today = LocalDate.now()
+    val safeDay = cycleDay.coerceAtMost(today.lengthOfMonth())
+    val statementDate = today.withDayOfMonth(safeDay)
+    val approxDue = statementDate.plusDays(20)
+    return if (approxDue.isBefore(today)) approxDue.plusMonths(1) else approxDue
 }
 
 private fun calculateDaysUntil(dueDateStr: String?): Long? {

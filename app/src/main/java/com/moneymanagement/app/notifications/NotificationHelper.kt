@@ -13,6 +13,11 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.moneymanagement.app.MainActivity
 import com.moneymanagement.app.R
+import com.moneymanagement.app.data.CreditCard
+import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.ui.common.formatMoney
 
 object NotificationHelper {
     const val CHANNEL_ID = "daily_reminders"
@@ -34,34 +39,34 @@ object NotificationHelper {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val reminderChannel = NotificationChannel(
                 CHANNEL_ID,
-                "Daily reminders",
+                context.getString(R.string.notif_channel_daily_name),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "Reminders to log your income and expenses"
+                description = context.getString(R.string.notif_channel_daily_desc)
             }
 
             val smsChannel = NotificationChannel(
                 SMS_CHANNEL_ID,
-                "SMS Transaction Alerts",
+                context.getString(R.string.notif_channel_sms_name),
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Alerts for newly detected financial SMS messages"
+                description = context.getString(R.string.notif_channel_sms_desc)
             }
 
             val cardChannel = NotificationChannel(
                 CREDIT_CARD_CHANNEL_ID,
-                "Credit Card Bill & Limit Alerts",
+                context.getString(R.string.notif_channel_cc_name),
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Alerts for credit card payment due dates and high credit utilization"
+                description = context.getString(R.string.notif_channel_cc_desc)
             }
 
             val trialChannel = NotificationChannel(
                 TRIAL_CHANNEL_ID,
-                "Trial & Pro Reminders",
+                context.getString(R.string.notif_channel_trial_name),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "Notification before your 14-day Aura Pro trial ends"
+                description = context.getString(R.string.notif_channel_trial_desc)
             }
 
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -114,7 +119,7 @@ object NotificationHelper {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Money Manager")
+            .setContentTitle(context.getString(R.string.notif_reminder_title))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(pendingIntent)
@@ -184,6 +189,88 @@ object NotificationHelper {
             targetId,
             notification,
         )
+    }
+
+    /**
+     * Checks a credit card's utilization against AppSettings.ccUtilizationThreshold (plus critical 90% and over-limit >100%)
+     * and dispatches a localized alert notification when enabled.
+     */
+    fun notifyCardUtilizationIfNeeded(
+        context: Context,
+        card: CreditCard,
+        pendingDelta: Double = 0.0,
+    ) {
+        if (!AppSettings.creditCardAlertsEnabled.value || !hasNotificationPermission(context)) return
+        if (card.creditLimit <= 0.0) return
+
+        val effectiveBalance = (card.currentBalance + pendingDelta).coerceAtLeast(0.0)
+        val utilRatio = effectiveBalance / card.creditLimit
+        val pct = (utilRatio * 100).toInt()
+        val thresholdPct = AppSettings.ccUtilizationThreshold.value.coerceIn(30, 95)
+        val thresholdRatio = thresholdPct / 100.0
+
+        val localizedContext = LocaleHelper.localizedContext(context)
+        createChannel(localizedContext)
+        val currency = AppSettings.currencySymbol.value
+
+        when {
+            effectiveBalance > card.creditLimit -> {
+                val excess = effectiveBalance - card.creditLimit
+                showCreditCardNotification(
+                    context = localizedContext,
+                    title = localizedContext.getString(R.string.cc_notif_over_limit_title, card.cardName),
+                    message = localizedContext.getString(
+                        R.string.cc_notif_over_limit_msg,
+                        card.cardName,
+                        currency,
+                        formatMoney(effectiveBalance, 0),
+                        formatMoney(card.creditLimit, 0),
+                        formatMoney(excess, 0),
+                        pct,
+                    ),
+                    notificationId = 4100 + (card.id % 500).toInt(),
+                )
+            }
+            utilRatio >= 0.90 && utilRatio >= thresholdRatio -> {
+                showCreditCardNotification(
+                    context = localizedContext,
+                    title = localizedContext.getString(R.string.cc_notif_critical_util_title, pct, card.cardName),
+                    message = localizedContext.getString(
+                        R.string.cc_notif_critical_util_msg,
+                        card.cardName,
+                        pct,
+                        currency,
+                        formatMoney(effectiveBalance, 0),
+                        formatMoney(card.creditLimit, 0),
+                    ),
+                    notificationId = 4200 + (card.id % 500).toInt(),
+                )
+            }
+            utilRatio >= thresholdRatio -> {
+                showCreditCardNotification(
+                    context = localizedContext,
+                    title = localizedContext.getString(R.string.cc_notif_high_util_title, pct),
+                    message = localizedContext.getString(
+                        R.string.cc_notif_high_util_msg,
+                        card.cardName,
+                        pct,
+                        currency,
+                        formatMoney(card.creditLimit, 0),
+                        formatMoney(effectiveBalance, 0),
+                    ),
+                    notificationId = 4200 + (card.id % 500).toInt(),
+                )
+            }
+        }
+    }
+
+    suspend fun checkAndNotifyCardUtilization(
+        context: Context,
+        repository: MoneyRepository,
+        cardId: Long,
+    ) {
+        val card = repository.getAllCreditCards().find { it.id == cardId } ?: return
+        notifyCardUtilizationIfNeeded(context, card)
     }
 }
 

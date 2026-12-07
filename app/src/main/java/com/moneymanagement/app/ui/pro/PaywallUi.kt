@@ -51,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.billing.EntitlementStatus
 import com.moneymanagement.app.billing.OfferLoadState
@@ -67,6 +70,7 @@ import com.moneymanagement.app.billing.UnlockedPlanType
 import com.moneymanagement.app.data.ProUsageSummary
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.common.EditSheet
+import com.moneymanagement.app.ui.common.UiText
 import com.moneymanagement.app.ui.common.findActivity
 import com.moneymanagement.app.ui.common.rememberHapticClick
 import com.moneymanagement.app.ui.common.soundClick
@@ -76,48 +80,48 @@ import com.moneymanagement.app.ui.theme.LocalAppColors
 import java.util.Locale
 
 enum class ProFeatureHighlight(
-    val title: String,
-    val description: String,
+    @androidx.annotation.StringRes val titleRes: Int,
+    @androidx.annotation.StringRes val descriptionRes: Int,
 ) {
     GENERAL(
-        title = "Unlock Aura Pro",
-        description = "Choose flexible Annual access or pay once for Lifetime ownership — zero ads, 100% offline & private.",
+        titleRes = R.string.paywall_feat_general_title,
+        descriptionRes = R.string.paywall_feat_general_desc,
     ),
     SMS_TRACKING(
-        title = "Auto Bank & UPI SMS Tracking",
-        description = "Automatically detect debit/credit SMS alerts locally without data ever leaving your phone.",
+        titleRes = R.string.paywall_feat_sms_title,
+        descriptionRes = R.string.paywall_feat_sms_desc,
     ),
     ACCOUNTS(
-        title = "Unlimited Accounts",
-        description = "Free tier supports up to 2 accounts. Upgrade to track unlimited banks, cards, and wallets.",
+        titleRes = R.string.paywall_feat_accounts_title,
+        descriptionRes = R.string.paywall_feat_accounts_desc,
     ),
     GOALS(
-        title = "Unlimited Savings Goals",
-        description = "Free tier supports 1 savings goal. Upgrade to create unlimited goal buckets.",
+        titleRes = R.string.paywall_feat_goals_title,
+        descriptionRes = R.string.paywall_feat_goals_desc,
     ),
     RECURRING(
-        title = "Automated Recurring Bills",
-        description = "Auto-log rent, salary, and subscriptions on schedule without manual entry.",
+        titleRes = R.string.paywall_feat_recurring_title,
+        descriptionRes = R.string.paywall_feat_recurring_desc,
     ),
     EMERGENCY_FUND(
-        title = "Emergency Safety Net Planner",
-        description = "Edit multi-location reserves, set target runway months, and balance your 3-bucket tiers.",
+        titleRes = R.string.paywall_feat_ef_title,
+        descriptionRes = R.string.paywall_feat_ef_desc,
     ),
     DEBT_PAYOFF(
-        title = "Debt Payoff Strategist",
-        description = "Simulate Snowball vs. Avalanche strategies, sync credit cards, and track debt-free dates.",
+        titleRes = R.string.paywall_feat_debt_title,
+        descriptionRes = R.string.paywall_feat_debt_desc,
     ),
     CREDIT_CARDS(
-        title = "Smart Credit Card Alerts",
-        description = "Add unlimited cards and receive 7d/3d/1d bill reminders, utilization alerts, and deficit warnings.",
+        titleRes = R.string.paywall_feat_cc_title,
+        descriptionRes = R.string.paywall_feat_cc_desc,
     ),
     REPORTS(
-        title = "6-Month Trends & Custom Analytics",
-        description = "Explore multi-month cash flow trends, historical months, and custom date range filters.",
+        titleRes = R.string.paywall_feat_reports_title,
+        descriptionRes = R.string.paywall_feat_reports_desc,
     ),
     BACKUP_RESTORE(
-        title = "Full JSON Restore & CSV Import",
-        description = "Import bank CSV statements and restore full database JSON snapshots anytime.",
+        titleRes = R.string.paywall_feat_backup_title,
+        descriptionRes = R.string.paywall_feat_backup_desc,
     ),
 }
 
@@ -125,11 +129,15 @@ val LocalPaywallLauncher = staticCompositionLocalOf<(ProFeatureHighlight) -> Uni
 
 internal fun formatOfferPriceLabel(
     state: OfferLoadState,
-    suffix: String = "",
-): String = when (state) {
-    OfferLoadState.Loading -> "Loading..."
-    is OfferLoadState.Loaded -> "${state.offer.formattedPrice}$suffix"
-    is OfferLoadState.Unavailable -> "Unavailable"
+    isAnnual: Boolean = false,
+): UiText = when (state) {
+    OfferLoadState.Loading -> UiText.Res(R.string.paywall_price_loading)
+    is OfferLoadState.Loaded -> if (isAnnual) {
+        UiText.Res(R.string.paywall_price_loaded_annual, state.offer.formattedPrice)
+    } else {
+        UiText.Plain(state.offer.formattedPrice)
+    }
+    is OfferLoadState.Unavailable -> UiText.Res(R.string.paywall_price_unavailable)
 }
 
 internal fun formatUnlockCtaLabel(prefix: String, price: String?): String =
@@ -140,38 +148,44 @@ internal fun buildSelectedPlanCtaLabel(
     annualOffer: PlanOfferUi?,
     lifetimeOffer: PlanOfferUi?,
     isAnnualSubscriber: Boolean,
-): String = when (selectedPlan) {
+): UiText = when (selectedPlan) {
     ProPlanOption.ANNUAL ->
-        annualOffer?.formattedPrice?.let { "Start Annual Pro — $it/yr" } ?: "Start Annual Pro"
+        annualOffer?.formattedPrice?.let { UiText.Res(R.string.paywall_cta_annual_price, it) }
+            ?: UiText.Res(R.string.paywall_cta_annual)
     ProPlanOption.LIFETIME -> {
-        val prefix = if (isAnnualSubscriber) "Upgrade to Lifetime" else "Unlock Forever"
-        formatUnlockCtaLabel(prefix, lifetimeOffer?.formattedPrice)
+        val price = lifetimeOffer?.formattedPrice
+        when {
+            isAnnualSubscriber && price != null -> UiText.Res(R.string.paywall_cta_upgrade_lifetime_price, price)
+            isAnnualSubscriber -> UiText.Res(R.string.settings_upgrade_lifetime)
+            price != null -> UiText.Res(R.string.paywall_cta_unlock_forever_price, price)
+            else -> UiText.Res(R.string.paywall_cta_unlock_forever)
+        }
     }
 }
 
 internal fun computeLifetimeMultiplierNote(
     annualOffer: PlanOfferUi?,
     lifetimeOffer: PlanOfferUi?,
-): String? {
+): UiText? {
     val annualMicros = annualOffer?.priceAmountMicros ?: return null
     val lifetimeMicros = lifetimeOffer?.priceAmountMicros ?: return null
     if (annualMicros <= 0L || lifetimeMicros <= 0L) return null
     val yearsToBreakEven = lifetimeMicros.toDouble() / annualMicros.toDouble()
     if (yearsToBreakEven < 1.1 || yearsToBreakEven > 3.5) return null
     val formatted = String.format(Locale.US, "%.1f", yearsToBreakEven).removeSuffix(".0")
-    return "Pays off in ${formatted} yrs"
+    return UiText.Res(R.string.paywall_pays_off_yrs, formatted)
 }
 
-private val DEFAULT_PERKS = listOf(
-    "Automatic local Bank & UPI SMS tracking",
-    "Emergency Safety Net & 3-bucket runway planner",
-    "Debt Payoff (Snowball & Avalanche) simulator",
-    "Credit card bill due & low-balance alerts",
-    "Unlimited accounts, goals & recurring auto-log",
-    "6-month trends, custom dates & JSON/CSV restore",
+private val DEFAULT_PERK_RES = listOf(
+    R.string.paywall_perk_sms,
+    R.string.paywall_perk_ef,
+    R.string.paywall_perk_debt,
+    R.string.paywall_perk_cc,
+    R.string.paywall_perk_unlimited,
+    R.string.paywall_perk_reports,
 )
 
-internal fun orderedPerksForFeature(feature: ProFeatureHighlight): List<String> {
+internal fun orderedPerksForFeature(feature: ProFeatureHighlight): List<UiText> {
     val leadIndex = when (feature) {
         ProFeatureHighlight.GENERAL,
         ProFeatureHighlight.SMS_TRACKING -> 0
@@ -184,41 +198,38 @@ internal fun orderedPerksForFeature(feature: ProFeatureHighlight): List<String> 
         ProFeatureHighlight.REPORTS,
         ProFeatureHighlight.BACKUP_RESTORE -> 5
     }
-    if (leadIndex == 0) return DEFAULT_PERKS
-    val reordered = mutableListOf(DEFAULT_PERKS[leadIndex])
-    DEFAULT_PERKS.forEachIndexed { idx, perk ->
-        if (idx != leadIndex) reordered += perk
+    if (leadIndex == 0) return DEFAULT_PERK_RES.map { UiText.Res(it) }
+    val reordered = mutableListOf(UiText.Res(DEFAULT_PERK_RES[leadIndex]))
+    DEFAULT_PERK_RES.forEachIndexed { idx, resId ->
+        if (idx != leadIndex) reordered += UiText.Res(resId)
     }
     return reordered
 }
 
-internal fun buildPersonalizedUsageHighlights(summary: ProUsageSummary): List<String> {
-    val items = mutableListOf<String>()
+internal fun buildPersonalizedUsageHighlights(summary: ProUsageSummary): List<UiText> {
+    val items = mutableListOf<UiText>()
     if (summary.detectedSmsCount > 0) {
-        val plural = if (summary.detectedSmsCount == 1) "" else "s"
-        items += "${summary.detectedSmsCount} bank & UPI alert$plural auto-detected"
+        items += UiText.Plural(R.plurals.paywall_usage_sms, summary.detectedSmsCount, summary.detectedSmsCount)
     }
     if (summary.creditCardsCount > 0) {
-        val plural = if (summary.creditCardsCount == 1) "" else "s"
-        items += "${summary.creditCardsCount} credit card$plural watched for bills & limits"
+        items += UiText.Plural(R.plurals.paywall_usage_cards, summary.creditCardsCount, summary.creditCardsCount)
     }
     if (summary.activeRecurringCount > 0) {
-        val plural = if (summary.activeRecurringCount == 1) "" else "s"
-        items += "${summary.activeRecurringCount} recurring bill$plural scheduled"
+        items += UiText.Plural(R.plurals.paywall_usage_recurring, summary.activeRecurringCount, summary.activeRecurringCount)
     }
     if (summary.accountsCount > 2) {
-        items += "${summary.accountsCount} accounts tracked (Free plan caps at 2)"
+        items += UiText.Res(R.string.paywall_usage_accounts, summary.accountsCount)
     }
     if (summary.goalsCount > 1) {
-        items += "${summary.goalsCount} savings goals active (Free plan caps at 1)"
+        items += UiText.Res(R.string.paywall_usage_goals, summary.goalsCount)
     }
     return items.take(4)
 }
 
-internal fun buildPlanPriceSummary(annualPrice: String?, lifetimePrice: String?): String? = when {
-    annualPrice != null && lifetimePrice != null -> "from $annualPrice/yr or $lifetimePrice once"
-    lifetimePrice != null -> "for $lifetimePrice once"
-    annualPrice != null -> "from $annualPrice/yr"
+internal fun buildPlanPriceSummary(annualPrice: String?, lifetimePrice: String?): UiText? = when {
+    annualPrice != null && lifetimePrice != null -> UiText.Res(R.string.paywall_price_both, annualPrice, lifetimePrice)
+    lifetimePrice != null -> UiText.Res(R.string.paywall_price_lifetime, lifetimePrice)
+    annualPrice != null -> UiText.Res(R.string.paywall_price_annual, annualPrice)
     else -> null
 }
 
@@ -226,22 +237,23 @@ internal fun buildTrialCountdownSubtitle(
     annualPrice: String?,
     lifetimePrice: String?,
     usageSummary: ProUsageSummary,
-): String {
-    val priceNote = buildPlanPriceSummary(annualPrice, lifetimePrice)?.let { " · $it" } ?: ""
+): UiText {
+    val priceNote = buildPlanPriceSummary(annualPrice, lifetimePrice)
+    fun withPrice(base: UiText): UiText =
+        if (priceNote != null) UiText.Joined(" · ", listOf(base, priceNote)) else base
+
     return when {
         usageSummary.detectedSmsCount > 0 ->
-            "Keep ${usageSummary.detectedSmsCount} auto-detected SMS alerts & Pro$priceNote"
-        usageSummary.creditCardsCount > 0 -> {
-            val plural = if (usageSummary.creditCardsCount == 1) "" else "s"
-            "Keep bill alerts for ${usageSummary.creditCardsCount} card$plural$priceNote"
-        }
+            withPrice(UiText.Res(R.string.paywall_trial_keep_sms, usageSummary.detectedSmsCount))
+        usageSummary.creditCardsCount > 0 ->
+            withPrice(UiText.Plural(R.plurals.paywall_trial_keep_cards, usageSummary.creditCardsCount, usageSummary.creditCardsCount))
         annualPrice != null && lifetimePrice != null ->
-            "Choose $annualPrice/yr or unlock forever for $lifetimePrice"
+            UiText.Res(R.string.paywall_trial_choose_both, annualPrice, lifetimePrice)
         lifetimePrice != null ->
-            "Unlock forever for $lifetimePrice (one-time)"
+            UiText.Res(R.string.paywall_trial_unlock_lifetime, lifetimePrice)
         annualPrice != null ->
-            "Keep Pro from $annualPrice/yr (cancel anytime)"
-        else -> "Choose Annual Pro or Lifetime unlock after your trial"
+            UiText.Res(R.string.paywall_trial_keep_annual, annualPrice)
+        else -> UiText.Res(R.string.paywall_trial_default_sub)
     }
 }
 
@@ -249,15 +261,16 @@ internal fun buildCheckoutReassuranceText(
     currencySymbol: String,
     selectedPlan: ProPlanOption,
     annualPrice: String?,
-): String = when (selectedPlan) {
-    ProPlanOption.ANNUAL -> {
-        val pricePart = annualPrice?.let { " at $it" } ?: ""
-        "Auto-renews yearly$pricePart · Cancel anytime in Google Play · 100% Offline"
+): UiText = when (selectedPlan) {
+    ProPlanOption.ANNUAL -> if (annualPrice != null) {
+        UiText.Res(R.string.paywall_checkout_annual_price, annualPrice)
+    } else {
+        UiText.Res(R.string.paywall_checkout_annual)
     }
     ProPlanOption.LIFETIME -> if (currencySymbol == "₹") {
-        "Pay once via UPI, GPay, PhonePe or Cards · Own forever via Restore Purchase"
+        UiText.Res(R.string.paywall_checkout_lifetime_upi)
     } else {
-        "Pay once via Google Play · Own forever across devices via Restore Purchase"
+        UiText.Res(R.string.paywall_checkout_lifetime_play)
     }
 }
 
@@ -322,9 +335,9 @@ fun PaywallBottomSheet(
                     )
                     Text(
                         text = if (isAnnualSubscriber) {
-                            "AURA PRO · UPGRADE TO LIFETIME"
+                            stringResource(R.string.paywall_header_upgrade)
                         } else {
-                            "AURA PRO · ANNUAL OR LIFETIME"
+                            stringResource(R.string.paywall_header_both)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
@@ -332,13 +345,13 @@ fun PaywallBottomSheet(
                     )
                 }
                 Text(
-                    text = feature.title,
+                    text = stringResource(feature.titleRes),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
                 )
                 Text(
-                    text = feature.description,
+                    text = stringResource(feature.descriptionRes),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.88f),
                 )
@@ -356,7 +369,7 @@ fun PaywallBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "Already active in your Aura setup",
+                        text = stringResource(R.string.paywall_already_active_header),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -373,7 +386,7 @@ fun PaywallBottomSheet(
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = item,
+                                text = item.asString(),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -386,7 +399,7 @@ fun PaywallBottomSheet(
         // Everything included list
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Everything included in Aura Pro:",
+                text = stringResource(R.string.paywall_everything_included),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -401,7 +414,7 @@ fun PaywallBottomSheet(
                         tint = IncomeGreen,
                         modifier = Modifier.size(18.dp),
                     )
-                    Text(perk, style = MaterialTheme.typography.bodyMedium)
+                    Text(perk.asString(), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -425,12 +438,12 @@ fun PaywallBottomSheet(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Pays for itself on day one",
+                        text = stringResource(R.string.paywall_pays_for_itself_title),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Costs less than 1 missed credit card late fee or 1 forgotten subscription — choose flexible yearly billing or pay once forever.",
+                        text = stringResource(R.string.paywall_pays_for_itself_sub),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -449,14 +462,14 @@ fun PaywallBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "Payment pending confirmation from UPI/Google Play. Aura Pro will unlock automatically once confirmed.",
+                        text = stringResource(R.string.paywall_pending_body),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                     )
                     TextButton(
                         onClick = soundClick { EntitlementManager.restorePurchases() },
                     ) {
-                        Text("Check Payment Status", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.paywall_check_payment_status), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -473,14 +486,14 @@ fun PaywallBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = "Aura Pro Lifetime is active forever",
+                        text = stringResource(R.string.paywall_lifetime_active),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = IncomeGreen,
                     )
                     if (unlocked?.isAnnualStillRenewing == true) {
                         Text(
-                            text = "You still have an active Annual subscription renewal on Google Play. Cancel it so you won't be billed again.",
+                            text = stringResource(R.string.paywall_annual_still_renewing),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -488,7 +501,7 @@ fun PaywallBottomSheet(
                             onClick = soundClick { EntitlementManager.openPlaySubscriptionsManagement(context) },
                             shape = MaterialTheme.shapes.small,
                         ) {
-                            Text("Cancel Old Annual Subscription")
+                            Text(stringResource(R.string.paywall_cancel_old_annual))
                         }
                     }
                 }
@@ -497,30 +510,34 @@ fun PaywallBottomSheet(
             // Two-option plan selector
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Choose your plan",
+                    text = stringResource(R.string.paywall_choose_plan),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
 
                 PlanOptionCard(
-                    title = "Lifetime Pro",
-                    subtitle = "Pay once, own forever · 0 renewals",
-                    priceLabel = formatOfferPriceLabel(lifetimeOfferState),
-                    badge = multiplierNote ?: "Best Value",
+                    title = stringResource(R.string.paywall_lifetime_title),
+                    subtitle = stringResource(R.string.paywall_lifetime_sub),
+                    priceLabel = formatOfferPriceLabel(lifetimeOfferState).asString(),
+                    badge = multiplierNote?.asString() ?: stringResource(R.string.paywall_best_value),
                     selected = selectedPlan == ProPlanOption.LIFETIME,
                     enabled = true,
                     onClick = rememberHapticClick { selectedPlan = ProPlanOption.LIFETIME },
                 )
 
                 PlanOptionCard(
-                    title = if (isAnnualSubscriber) "Annual Pro (Current Plan)" else "Annual Pro",
-                    subtitle = if (isAnnualSubscriber) {
-                        "Your yearly subscription is currently active"
+                    title = if (isAnnualSubscriber) {
+                        stringResource(R.string.paywall_annual_current_title)
                     } else {
-                        "Billed yearly · Cancel anytime in Google Play"
+                        stringResource(R.string.paywall_annual_title)
                     },
-                    priceLabel = formatOfferPriceLabel(annualOfferState, suffix = "/yr"),
-                    badge = if (isAnnualSubscriber) "Active" else null,
+                    subtitle = if (isAnnualSubscriber) {
+                        stringResource(R.string.paywall_annual_current_sub)
+                    } else {
+                        stringResource(R.string.paywall_annual_sub)
+                    },
+                    priceLabel = formatOfferPriceLabel(annualOfferState, isAnnual = true).asString(),
+                    badge = if (isAnnualSubscriber) stringResource(R.string.paywall_active_badge) else null,
                     selected = !isAnnualSubscriber && selectedPlan == ProPlanOption.ANNUAL,
                     enabled = !isAnnualSubscriber,
                     onClick = rememberHapticClick { selectedPlan = ProPlanOption.ANNUAL },
@@ -543,7 +560,7 @@ fun PaywallBottomSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = selectedUnavailable.message,
+                            text = selectedUnavailable.uiText.asString(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
@@ -551,7 +568,7 @@ fun PaywallBottomSheet(
                         TextButton(
                             onClick = soundClick { EntitlementManager.retryProductDetails() },
                         ) {
-                            Text("Retry", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            Text(stringResource(R.string.action_retry), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -577,16 +594,16 @@ fun PaywallBottomSheet(
                         text = if (selectedPlan == ProPlanOption.ANNUAL) {
                             val yearly = annualOffer?.formattedPrice
                             if (yearly != null) {
-                                "Renews at $yearly/yr · Cancel anytime · 100% Offline & Private"
+                                stringResource(R.string.paywall_renews_at, yearly)
                             } else {
-                                "Flexible yearly billing · Cancel anytime · 100% Offline & Private"
+                                stringResource(R.string.paywall_flexible_yearly)
                             }
                         } else {
                             val once = lifetimeOffer?.formattedPrice
                             if (once != null) {
-                                "Pay $once once · Zero renewals · 100% Offline & Private"
+                                stringResource(R.string.paywall_pay_once_price, once)
                             } else {
-                                "Pay once, own forever · Zero renewals · 100% Offline & Private"
+                                stringResource(R.string.paywall_pay_once_forever)
                             }
                         },
                         style = MaterialTheme.typography.labelMedium,
@@ -617,17 +634,21 @@ fun PaywallBottomSheet(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = when {
-                        isPending -> "Waiting for Payment Confirmation..."
+                        isPending -> stringResource(R.string.paywall_waiting_confirmation)
                         selectedOfferState is OfferLoadState.Unavailable ->
-                            if (selectedPlan == ProPlanOption.LIFETIME) "Retry Loading Lifetime Price" else "Retry Loading Annual Price"
+                            stringResource(
+                                if (selectedPlan == ProPlanOption.LIFETIME) R.string.paywall_retry_lifetime else R.string.paywall_retry_annual
+                            )
                         selectedOfferState is OfferLoadState.Loading ->
-                            if (selectedPlan == ProPlanOption.LIFETIME) "Loading Lifetime Price..." else "Loading Annual Price..."
+                            stringResource(
+                                if (selectedPlan == ProPlanOption.LIFETIME) R.string.paywall_loading_lifetime else R.string.paywall_loading_annual
+                            )
                         else -> buildSelectedPlanCtaLabel(
                             selectedPlan = selectedPlan,
                             annualOffer = annualOffer,
                             lifetimeOffer = lifetimeOffer,
                             isAnnualSubscriber = isAnnualSubscriber,
-                        )
+                        ).asString()
                     },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -641,7 +662,7 @@ fun PaywallBottomSheet(
                     currencySymbol = currencySymbol,
                     selectedPlan = selectedPlan,
                     annualPrice = annualOffer?.formattedPrice,
-                ),
+                ).asString(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -655,10 +676,14 @@ fun PaywallBottomSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = soundClick { EntitlementManager.restorePurchases() }) {
-                Text("Restore Purchase")
+                Text(stringResource(R.string.paywall_restore_purchase))
             }
             TextButton(onClick = soundClick { dismiss() }) {
-                Text(if (isAlreadyLifetime || isAnnualSubscriber) "Close" else "Continue Free")
+                Text(
+                    stringResource(
+                        if (isAlreadyLifetime || isAnnualSubscriber) R.string.action_close else R.string.paywall_continue_free
+                    )
+                )
             }
         }
     }
@@ -739,7 +764,7 @@ private fun PlanOptionCard(
                                 fontWeight = FontWeight.Bold,
                                 color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
                                 maxLines = 1,
-                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -781,12 +806,12 @@ fun TrialEndedDialog(
     val lifetimePrice = lifetimeOffer?.formattedPrice
     val optionSummary = when {
         annualPrice != null && lifetimePrice != null ->
-            "Annual Pro ($annualPrice/yr) or a one-time Lifetime unlock ($lifetimePrice)"
+            stringResource(R.string.paywall_option_both, annualPrice, lifetimePrice)
         lifetimePrice != null ->
-            "a one-time Lifetime unlock ($lifetimePrice) or Annual Pro"
+            stringResource(R.string.paywall_option_lifetime, lifetimePrice)
         annualPrice != null ->
-            "Annual Pro ($annualPrice/yr) or a one-time Lifetime unlock"
-        else -> "Annual Pro or a one-time Lifetime unlock"
+            stringResource(R.string.paywall_option_annual, annualPrice)
+        else -> stringResource(R.string.paywall_option_default)
     }
 
     LaunchedEffect(Unit) {
@@ -813,19 +838,21 @@ fun TrialEndedDialog(
         },
         title = {
             Text(
-                text = if (clockTampered) "Pro Trial Ended" else "Your 14-Day Pro Trial Ended",
+                text = stringResource(
+                    if (clockTampered) R.string.paywall_trial_ended_tampered else R.string.paywall_trial_ended_14d
+                ),
                 fontWeight = FontWeight.Bold,
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "All your data is completely safe ($transactionCount transactions, $accountCount accounts, $goalCount goals).",
+                    text = stringResource(R.string.paywall_data_safe, transactionCount, accountCount, goalCount),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Aura has switched to the Free Plan: unlimited daily expense/income logging, budgets, biometric lock, and CSV export remain free forever.",
+                    text = stringResource(R.string.paywall_free_plan_summary),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -840,13 +867,16 @@ fun TrialEndedDialog(
                     ) {
                         if (usageHighlights.isNotEmpty()) {
                             Text(
-                                text = "During your trial: ${usageHighlights.take(2).joinToString(" · ")}.",
+                                text = stringResource(
+                                    R.string.paywall_during_trial,
+                                    UiText.Joined(" · ", usageHighlights.take(2)).asString(),
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
                         Text(
-                            text = "Keep SMS auto-tracking, Emergency Safety Net editing, Debt Payoff, Credit Card alerts, and 6-month trends with $optionSummary — pays for itself the first time you avoid a card late fee or forgotten subscription.",
+                            text = stringResource(R.string.paywall_keep_pro_body, optionSummary),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -855,12 +885,12 @@ fun TrialEndedDialog(
         },
         confirmButton = {
             Button(onClick = soundClick(onUnlockClick)) {
-                Text("Choose Your Plan", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.paywall_choose_plan_cta), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = soundClick(onContinueFree)) {
-                Text("Continue Free")
+                Text(stringResource(R.string.paywall_continue_free))
             }
         },
     )
@@ -909,7 +939,11 @@ fun TrialCountdownBanner(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = if (daysLeft == 1) "Last day of your Aura Pro trial" else "$daysLeft days left in your Pro trial",
+                        text = if (daysLeft == 1) {
+                            stringResource(R.string.paywall_trial_last_day)
+                        } else {
+                            pluralStringResource(R.plurals.paywall_trial_days_left, daysLeft, daysLeft)
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
@@ -918,7 +952,7 @@ fun TrialCountdownBanner(
                             annualPrice = annualOffer?.formattedPrice,
                             lifetimePrice = lifetimeOffer?.formattedPrice,
                             usageSummary = usageSummary,
-                        ),
+                        ).asString(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -926,12 +960,12 @@ fun TrialCountdownBanner(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Keep Pro →",
+                text = stringResource(R.string.paywall_keep_pro_arrow),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
-                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -946,9 +980,9 @@ fun ProPausedBanner(
 ) {
     val annualOffer by EntitlementManager.annualOffer.collectAsStateWithLifecycle()
     val lifetimeOffer by EntitlementManager.lifetimeOffer.collectAsStateWithLifecycle()
-    val buttonLabel = annualOffer?.formattedPrice?.let { "From $it/yr" }
+    val buttonLabel = annualOffer?.formattedPrice?.let { stringResource(R.string.paywall_from_yr, it) }
         ?: lifetimeOffer?.formattedPrice
-        ?: "Unlock"
+        ?: stringResource(R.string.common_unlock)
 
     LaunchedEffect(Unit) {
         EntitlementManager.refreshProductDetailsIfNeeded()
@@ -1001,7 +1035,7 @@ fun ProPausedBanner(
                 shape = MaterialTheme.shapes.small,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
             ) {
-                Text(buttonLabel, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text(buttonLabel, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

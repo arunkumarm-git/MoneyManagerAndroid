@@ -1,15 +1,21 @@
 package com.moneymanagement.app.ui.transactions
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moneymanagement.app.R
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CreditCard
+import com.moneymanagement.app.data.DEFAULT_TRANSACTION_TAGS
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TimeRangePreset
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.notifications.NotificationHelper
+import com.moneymanagement.app.ui.common.DisplayNameMapper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,11 +27,15 @@ import kotlinx.coroutines.launch
 // Transfer removed from user-facing filter list
 val TRANSACTION_FILTERS = listOf("All", "Income", "Expense")
 
-enum class TransactionSortOption(val key: String, val label: String) {
-    DATE_DESC("DATE_DESC", "Newest First"),
-    DATE_ASC("DATE_ASC", "Oldest First"),
-    AMOUNT_DESC("AMOUNT_DESC", "Highest Amount"),
-    AMOUNT_ASC("AMOUNT_ASC", "Lowest Amount"),
+enum class TransactionSortOption(
+    val key: String,
+    val label: String,
+    @StringRes val labelRes: Int,
+) {
+    DATE_DESC("DATE_DESC", "Newest First", R.string.sort_newest_first),
+    DATE_ASC("DATE_ASC", "Oldest First", R.string.sort_oldest_first),
+    AMOUNT_DESC("AMOUNT_DESC", "Highest Amount", R.string.sort_highest_amount),
+    AMOUNT_ASC("AMOUNT_ASC", "Lowest Amount", R.string.sort_lowest_amount),
 }
 
 data class TransactionFilterOptions(
@@ -36,6 +46,7 @@ data class TransactionFilterOptions(
     val categoryId: Long? = null,
     val accountId: Long? = null,
     val creditCardId: Long? = null,
+    val tagFilter: String? = null,
     val searchQuery: String = "",
     val sortOption: TransactionSortOption = TransactionSortOption.DATE_DESC,
 ) {
@@ -44,6 +55,7 @@ data class TransactionFilterOptions(
             timeRangePreset != TimeRangePreset.ALL_TIME,
             categoryId != null,
             accountId != null || creditCardId != null,
+            tagFilter != null,
             sortOption != TransactionSortOption.DATE_DESC,
             searchQuery.isNotBlank(),
         ).count { it }
@@ -66,6 +78,9 @@ data class TransactionFilterOptions(
 internal fun applyTransactionFilters(
     txns: List<TransactionRow>,
     options: TransactionFilterOptions,
+    localizedCategoryName: ((String) -> String)? = null,
+    localizedAccountName: ((String) -> String)? = null,
+    localizedTagName: ((String) -> String)? = null,
 ): List<TransactionRow> {
     // Hide legacy transfer transactions from the main list
     val nonTransfer = txns.filter { it.txn.type != "transfer" }
@@ -89,6 +104,10 @@ internal fun applyTransactionFilters(
         searchQuery = options.searchQuery,
         sortBy = options.sortOption.key,
         creditCardId = options.creditCardId,
+        tag = options.tagFilter,
+        localizedCategoryName = localizedCategoryName,
+        localizedAccountName = localizedAccountName,
+        localizedTagName = localizedTagName,
     )
 }
 
@@ -104,10 +123,16 @@ data class TransactionsUiState(
     val categories: List<Category> = emptyList(),
     val creditCards: List<CreditCard> = emptyList(),
     val frameworkSnapshot: FrameworkMonthlySnapshot? = null,
+    val availableTags: List<String> = DEFAULT_TRANSACTION_TAGS,
 )
 
 class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel() {
     private val filterOptions = MutableStateFlow(TransactionFilterOptions())
+    private var appContext: Context? = null
+
+    fun attachLocalizedContext(context: Context) {
+        appContext = context.applicationContext
+    }
 
     val uiState: StateFlow<TransactionsUiState> = combine(
         filterOptions,
@@ -129,7 +154,14 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
         val fwSnapshot = args[5] as FrameworkMonthlySnapshot?
 
         val totalNonTransfer = txns.count { it.txn.type != "transfer" }
-        val filtered = applyTransactionFilters(txns, options)
+        val ctx = appContext
+        val filtered = applyTransactionFilters(
+            txns = txns,
+            options = options,
+            localizedCategoryName = ctx?.let { c -> { name -> DisplayNameMapper.categoryName(c, name) } },
+            localizedAccountName = ctx?.let { c -> { name -> DisplayNameMapper.accountName(c, name) } },
+            localizedTagName = ctx?.let { c -> { tag -> DisplayNameMapper.tagName(c, tag) } },
+        )
         val filteredIncome = filtered.filter { it.txn.type == "income" }.sumOf { it.txn.amount }
         val filteredExpense = filtered.filter { it.txn.type == "expense" }.sumOf { it.txn.amount }
 
@@ -145,6 +177,7 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
             categories = categories,
             creditCards = cards,
             frameworkSnapshot = fwSnapshot,
+            availableTags = Calculations.collectAvailableTags(txns),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TransactionsUiState())
 
@@ -202,6 +235,10 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
         }
     }
 
+    fun setTagFilter(tag: String?) {
+        filterOptions.update { it.copy(tagFilter = tag?.trim()?.takeIf { t -> t.isNotEmpty() }) }
+    }
+
     fun setSearchQuery(query: String) {
         filterOptions.update { it.copy(searchQuery = query) }
     }
@@ -227,9 +264,14 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
         toAccountId: Long?,
         creditCardId: Long?,
         note: String,
+        tags: String = "",
+        notifyContext: Context? = null,
     ) {
         viewModelScope.launch {
-            repository.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+            repository.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags)
+            if (notifyContext != null && type == "expense" && creditCardId != null) {
+                NotificationHelper.checkAndNotifyCardUtilization(notifyContext.applicationContext, repository, creditCardId)
+            }
         }
     }
 
@@ -243,9 +285,14 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
         toAccountId: Long?,
         creditCardId: Long?,
         note: String,
+        tags: String = "",
+        notifyContext: Context? = null,
     ) {
         viewModelScope.launch {
-            repository.updateTransaction(id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note)
+            repository.updateTransaction(id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags)
+            if (notifyContext != null && type == "expense" && creditCardId != null) {
+                NotificationHelper.checkAndNotifyCardUtilization(notifyContext.applicationContext, repository, creditCardId)
+            }
         }
     }
 

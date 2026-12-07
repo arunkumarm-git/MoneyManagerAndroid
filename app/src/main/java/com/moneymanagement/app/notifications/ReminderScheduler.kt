@@ -22,14 +22,14 @@ object ReminderScheduler {
             uniqueName = "reminder_morning",
             hour = 9,
             minute = 0,
-            message = "Good morning! Don't forget to log yesterday's transactions.",
+            reminderType = ReminderWorker.TYPE_MORNING,
         )
         schedule(
             context = context,
             uniqueName = "reminder_evening",
             hour = 20,
             minute = 0,
-            message = "Quick check — did you log all of today's spending?",
+            reminderType = ReminderWorker.TYPE_EVENING,
         )
         scheduleCreditCardReminders(context)
     }
@@ -57,7 +57,7 @@ object ReminderScheduler {
     }
 
 
-    private fun schedule(context: Context, uniqueName: String, hour: Int, minute: Int, message: String) {
+    private fun schedule(context: Context, uniqueName: String, hour: Int, minute: Int, reminderType: String) {
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour)
@@ -68,7 +68,7 @@ object ReminderScheduler {
         }
         val initialDelayMillis = target.timeInMillis - now.timeInMillis
 
-        val inputData = Data.Builder().putString(ReminderWorker.KEY_MESSAGE, message).build()
+        val inputData = Data.Builder().putString(ReminderWorker.KEY_REMINDER_TYPE, reminderType).build()
         val request = PeriodicWorkRequestBuilder<ReminderWorker>(1, TimeUnit.DAYS)
             .setInitialDelay(initialDelayMillis, TimeUnit.MILLISECONDS)
             .setInputData(inputData)
@@ -76,7 +76,7 @@ object ReminderScheduler {
 
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             uniqueName,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request,
         )
     }

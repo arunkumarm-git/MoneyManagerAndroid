@@ -1,7 +1,13 @@
 package com.moneymanagement.app.ui.common
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import com.moneymanagement.app.R
+import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import com.moneymanagement.app.ui.theme.TransferBlue
@@ -9,8 +15,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-import com.moneymanagement.app.settings.AppSettings
 
 fun formatMoney(value: Double, decimals: Int = 2): String =
     String.format(Locale.US, "%,.${decimals}f", value)
@@ -50,8 +54,11 @@ fun signedAmountText(type: String, amount: Double, decimals: Int = 2, masked: Bo
     return if (sign.isNotEmpty()) "$sign ${AppSettings.currencySymbol.value}${formatMoney(absAmount, decimals)}" else "${AppSettings.currencySymbol.value}${formatMoney(absAmount, decimals)}"
 }
 
-private val DISPLAY_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
-private val DISPLAY_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("hh:mm a", Locale.getDefault())
+private fun displayDateFormatter(locale: Locale = LocaleHelper.currentLocale()): DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM yyyy", locale)
+
+private fun displayTimeFormatter(locale: Locale = LocaleHelper.currentLocale()): DateTimeFormatter =
+    DateTimeFormatter.ofPattern("hh:mm a", locale)
 
 fun parseLocalDate(dateStr: String): LocalDate? {
     if (dateStr.isBlank()) return null
@@ -68,27 +75,41 @@ fun parseLocalDate(dateStr: String): LocalDate? {
     }
 }
 
-fun relativeDateLabel(isoDate: String): String {
+fun relativeDateLabel(isoDate: String, context: Context? = null): String {
     val date = parseLocalDate(isoDate) ?: return isoDate
     val today = LocalDate.now()
     return when (date) {
-        today -> "Today"
-        today.minusDays(1) -> "Yesterday"
-        else -> date.format(DISPLAY_DATE_FORMAT)
+        today -> context?.getString(R.string.date_today) ?: "Today"
+        today.minusDays(1) -> context?.getString(R.string.date_yesterday) ?: "Yesterday"
+        else -> date.format(displayDateFormatter())
     }
+}
+
+@Composable
+fun localizedRelativeDateLabel(isoDate: String): String {
+    LocalConfiguration.current
+    return relativeDateLabel(isoDate, LocalContext.current)
 }
 
 fun formatTransactionItemDate(dateStr: String): String {
     if (dateStr.isBlank()) return ""
+    val dateFormatter = displayDateFormatter()
+    val timeFormatter = displayTimeFormatter()
     return runCatching {
         if (dateStr.contains('T')) {
             val ldt = LocalDateTime.parse(dateStr)
-            "${ldt.toLocalDate().format(DISPLAY_DATE_FORMAT)} · ${ldt.format(DISPLAY_TIME_FORMAT)}"
+            "${ldt.toLocalDate().format(dateFormatter)} · ${ldt.format(timeFormatter)}"
         } else {
             val ld = LocalDate.parse(dateStr)
-            ld.format(DISPLAY_DATE_FORMAT)
+            ld.format(dateFormatter)
         }
     }.getOrElse {
-        parseLocalDate(dateStr)?.format(DISPLAY_DATE_FORMAT) ?: dateStr
+        parseLocalDate(dateStr)?.format(dateFormatter) ?: dateStr
     }
+}
+
+@Composable
+fun localizedTransactionItemDate(dateStr: String): String {
+    LocalConfiguration.current
+    return formatTransactionItemDate(dateStr)
 }

@@ -30,10 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.moneymanagement.app.R
 import com.moneymanagement.app.ui.theme.AmberWarning
 
 @Composable
@@ -65,7 +67,7 @@ fun ReviewPromptDialog(
         },
         title = {
             Text(
-                text = "Loving Money Management?",
+                text = stringResource(R.string.review_prompt_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -93,7 +95,7 @@ fun ReviewPromptDialog(
                 }
 
                 Text(
-                    text = "If our offline money tracker has helped you organize your budget and expenses, take a quick moment to rate us on Google Play! Your support helps us keep improving.",
+                    text = stringResource(R.string.review_prompt_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -110,13 +112,13 @@ fun ReviewPromptDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "🔒 100% Offline & Private",
+                            text = stringResource(R.string.review_prompt_offline_badge),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "💡 Zero ads, no account required, your data stays yours.",
+                            text = stringResource(R.string.review_prompt_no_ads_badge),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -144,7 +146,7 @@ fun ReviewPromptDialog(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Rate on Google Play", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.review_prompt_rate_cta), fontWeight = FontWeight.Bold)
                 }
 
                 FilledTonalButton(
@@ -158,7 +160,7 @@ fun ReviewPromptDialog(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Send Direct Feedback")
+                    Text(stringResource(R.string.review_prompt_feedback_cta))
                 }
 
                 TextButton(
@@ -166,7 +168,7 @@ fun ReviewPromptDialog(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        "Maybe Later",
+                        stringResource(R.string.review_prompt_later_cta),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

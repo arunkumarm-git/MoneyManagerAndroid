@@ -1,12 +1,14 @@
 package com.moneymanagement.app.data.backup
 
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.data.formatTransactionTags
+import com.moneymanagement.app.data.parseTransactionTags
 
 object CsvHelper {
     const val MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024L // 5 MB
     const val MAX_FILE_SIZE_MB_DISPLAY = "5 MB"
 
-    const val HEADER = "Date,Type,Amount,Category,Account,ToAccount,Note"
+    const val HEADER = "Date,Type,Amount,Category,Account,ToAccount,Note,Tags,CreditCard"
 
     val SAMPLE_CSV_CONTENT = """
         Date,Type,Amount,Category,Account,ToAccount,Note
@@ -24,6 +26,8 @@ object CsvHelper {
         val accountName: String,
         val toAccountName: String,
         val note: String,
+        val tags: String = "",
+        val creditCardName: String = "",
     )
 
     data class CsvImportPreview(
@@ -49,7 +53,9 @@ object CsvHelper {
             val account = escapeCsv(row.accountName ?: "")
             val toAccount = escapeCsv(row.toAccountName ?: "")
             val note = escapeCsv(row.txn.note ?: "")
-            sb.append("$date,$type,$amount,$category,$account,$toAccount,$note\n")
+            val tags = escapeCsv(row.txn.tags)
+            val creditCard = escapeCsv(row.creditCardName ?: "")
+            sb.append("$date,$type,$amount,$category,$account,$toAccount,$note,$tags,$creditCard\n")
         }
         return sb.toString()
     }
@@ -90,6 +96,8 @@ object CsvHelper {
         var accountIdx = 4
         var toAccountIdx = 5
         var noteIdx = 6
+        var tagsIdx = if (isFirstLineHeader) -1 else 7
+        var creditCardIdx = if (isFirstLineHeader) -1 else 8
 
         if (isFirstLineHeader) {
             startIndex = 1
@@ -105,6 +113,8 @@ object CsvHelper {
                     h in listOf("account", "acc", "account_name", "from_account", "source_account") -> accountIdx = idx
                     h in listOf("to_account", "toaccount", "destination_account", "transfer_to") -> toAccountIdx = idx
                     h in listOf("note", "notes", "description", "desc", "remarks", "merchant", "payee") -> noteIdx = idx
+                    h in listOf("tag", "tags", "label", "labels") -> tagsIdx = idx
+                    h in listOf("credit_card", "creditcard", "card", "card_name") -> creditCardIdx = idx
                 }
             }
         }
@@ -131,6 +141,8 @@ object CsvHelper {
             val accountName = tokens.getOrNull(accountIdx)?.trim() ?: ""
             val toAccountName = tokens.getOrNull(toAccountIdx)?.trim() ?: ""
             val note = tokens.getOrNull(noteIdx)?.trim() ?: ""
+            val tags = if (tagsIdx >= 0) formatTransactionTags(parseTransactionTags(tokens.getOrNull(tagsIdx))) else ""
+            val creditCardName = if (creditCardIdx >= 0) tokens.getOrNull(creditCardIdx)?.trim() ?: "" else ""
 
             val normalizedType = when {
                 rawType.contains("income") || rawType.contains("credit") || rawType == "cr" -> "income"
@@ -147,6 +159,8 @@ object CsvHelper {
                     accountName = accountName,
                     toAccountName = toAccountName,
                     note = note,
+                    tags = tags,
+                    creditCardName = creditCardName,
                 )
                 validRows.add(row)
 

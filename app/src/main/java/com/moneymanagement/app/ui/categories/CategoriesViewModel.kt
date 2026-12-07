@@ -2,6 +2,7 @@ package com.moneymanagement.app.ui.categories
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.moneymanagement.app.data.BudgetFramework
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.FrameworkBucket
@@ -20,6 +21,7 @@ data class CategoriesUiState(
     val expenseCategories: List<Category> = emptyList(),
     val spendByCategory: Map<Long, Double> = emptyMap(),
     val activeFrameworkId: String = FrameworkEngine.FRAMEWORK_VEDIC_ID,
+    val activeFramework: BudgetFramework? = null,
     val activeFrameworkName: String = "",
     val activeFrameworkBuckets: List<FrameworkBucket> = emptyList(),
     val bucketByCategoryId: Map<Long, FrameworkBucket> = emptyMap(),
@@ -66,6 +68,7 @@ class CategoriesViewModel(private val repository: MoneyRepository) : ViewModel()
             expenseCategories = categories.filter { it.type == "expense" },
             spendByCategory = breakdown,
             activeFrameworkId = activeFwId,
+            activeFramework = activeFramework,
             activeFrameworkName = activeFramework?.name ?: "",
             activeFrameworkBuckets = activeBuckets,
             bucketByCategoryId = bucketByCatId,

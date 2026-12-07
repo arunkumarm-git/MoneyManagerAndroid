@@ -26,7 +26,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.theme.AccountBankEnd
+import java.text.BreakIterator
 import com.moneymanagement.app.ui.theme.AccountBankStart
 import com.moneymanagement.app.ui.theme.AccountCashEnd
 import com.moneymanagement.app.ui.theme.AccountCashStart
@@ -72,7 +74,7 @@ fun TransactionTypeAvatar(type: String, modifier: Modifier = Modifier) {
         else -> Triple(TransferBlue.copy(alpha = 0.7f), TransferBlue, Icons.Filled.SwapHoriz)
     }
     GradientAvatarShell(start, end, modifier) {
-        Icon(icon, contentDescription = type, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = localizedTransactionType(type), tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -96,23 +98,34 @@ private fun accountTypeGradient(type: String): Pair<Color, Color> = when (type) 
 fun AccountTypeAvatar(type: String, modifier: Modifier = Modifier) {
     val (start, end) = accountTypeGradient(type)
     GradientAvatarShell(start, end, modifier) {
-        Icon(accountTypeIcon(type), contentDescription = type, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(accountTypeIcon(type), contentDescription = localizedAccountType(type), tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 
 @Composable
 fun CategoryAvatar(id: Long, name: String, modifier: Modifier = Modifier) {
     val color = CHART_PALETTE[(id % CHART_PALETTE.size).toInt().let { if (it < 0) it + CHART_PALETTE.size else it }]
+    val initial = firstGrapheme(name)
     GradientAvatarShell(
         gradientStart = color.copy(alpha = 0.6f),
         gradientEnd = color,
         modifier = modifier,
     ) {
         Text(
-            name.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+            initial,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = Color.White,
         )
     }
+}
+
+private fun firstGrapheme(text: String): String {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return "?"
+    val iterator = BreakIterator.getCharacterInstance(LocaleHelper.currentLocale())
+    iterator.setText(trimmed)
+    val end = iterator.next()
+    val cluster = if (end != BreakIterator.DONE && end > 0) trimmed.substring(0, end) else trimmed.take(1)
+    return cluster.uppercase(LocaleHelper.currentLocale())
 }
