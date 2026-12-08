@@ -88,6 +88,7 @@ import com.moneymanagement.app.ui.theme.LocalAppColors
 fun AccountsScreen(
     repository: MoneyRepository,
     onBack: (() -> Unit)? = null,
+    onNavigateToCards: (() -> Unit)? = null,
 ) {
     val viewModel: AccountsViewModel = viewModel(factory = GenericViewModelFactory { AccountsViewModel(repository) })
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -201,6 +202,7 @@ fun AccountsScreen(
             account = null,
             onDismiss = { showAddDialog = false },
             onSave = { name, type, balance -> viewModel.addAccount(name, type, balance) },
+            onNavigateToCards = onNavigateToCards,
         )
     }
     editingAccount?.let { acc ->
@@ -208,6 +210,7 @@ fun AccountsScreen(
             account = acc,
             onDismiss = { editingAccount = null },
             onSave = { name, type, balance -> viewModel.updateAccount(acc.id, name, type, balance) },
+            onNavigateToCards = onNavigateToCards,
         )
     }
     deletingAccount?.let { acc ->

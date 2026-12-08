@@ -114,6 +114,8 @@ import com.moneymanagement.app.ui.theme.LocalAppColors
 import com.moneymanagement.app.ui.theme.LocalReducedMotion
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
+import com.moneymanagement.app.ui.common.InfoHelpDialog
+import com.moneymanagement.app.ui.common.InfoHelpIconButton
 import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.soundClick
@@ -142,6 +144,7 @@ fun EmergencyFundScreen(
     var deletingAllocation by remember { mutableStateOf<EmergencyFundAllocation?>(null) }
     var adjustingAllocation by remember { mutableStateOf<EmergencyFundAllocation?>(null) }
     var showTargetConfigDialog by remember { mutableStateOf(false) }
+    var showRuleHelpDialog by remember { mutableStateOf(false) }
 
     val gateEmergencyEdit: (() -> Unit) -> Unit = { action ->
         if (entitlement.hasProAccess) action() else launchPaywall(ProFeatureHighlight.EMERGENCY_FUND)
@@ -172,11 +175,15 @@ fun EmergencyFundScreen(
                                 stringResource(R.string.dashboard_ef_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 stringResource(R.string.ef_subtitle),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -189,6 +196,10 @@ fun EmergencyFundScreen(
                     }
                 },
                 actions = {
+                    InfoHelpIconButton(
+                        contentDescription = stringResource(R.string.help_ef_rule_cd),
+                        onClick = { showRuleHelpDialog = true },
+                    )
                     IconButton(onClick = soundClick { gateEmergencyEdit { showTargetConfigDialog = true } }) {
                         Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.ef_configure_cd))
                     }
@@ -308,12 +319,6 @@ fun EmergencyFundScreen(
                 }
             }
 
-            // ─────────────────────────────────────────────────────
-            // 4. Financial Wisdom / 3-Bucket Rule Guide
-            // ─────────────────────────────────────────────────────
-            item {
-                LiquidityGuideCard(recommendation = state.analysis.recommendationUi)
-            }
             }
         }
     }
@@ -382,6 +387,15 @@ fun EmergencyFundScreen(
                 viewModel.saveTargetSettings(months, customTarget, expenseOverride)
                 showTargetConfigDialog = false
             },
+        )
+    }
+
+    if (showRuleHelpDialog) {
+        InfoHelpDialog(
+            title = stringResource(R.string.ef_rule_title),
+            message = stringResource(R.string.ef_rule_body),
+            secondaryNote = stringResource(R.string.ef_recommendation, state.analysis.recommendationUi.asString()),
+            onDismiss = { showRuleHelpDialog = false },
         )
     }
 }
@@ -845,58 +859,6 @@ private fun AllocationCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(stringResource(R.string.ef_adjust_amount), style = MaterialTheme.typography.labelMedium)
                 }
-            }
-        }
-    }
-}
-
-// ─────────────────────────────────────────────────────────
-// Liquidity Rule Educational Card
-// ─────────────────────────────────────────────────────────
-
-@Composable
-private fun LiquidityGuideCard(recommendation: UiText) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("💡", fontSize = 20.sp)
-                Text(
-                    stringResource(R.string.ef_rule_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-
-            Text(
-                text = stringResource(R.string.ef_rule_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 18.sp,
-            )
-
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.ef_recommendation, recommendation.asString()),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(10.dp),
-                )
             }
         }
     }

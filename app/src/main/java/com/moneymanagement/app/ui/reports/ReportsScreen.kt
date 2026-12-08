@@ -108,6 +108,8 @@ import com.moneymanagement.app.ui.common.DashboardSkeleton
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
+import com.moneymanagement.app.ui.common.InfoHelpDialog
+import com.moneymanagement.app.ui.common.InfoHelpIconButton
 import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
 import com.moneymanagement.app.ui.common.amountColor
@@ -138,6 +140,7 @@ fun ReportsScreen(
 ) {
     val viewModel: ReportsViewModel = viewModel(factory = GenericViewModelFactory { ReportsViewModel(repository) })
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val searchInput by viewModel.searchQueryInput.collectAsStateWithLifecycle()
     val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
@@ -158,6 +161,8 @@ fun ReportsScreen(
     var showCategoryMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showSearchRow by remember { mutableStateOf(false) }
+    var showReportsHelpDialog by remember { mutableStateOf(false) }
+    var showDayOfWeekHelpDialog by remember { mutableStateOf(false) }
     var chartTab by remember { mutableStateOf(0) } // 0 = Expense, 1 = Income
 
     Scaffold(
@@ -174,6 +179,10 @@ fun ReportsScreen(
                     IconButton(onClick = soundClick { showSearchRow = !showSearchRow }) {
                         Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.txns_search_cd))
                     }
+                    InfoHelpIconButton(
+                        contentDescription = stringResource(R.string.help_reports_cd),
+                        onClick = { showReportsHelpDialog = true },
+                    )
                 },
             )
         },
@@ -297,7 +306,7 @@ fun ReportsScreen(
             if (showSearchRow) {
                 item {
                     OutlinedTextField(
-                        value = state.searchQuery,
+                        value = searchInput,
                         onValueChange = { viewModel.setSearchQuery(it) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -305,7 +314,7 @@ fun ReportsScreen(
                         placeholder = { Text(stringResource(R.string.reports_search_placeholder)) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         trailingIcon = {
-                            if (state.searchQuery.isNotEmpty()) {
+                            if (searchInput.isNotEmpty()) {
                                 IconButton(onClick = soundClick { viewModel.setSearchQuery("") }) {
                                     Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.reports_clear_cd))
                                 }
@@ -340,14 +349,20 @@ fun ReportsScreen(
                         )
                     }
 
-                    // Account Filter Dropdown
+                    // Account / Card Filter Dropdown
                     Box {
                         FilterChip(
-                            selected = state.selectedAccountId != null,
+                            selected = state.selectedAccountId != null || state.selectedCreditCardId != null,
                             onClick = soundClick { showAccountMenu = true },
                             label = {
                                 val selectedAcc = state.accounts.find { it.id == state.selectedAccountId }
-                                Text(selectedAcc?.name?.let { localizedAccountName(it) } ?: stringResource(R.string.reports_all_accounts))
+                                val selectedCard = state.creditCards.find { it.id == state.selectedCreditCardId }
+                                val labelText = when {
+                                    selectedAcc != null -> localizedAccountName(selectedAcc.name)
+                                    selectedCard != null -> stringResource(R.string.common_card_suffix, selectedCard.cardName)
+                                    else -> stringResource(R.string.reports_all_accounts)
+                                }
+                                Text(labelText)
                             },
                         )
                         DropdownMenu(
@@ -358,6 +373,7 @@ fun ReportsScreen(
                                 text = { Text(stringResource(R.string.reports_all_accounts)) },
                                 onClick = soundClick {
                                     viewModel.setAccountFilter(null)
+                                    viewModel.setCreditCardFilter(null)
                                     showAccountMenu = false
                                 },
                             )
@@ -369,6 +385,18 @@ fun ReportsScreen(
                                         showAccountMenu = false
                                     },
                                 )
+                            }
+                            if (state.creditCards.isNotEmpty()) {
+                                HorizontalDivider()
+                                state.creditCards.forEach { card ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.common_card_suffix, card.cardName)) },
+                                        onClick = soundClick {
+                                            viewModel.setCreditCardFilter(card.id)
+                                            showAccountMenu = false
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -458,7 +486,7 @@ fun ReportsScreen(
                     }
 
                     // Clear Filters Button if any active
-                    if (state.selectedType != null || state.selectedAccountId != null || state.selectedCategoryId != null || state.searchQuery.isNotEmpty()) {
+                    if (state.selectedType != null || state.selectedAccountId != null || state.selectedCreditCardId != null || state.selectedCategoryId != null || searchInput.isNotEmpty() || state.searchQuery.isNotEmpty()) {
                         TextButton(onClick = soundClick { viewModel.resetFilters() }) {
                             Text(stringResource(R.string.common_reset), style = MaterialTheme.typography.labelSmall)
                         }
@@ -685,16 +713,21 @@ fun ReportsScreen(
                         shape = MaterialTheme.shapes.medium,
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                stringResource(R.string.reports_day_of_week_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                stringResource(R.string.reports_day_of_week_sub),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(R.string.reports_day_of_week_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                InfoHelpIconButton(
+                                    contentDescription = stringResource(R.string.help_reports_dow_cd),
+                                    onClick = { showDayOfWeekHelpDialog = true },
+                                )
+                            }
                             Spacer(modifier = Modifier.height(12.dp))
                             DayOfWeekBarChart(
                                 data = state.dayOfWeekBreakdown,
@@ -1077,6 +1110,22 @@ fun ReportsScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             },
+        )
+    }
+
+    if (showReportsHelpDialog) {
+        InfoHelpDialog(
+            title = stringResource(R.string.tip_reports_title),
+            message = stringResource(R.string.tip_reports_body),
+            onDismiss = { showReportsHelpDialog = false },
+        )
+    }
+
+    if (showDayOfWeekHelpDialog) {
+        InfoHelpDialog(
+            title = stringResource(R.string.reports_day_of_week_title),
+            message = stringResource(R.string.reports_day_of_week_sub),
+            onDismiss = { showDayOfWeekHelpDialog = false },
         )
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sms
@@ -89,9 +92,11 @@ import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.data.RecurringTransaction
 import com.moneymanagement.app.data.SmsInbox
 import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.recurring.RecurringOrEmiEditorSheet
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.ProPausedBanner
@@ -124,6 +129,7 @@ fun SmsInboxScreen(
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val creditCards by viewModel.creditCards.collectAsStateWithLifecycle()
+    val recurringTransactions by viewModel.recurringTransactions.collectAsStateWithLifecycle()
     val frameworkSnapshot by viewModel.frameworkSnapshot.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
     val scanDays by viewModel.selectedScanDays.collectAsStateWithLifecycle()
@@ -132,6 +138,7 @@ fun SmsInboxScreen(
     val launchPaywall = LocalPaywallLauncher.current
 
     var editingSms by remember { mutableStateOf<SmsInbox?>(null) }
+    var scheduleSetupSms by remember { mutableStateOf<Pair<SmsInbox, Long?>?>(null) }
     var showApproveAllConfirmDialog by remember { mutableStateOf(false) }
 
     val scanDurationOptions = listOf(7, 30, 60, 90)
@@ -404,6 +411,18 @@ fun SmsInboxScreen(
                             onEdit = {
                                 editingSms = sms
                             },
+                            onLinkCardLast4 = { cardId, last4 ->
+                                viewModel.linkLastFourToCard(cardId, last4)
+                                val cardName = creditCards.find { it.id == cardId }?.cardName ?: ""
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.sms_card_linked_toast, last4, cardName),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            onSetupSchedule = { cardId ->
+                                scheduleSetupSms = sms to cardId
+                            },
                         )
                     }
                 }
@@ -460,6 +479,7 @@ fun SmsInboxScreen(
             initial = initialRow,
             initialType = sms.type,
             frameworkSnapshot = frameworkSnapshot,
+            recurringTransactions = recurringTransactions,
             onDismiss = { editingSms = null },
             onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags ->
                 viewModel.approveSms(
@@ -478,6 +498,35 @@ fun SmsInboxScreen(
                 )
                 editingSms = null
                 Toast.makeText(context, context.getString(R.string.sms_txn_logged_toast), Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    scheduleSetupSms?.let { (sms, chosenCardId) ->
+        val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+        val isEmiHint = sms.suggestedTags.contains("EMI", ignoreCase = true) ||
+            sms.rawBody.contains("emi", ignoreCase = true) ||
+            sms.rawBody.contains("installment", ignoreCase = true)
+        RecurringOrEmiEditorSheet(
+            item = null,
+            accounts = accounts,
+            creditCards = creditCards,
+            categories = categories,
+            currencySymbol = currencySymbol,
+            defaultCreditCardId = chosenCardId ?: sms.suggestedCreditCardId,
+            defaultScheduleKind = if (isEmiHint) {
+                RecurringTransaction.SCHEDULE_KIND_EMI
+            } else {
+                RecurringTransaction.SCHEDULE_KIND_STANDARD
+            },
+            defaultAmount = sms.amount,
+            defaultNote = sms.merchantOrNote,
+            recurringTransactions = recurringTransactions,
+            onDismiss = { scheduleSetupSms = null },
+            onSave = { draft ->
+                viewModel.addRecurringSchedule(draft, smsId = sms.id, notifyContext = context)
+                scheduleSetupSms = null
+                Toast.makeText(context, context.getString(R.string.cc_schedule_saved_toast), Toast.LENGTH_SHORT).show()
             },
         )
     }
@@ -525,6 +574,8 @@ private fun SmsDraftCard(
     onApprove: (accountId: Long?, creditCardId: Long?, categoryId: Long?, type: String, note: String?) -> Unit,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
+    onLinkCardLast4: (cardId: Long, last4: String) -> Unit = { _, _ -> },
+    onSetupSchedule: (selectedCardId: Long?) -> Unit = {},
 ) {
     val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     var currentType by remember(sms.id) { mutableStateOf(sms.type) }
@@ -544,19 +595,24 @@ private fun SmsDraftCard(
     val isCardSms = remember(sms.rawBody) {
         com.moneymanagement.app.sms.SmsParser.isLikelyCardSms(sms.rawBody)
     }
-    val visibleCreditCards = remember(currentType, creditCards, smsLast4, isCardSms, initialCardMatch) {
+    // Always show saved credit cards on expense SMS (matched card first, never hiding alternatives)
+    val visibleCreditCards = remember(currentType, creditCards, initialCardMatch) {
         if (currentType != "expense") {
             emptyList()
-        } else if (smsLast4 != null) {
-            creditCards.filter { card ->
-                val cardLast4 = com.moneymanagement.app.sms.SmsParser.extractLast4Digits(card.lastFourDigits)
-                !cardLast4.isNullOrBlank() && cardLast4 == smsLast4
-            }
-        } else if (isCardSms || initialCardMatch != null) {
-            creditCards
+        } else if (initialCardMatch != null) {
+            listOf(initialCardMatch) + creditCards.filter { it.id != initialCardMatch.id }
         } else {
-            emptyList()
+            creditCards
         }
+    }
+    val isEmiOrSubscriptionHint = remember(sms.suggestedTags, sms.rawBody, currentType) {
+        currentType == "expense" && (
+            sms.suggestedTags.contains("EMI", ignoreCase = true) ||
+                sms.suggestedTags.contains("Subscription", ignoreCase = true) ||
+                sms.rawBody.contains("emi", ignoreCase = true) ||
+                sms.rawBody.contains("autopay", ignoreCase = true) ||
+                sms.rawBody.contains("subscription", ignoreCase = true)
+            )
     }
     var selectedCreditCardId by remember(sms.id, creditCards) {
         mutableStateOf(if (sms.type == "expense") initialCardMatch?.id else null)
@@ -729,10 +785,16 @@ private fun SmsDraftCard(
                     }
                     if (showCardChoices) {
                         visibleCreditCards.forEach { card ->
-                            val cardLabel = if (!card.lastFourDigits.isNullOrBlank()) {
+                            val isSuggested = initialCardMatch?.id == card.id
+                            val baseLabel = if (!card.lastFourDigits.isNullOrBlank()) {
                                 stringResource(R.string.sms_card_last4_chip_label, card.cardName, card.lastFourDigits)
                             } else {
                                 stringResource(R.string.sms_card_chip_label, card.cardName)
+                            }
+                            val cardLabel = if (isSuggested) {
+                                "$baseLabel · ${stringResource(R.string.sms_card_suggested_chip)}"
+                            } else {
+                                baseLabel
                             }
                             FilterChip(
                                 selected = selectedCreditCardId == card.id,
@@ -748,6 +810,62 @@ private fun SmsDraftCard(
                                     )
                                 },
                                 label = { Text(cardLabel, style = MaterialTheme.typography.labelSmall) },
+                            )
+                        }
+                    }
+                }
+
+                if (currentType == "expense" && isCardSms && smsLast4 != null && initialCardMatch == null && selectedCreditCardId != null) {
+                    SuggestionChip(
+                        onClick = soundClick { onLinkCardLast4(selectedCreditCardId!!, smsLast4) },
+                        icon = { Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.sms_card_link_last4_cta, smsLast4),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        },
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+
+            if (isEmiOrSubscriptionHint) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.sms_detected_emi_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedButton(
+                            onClick = soundClick { onSetupSchedule(if (currentType == "expense") selectedCreditCardId else null) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sms_setup_monthly_cta),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
                             )
                         }
                     }
@@ -777,7 +895,7 @@ private fun SmsDraftCard(
 
                 IconButton(
                     onClick = soundClick(onEdit),
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.action_edit), tint = MaterialTheme.colorScheme.primary)
                 }

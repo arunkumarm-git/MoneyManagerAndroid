@@ -33,8 +33,12 @@ class CreditCardReminderWorker(
         val repository = app.repository
 
         try {
+            // Auto-post any due EMIs or recurring card charges first so utilization alerts stay current
+            repository.processDueRecurringTransactions()
+
             val allCards = repository.getAllCreditCards()
             val pendingCards = repository.getPendingCreditCardBills()
+            val allRecurring = repository.getAllRecurringTransactions()
             val today = LocalDate.now()
             val currency = AppSettings.currencySymbol.value
             val accounts = repository.getAllAccounts()
@@ -42,7 +46,8 @@ class CreditCardReminderWorker(
 
             // 1. Over-limit, Critical & High utilization alerts across all cards
             for (card in allCards) {
-                NotificationHelper.notifyCardUtilizationIfNeeded(localizedContext, card)
+                val blockedEmi = Calculations.calculateBlockedEmiPrincipal(card.id, allRecurring)
+                NotificationHelper.notifyCardUtilizationIfNeeded(localizedContext, card, blockedEmiBalance = blockedEmi)
             }
 
             // 2. Due date & Bank account deficit alerts across pending bills
@@ -147,6 +152,35 @@ class CreditCardReminderWorker(
                         }
                     }
                 }
+            }
+
+            // 3. Reminder notifications for manual (reminder-only) credit card EMIs and recurring payments
+            val cardById = allCards.associateBy { it.id }
+            for (rec in allRecurring) {
+                val cardId = rec.creditCardId ?: continue
+                if (!rec.isActive || rec.autoApply) continue
+                val card = cardById[cardId] ?: continue
+                val dueDate = runCatching { LocalDate.parse(rec.nextDueDate.take(10)) }.getOrNull() ?: continue
+                val daysUntil = ChronoUnit.DAYS.between(today, dueDate)
+                if (daysUntil !in 0L..1L) continue
+                val label = rec.note?.takeIf { it.isNotBlank() }
+                    ?: localizedContext.getString(if (rec.isEmi) R.string.cc_emi_badge else R.string.cc_recurring_badge)
+                val title = localizedContext.getString(
+                    if (rec.isEmi) R.string.cc_notif_emi_due_title else R.string.cc_notif_recurring_due_title,
+                    card.cardName,
+                )
+                val msg = localizedContext.getString(
+                    if (daysUntil == 0L) R.string.cc_notif_schedule_due_today_msg else R.string.cc_notif_schedule_due_tomorrow_msg,
+                    label,
+                    currency,
+                    formatMoney(rec.amount, 0),
+                )
+                NotificationHelper.showCreditCardNotification(
+                    context = localizedContext,
+                    title = title,
+                    message = msg,
+                    notificationId = 4500 + (rec.id % 400).toInt(),
+                )
             }
         } catch (_: Exception) {
             // Fail safely

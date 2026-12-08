@@ -131,19 +131,43 @@ interface RecurringTransactionDao {
     @Insert
     suspend fun insert(recurring: RecurringTransaction): Long
 
-    @Query("UPDATE recurring_transactions SET accountId=:accountId, toAccountId=:toAccountId, categoryId=:categoryId, type=:type, amount=:amount, frequency=:frequency, startDate=:startDate, nextDueDate=:nextDueDate, note=:note, autoApply=:autoApply, isActive=:isActive WHERE id=:id")
+    @Query("SELECT * FROM recurring_transactions WHERE id=:id LIMIT 1")
+    suspend fun getById(id: Long): RecurringTransaction?
+
+    @Query(
+        "UPDATE recurring_transactions SET accountId=:accountId, toAccountId=:toAccountId, creditCardId=:creditCardId, " +
+            "categoryId=:categoryId, type=:type, amount=:amount, frequency=:frequency, scheduleKind=:scheduleKind, " +
+            "totalInstallments=:totalInstallments, completedInstallments=:completedInstallments, " +
+            "principalAmount=:principalAmount, interestRateApr=:interestRateApr, startDate=:startDate, " +
+            "nextDueDate=:nextDueDate, note=:note, autoApply=:autoApply, isActive=:isActive, blocksCardLimit=:blocksCardLimit WHERE id=:id"
+    )
     suspend fun update(
         id: Long,
-        accountId: Long,
+        accountId: Long?,
         toAccountId: Long?,
+        creditCardId: Long?,
         categoryId: Long?,
         type: String,
         amount: Double,
         frequency: String,
+        scheduleKind: String,
+        totalInstallments: Int?,
+        completedInstallments: Int,
+        principalAmount: Double?,
+        interestRateApr: Double?,
         startDate: String,
         nextDueDate: String,
         note: String?,
         autoApply: Boolean,
+        isActive: Boolean,
+        blocksCardLimit: Boolean = false,
+    )
+
+    @Query("UPDATE recurring_transactions SET nextDueDate=:nextDueDate, completedInstallments=:completedInstallments, isActive=:isActive WHERE id=:id")
+    suspend fun updateProgress(
+        id: Long,
+        nextDueDate: String,
+        completedInstallments: Int,
         isActive: Boolean,
     )
 
@@ -274,6 +298,9 @@ interface CreditCardDao {
 
     @Query("UPDATE credit_cards SET isPaid=:isPaid WHERE id=:id")
     suspend fun updatePaidStatus(id: Long, isPaid: Boolean)
+
+    @Query("UPDATE credit_cards SET lastFourDigits=:lastFourDigits WHERE id=:id")
+    suspend fun updateLastFourDigits(id: Long, lastFourDigits: String?)
 
     @Query("UPDATE credit_cards SET currentBalance = MAX(0.0, currentBalance + :delta) WHERE id=:id")
     suspend fun addToBalance(id: Long, delta: Double)

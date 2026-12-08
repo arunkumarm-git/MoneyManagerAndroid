@@ -2,8 +2,39 @@ package com.moneymanagement.app.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.moneymanagement.app.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+
+enum class ExitBehavior(val storageKey: String) {
+    CONFIRM_DIALOG("confirm_dialog"),
+    DOUBLE_BACK("double_back"),
+    INSTANT_EXIT("instant_exit");
+
+    companion object {
+        fun fromKey(key: String?): ExitBehavior =
+            entries.firstOrNull { it.storageKey == key } ?: CONFIRM_DIALOG
+    }
+}
+
+enum class WalkthroughFeature {
+    TRANSACTIONS,
+    FRAMEWORK,
+    GOALS,
+    REPORTS,
+}
+
+internal object WhatsNewEvaluator {
+    fun shouldShowOnStartup(
+        hasCompletedOnboarding: Boolean,
+        storedVersionCode: Int?,
+        currentVersionCode: Int,
+    ): Boolean {
+        if (!hasCompletedOnboarding) return false
+        if (storedVersionCode == null) return true
+        return storedVersionCode < currentVersionCode
+    }
+}
 
 /**
  * Singleton holding all app-wide user preferences: sound toggle, currency symbol,
@@ -45,6 +76,14 @@ object AppSettings {
     private const val KEY_DAY13_TRIAL_REMINDER_SENT = "day13_trial_reminder_sent"
     private const val KEY_LAST_TXN_PAY_SOURCE = "last_txn_pay_source"
     private const val KEY_LAST_USED_CREDIT_CARD_ID = "last_used_credit_card_id"
+    private const val KEY_EXIT_BEHAVIOR = "exit_behavior"
+    private const val KEY_WALKTHROUGH_PENDING = "walkthrough_pending"
+    private const val KEY_WALKTHROUGH_SKIPPED_ALL = "walkthrough_skipped_all"
+    private const val KEY_SEEN_TIP_TRANSACTIONS = "seen_tip_transactions"
+    private const val KEY_SEEN_TIP_FRAMEWORK = "seen_tip_framework"
+    private const val KEY_SEEN_TIP_GOALS = "seen_tip_goals"
+    private const val KEY_SEEN_TIP_REPORTS = "seen_tip_reports"
+    private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
 
     private lateinit var prefs: SharedPreferences
 
@@ -134,6 +173,33 @@ object AppSettings {
     private val _lastUsedCreditCardId = MutableStateFlow<Long?>(null)
     val lastUsedCreditCardId: StateFlow<Long?> = _lastUsedCreditCardId
 
+    // Back button exit preference on Home screen
+    private val _exitBehavior = MutableStateFlow(ExitBehavior.CONFIRM_DIALOG)
+    val exitBehavior: StateFlow<ExitBehavior> = _exitBehavior
+
+    // Dynamic walkthrough & interactive first-use prompts
+    private val _walkthroughPending = MutableStateFlow(false)
+    val walkthroughPending: StateFlow<Boolean> = _walkthroughPending
+
+    private val _walkthroughSkippedAll = MutableStateFlow(false)
+    val walkthroughSkippedAll: StateFlow<Boolean> = _walkthroughSkippedAll
+
+    private val _seenTransactionsTip = MutableStateFlow(false)
+    val seenTransactionsTip: StateFlow<Boolean> = _seenTransactionsTip
+
+    private val _seenFrameworkTip = MutableStateFlow(false)
+    val seenFrameworkTip: StateFlow<Boolean> = _seenFrameworkTip
+
+    private val _seenGoalsTip = MutableStateFlow(false)
+    val seenGoalsTip: StateFlow<Boolean> = _seenGoalsTip
+
+    private val _seenReportsTip = MutableStateFlow(false)
+    val seenReportsTip: StateFlow<Boolean> = _seenReportsTip
+
+    // Routine update changelog ("What's New")
+    private val _shouldShowWhatsNew = MutableStateFlow(false)
+    val shouldShowWhatsNew: StateFlow<Boolean> = _shouldShowWhatsNew
+
     val supportedCurrencies = listOf("₹", "$", "€", "£", "¥")
 
     fun init(context: Context) {
@@ -166,6 +232,30 @@ object AppSettings {
         val savedCardId = prefs.getLong(KEY_LAST_USED_CREDIT_CARD_ID, -1L)
         _lastUsedCreditCardId.value = if (savedCardId > 0L) savedCardId else null
 
+        _exitBehavior.value = ExitBehavior.fromKey(prefs.getString(KEY_EXIT_BEHAVIOR, null))
+        _walkthroughPending.value = prefs.getBoolean(KEY_WALKTHROUGH_PENDING, false)
+        _walkthroughSkippedAll.value = prefs.getBoolean(KEY_WALKTHROUGH_SKIPPED_ALL, false)
+        _seenTransactionsTip.value = prefs.getBoolean(KEY_SEEN_TIP_TRANSACTIONS, false)
+        _seenFrameworkTip.value = prefs.getBoolean(KEY_SEEN_TIP_FRAMEWORK, false)
+        _seenGoalsTip.value = prefs.getBoolean(KEY_SEEN_TIP_GOALS, false)
+        _seenReportsTip.value = prefs.getBoolean(KEY_SEEN_TIP_REPORTS, false)
+
+        val storedVersionCode = if (prefs.contains(KEY_LAST_SEEN_VERSION_CODE)) {
+            prefs.getInt(KEY_LAST_SEEN_VERSION_CODE, 0)
+        } else {
+            null
+        }
+        val currentVersionCode = BuildConfig.VERSION_CODE
+        val showWhatsNew = WhatsNewEvaluator.shouldShowOnStartup(
+            hasCompletedOnboarding = _hasCompletedOnboarding.value,
+            storedVersionCode = storedVersionCode,
+            currentVersionCode = currentVersionCode,
+        )
+        _shouldShowWhatsNew.value = showWhatsNew
+        if (!_hasCompletedOnboarding.value && storedVersionCode == null) {
+            prefs.edit().putInt(KEY_LAST_SEEN_VERSION_CODE, currentVersionCode).apply()
+        }
+
         if (!prefs.contains(KEY_FIRST_INSTALL_TIME)) {
             prefs.edit().putLong(KEY_FIRST_INSTALL_TIME, System.currentTimeMillis()).apply()
         }
@@ -183,7 +273,9 @@ object AppSettings {
 
     fun setThemeMode(mode: String) {
         _themeMode.value = mode
-        prefs.edit().putString(KEY_THEME_MODE, mode).apply()
+        if (::prefs.isInitialized) {
+            prefs.edit().putString(KEY_THEME_MODE, mode).apply()
+        }
     }
 
     fun hasExplicitAppLanguage(): Boolean =
@@ -300,7 +392,118 @@ object AppSettings {
     // --- Onboarding & Review Helpers ---
     fun setHasCompletedOnboarding(completed: Boolean) {
         _hasCompletedOnboarding.value = completed
-        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+        }
+    }
+
+    // --- Back Button Exit Behavior ---
+    fun setExitBehavior(behavior: ExitBehavior) {
+        _exitBehavior.value = behavior
+        if (::prefs.isInitialized) {
+            prefs.edit().putString(KEY_EXIT_BEHAVIOR, behavior.storageKey).apply()
+        }
+    }
+
+    // --- Dynamic Walkthrough & Interactive Feature Prompts ---
+    fun startInteractiveWalkthrough() {
+        _walkthroughPending.value = true
+        _walkthroughSkippedAll.value = false
+        if (::prefs.isInitialized) {
+            prefs.edit()
+                .putBoolean(KEY_WALKTHROUGH_PENDING, true)
+                .putBoolean(KEY_WALKTHROUGH_SKIPPED_ALL, false)
+                .apply()
+        }
+    }
+
+    fun completeDashboardWalkthrough() {
+        _walkthroughPending.value = false
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_WALKTHROUGH_PENDING, false).apply()
+        }
+    }
+
+    fun skipAllWalkthrough() {
+        _walkthroughPending.value = false
+        _walkthroughSkippedAll.value = true
+        _seenTransactionsTip.value = true
+        _seenFrameworkTip.value = true
+        _seenGoalsTip.value = true
+        _seenReportsTip.value = true
+        if (::prefs.isInitialized) {
+            prefs.edit()
+                .putBoolean(KEY_WALKTHROUGH_PENDING, false)
+                .putBoolean(KEY_WALKTHROUGH_SKIPPED_ALL, true)
+                .putBoolean(KEY_SEEN_TIP_TRANSACTIONS, true)
+                .putBoolean(KEY_SEEN_TIP_FRAMEWORK, true)
+                .putBoolean(KEY_SEEN_TIP_GOALS, true)
+                .putBoolean(KEY_SEEN_TIP_REPORTS, true)
+                .apply()
+        }
+    }
+
+    fun markFeatureTipSeen(feature: WalkthroughFeature) {
+        val key = when (feature) {
+            WalkthroughFeature.TRANSACTIONS -> {
+                _seenTransactionsTip.value = true
+                KEY_SEEN_TIP_TRANSACTIONS
+            }
+            WalkthroughFeature.FRAMEWORK -> {
+                _seenFrameworkTip.value = true
+                KEY_SEEN_TIP_FRAMEWORK
+            }
+            WalkthroughFeature.GOALS -> {
+                _seenGoalsTip.value = true
+                KEY_SEEN_TIP_GOALS
+            }
+            WalkthroughFeature.REPORTS -> {
+                _seenReportsTip.value = true
+                KEY_SEEN_TIP_REPORTS
+            }
+        }
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(key, true).apply()
+        }
+    }
+
+    fun resetWalkthroughForReplay() {
+        _walkthroughPending.value = true
+        _walkthroughSkippedAll.value = false
+        _seenTransactionsTip.value = false
+        _seenFrameworkTip.value = false
+        _seenGoalsTip.value = false
+        _seenReportsTip.value = false
+        if (::prefs.isInitialized) {
+            prefs.edit()
+                .putBoolean(KEY_WALKTHROUGH_PENDING, true)
+                .putBoolean(KEY_WALKTHROUGH_SKIPPED_ALL, false)
+                .putBoolean(KEY_SEEN_TIP_TRANSACTIONS, false)
+                .putBoolean(KEY_SEEN_TIP_FRAMEWORK, false)
+                .putBoolean(KEY_SEEN_TIP_GOALS, false)
+                .putBoolean(KEY_SEEN_TIP_REPORTS, false)
+                .apply()
+        }
+    }
+
+    // --- What's New Helpers ---
+    fun markWhatsNewSeen(versionCode: Int = BuildConfig.VERSION_CODE) {
+        _shouldShowWhatsNew.value = false
+        if (::prefs.isInitialized) {
+            prefs.edit().putInt(KEY_LAST_SEEN_VERSION_CODE, versionCode).apply()
+        }
+    }
+
+    internal fun resetForTest() {
+        _themeMode.value = "system"
+        _exitBehavior.value = ExitBehavior.CONFIRM_DIALOG
+        _walkthroughPending.value = false
+        _walkthroughSkippedAll.value = false
+        _seenTransactionsTip.value = false
+        _seenFrameworkTip.value = false
+        _seenGoalsTip.value = false
+        _seenReportsTip.value = false
+        _shouldShowWhatsNew.value = false
     }
 
     fun recordSession() {

@@ -40,7 +40,13 @@ data class Category(
         ForeignKey(entity = Category::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.SET_NULL),
         ForeignKey(entity = CreditCard::class, parentColumns = ["id"], childColumns = ["creditCardId"], onDelete = ForeignKey.SET_NULL),
     ],
-    indices = [Index("accountId"), Index("toAccountId"), Index("categoryId"), Index("creditCardId")],
+    indices = [
+        Index("accountId"),
+        Index("toAccountId"),
+        Index("categoryId"),
+        Index("creditCardId"),
+        Index("txnDate"),
+    ],
 )
 data class Transaction(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -54,7 +60,17 @@ data class Transaction(
     val txnDate: String,
     val createdAt: String,
     val tags: String = "",
-)
+) {
+    val isCardBillSettlement: Boolean
+        get() = type.equals(TYPE_CARD_PAYMENT, ignoreCase = true)
+
+    companion object {
+        const val TYPE_EXPENSE = "expense"
+        const val TYPE_INCOME = "income"
+        const val TYPE_TRANSFER = "transfer"
+        const val TYPE_CARD_PAYMENT = "card_payment"
+    }
+}
 
 val DEFAULT_TRANSACTION_TAGS = emptyList<String>()
 
@@ -92,22 +108,54 @@ fun hasTransactionTag(raw: String?, tag: String): Boolean {
     return parseTransactionTags(raw).any { it.equals(needle, ignoreCase = true) }
 }
 
-@Entity(tableName = "recurring_transactions")
+@Entity(
+    tableName = "recurring_transactions",
+    foreignKeys = [
+        ForeignKey(
+            entity = CreditCard::class,
+            parentColumns = ["id"],
+            childColumns = ["creditCardId"],
+            onDelete = ForeignKey.CASCADE,
+        )
+    ],
+    indices = [
+        Index("creditCardId"),
+        Index("nextDueDate"),
+    ],
+)
 data class RecurringTransaction(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val accountId: Long,
-    val toAccountId: Long?,
+    val accountId: Long? = null, // null when paid via credit card
+    val toAccountId: Long? = null,
+    val creditCardId: Long? = null,
     val categoryId: Long?,
     val type: String,
     val amount: Double,
     val frequency: String, // "daily", "weekly", "monthly", "yearly"
+    val scheduleKind: String = SCHEDULE_KIND_STANDARD, // "standard" or "emi"
+    val totalInstallments: Int? = null,
+    val completedInstallments: Int = 0,
+    val principalAmount: Double? = null,
+    val interestRateApr: Double? = null,
     val startDate: String,
     val nextDueDate: String,
     val note: String?,
     val autoApply: Boolean = true,
     val isActive: Boolean = true,
+    val blocksCardLimit: Boolean = false,
     val createdAt: String,
-)
+) {
+    val isEmi: Boolean
+        get() = scheduleKind.equals(SCHEDULE_KIND_EMI, ignoreCase = true)
+
+    val remainingInstallments: Int
+        get() = totalInstallments?.let { (it - completedInstallments).coerceAtLeast(0) } ?: 0
+
+    companion object {
+        const val SCHEDULE_KIND_STANDARD = "standard"
+        const val SCHEDULE_KIND_EMI = "emi"
+    }
+}
 
 @Entity(tableName = "savings_goals")
 data class SavingsGoal(
@@ -122,7 +170,7 @@ data class SavingsGoal(
 
 @Entity(
     tableName = "sms_inbox",
-    indices = [Index(value = ["smsHash"], unique = true)],
+    indices = [Index(value = ["smsHash"], unique = true), Index("status")],
 )
 data class SmsInbox(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

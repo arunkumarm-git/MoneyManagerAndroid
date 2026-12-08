@@ -245,7 +245,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                                 cardName = cardName,
                                 bankName = bill.bankName,
                                 lastFourDigits = bill.cardLast4,
-                                creditLimit = (bill.totalDue * 3).coerceAtLeast(50000.0),
+                                creditLimit = 0.0,
                                 currentBalance = bill.totalDue,
                                 totalDue = bill.totalDue,
                                 minDue = bill.minDue,

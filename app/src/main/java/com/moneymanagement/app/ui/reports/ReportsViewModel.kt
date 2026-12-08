@@ -10,6 +10,7 @@ import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CategoryBucketMapping
 import com.moneymanagement.app.data.CategoryTotal
+import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.DayOfWeekSpend
 import com.moneymanagement.app.data.FrameworkBucket
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
@@ -24,11 +25,16 @@ import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.data.TrendPoint
 import com.moneymanagement.app.settings.AppSettings
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 
 data class ReportsUiState(
@@ -40,6 +46,7 @@ data class ReportsUiState(
     val endDate: String = "",
     val selectedType: String? = null,
     val selectedAccountId: Long? = null,
+    val selectedCreditCardId: Long? = null,
     val selectedCategoryId: Long? = null,
     val searchQuery: String = "",
     val sortBy: String = "date_desc",
@@ -57,6 +64,7 @@ data class ReportsUiState(
     val filteredTransactions: List<TransactionRow> = emptyList(),
     val categories: List<Category> = emptyList(),
     val accounts: List<Account> = emptyList(),
+    val creditCards: List<CreditCard> = emptyList(),
     val frameworkMix: FrameworkPeriodMix? = null,
 )
 
@@ -69,9 +77,16 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
     private val _customEndDate = MutableStateFlow<String?>(null)
     private val _selectedType = MutableStateFlow<String?>(null)
     private val _selectedAccountId = MutableStateFlow<Long?>(null)
+    private val _selectedCreditCardId = MutableStateFlow<Long?>(null)
     private val _selectedCategoryId = MutableStateFlow<Long?>(null)
     private val _searchQuery = MutableStateFlow("")
+    val searchQueryInput: StateFlow<String> = _searchQuery.asStateFlow()
     private val _sortBy = MutableStateFlow("date_desc")
+
+    @OptIn(FlowPreview::class)
+    private val debouncedSearchQuery = _searchQuery
+        .debounce { query -> if (query.isEmpty()) 0L else 180L }
+        .distinctUntilChanged()
 
     private val filterCriteria = combine(
         _timeRangePreset,
@@ -86,11 +101,19 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
     private val userFilters = combine(
         _selectedType,
         _selectedAccountId,
+        _selectedCreditCardId,
         _selectedCategoryId,
-        _searchQuery,
+        debouncedSearchQuery,
         _sortBy,
-    ) { type, accId, catId, q, sort ->
-        UserFilters(type, accId, catId, q, sort)
+    ) { args: Array<Any?> ->
+        UserFilters(
+            type = args[0] as String?,
+            accountId = args[1] as Long?,
+            creditCardId = args[2] as Long?,
+            categoryId = args[3] as Long?,
+            searchQuery = args[4] as String,
+            sortBy = args[5] as String,
+        )
     }
 
     private val frameworkConfigFlow = combine(
@@ -112,6 +135,7 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
         frameworkConfigFlow,
         repository.observeCurrentMonthFrameworkSnapshot(),
         AppSettings.currencySymbol,
+        repository.creditCards,
     ) { args: Array<Any?> ->
         val dates = args[0] as FilterDates
         val filters = args[1] as UserFilters
@@ -124,6 +148,8 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
         val fwInputs = args[5] as FrameworkReportInputs
         val currentMonthFwSnapshot = args[6] as FrameworkMonthlySnapshot?
         val currencySymbol = args[7] as String
+        @Suppress("UNCHECKED_CAST")
+        val creditCards = args[8] as List<CreditCard>
 
         val (start, end) = Calculations.getDateRangeForPreset(
             preset = dates.preset,
@@ -149,7 +175,7 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
         val incomeBreakdown = Calculations.calculateCategoryBreakdown(txns, categories, start, end, "income")
         val topMerchants = Calculations.calculateTopMerchants(txns, start, end)
         val dayOfWeek = Calculations.calculateDayOfWeekSpending(txns, start, end)
-        val accountShare = Calculations.calculateAccountSpendShare(txns, accounts, start, end)
+        val accountShare = Calculations.calculateAccountSpendShare(txns, accounts, start, end, creditCards)
         val budgetStatus = Calculations.calculateBudgetStatus(categories, txns, start, end)
 
         val baseInsights = Calculations.generateSmartInsights(
@@ -196,6 +222,7 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
             categoryId = filters.categoryId,
             searchQuery = filters.searchQuery,
             sortBy = filters.sortBy,
+            creditCardId = filters.creditCardId,
         )
 
         ReportsUiState(
@@ -207,6 +234,7 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
             endDate = end,
             selectedType = filters.type,
             selectedAccountId = filters.accountId,
+            selectedCreditCardId = filters.creditCardId,
             selectedCategoryId = filters.categoryId,
             searchQuery = filters.searchQuery,
             sortBy = filters.sortBy,
@@ -224,9 +252,13 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
             filteredTransactions = filteredTxns,
             categories = categories,
             accounts = accounts,
+            creditCards = creditCards,
             frameworkMix = frameworkMix,
         )
-    }.stateIn(
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
         ReportsUiState(),
@@ -259,6 +291,12 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
 
     fun setAccountFilter(accountId: Long?) {
         _selectedAccountId.value = accountId
+        if (accountId != null) _selectedCreditCardId.value = null
+    }
+
+    fun setCreditCardFilter(creditCardId: Long?) {
+        _selectedCreditCardId.value = creditCardId
+        if (creditCardId != null) _selectedAccountId.value = null
     }
 
     fun setCategoryFilter(categoryId: Long?) {
@@ -276,6 +314,7 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
     fun resetFilters() {
         _selectedType.value = null
         _selectedAccountId.value = null
+        _selectedCreditCardId.value = null
         _selectedCategoryId.value = null
         _searchQuery.value = ""
         _sortBy.value = "date_desc"
@@ -292,6 +331,7 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
     private data class UserFilters(
         val type: String?,
         val accountId: Long?,
+        val creditCardId: Long?,
         val categoryId: Long?,
         val searchQuery: String,
         val sortBy: String,

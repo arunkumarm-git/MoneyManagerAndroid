@@ -36,11 +36,13 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -260,6 +262,7 @@ fun OnboardingScreen(
                                 onClick = soundClick {
                                     LocaleHelper.selectLanguage(context, currentSavedLanguage)
                                     AppSettings.setCurrencySymbol(selectedCurrency)
+                                    AppSettings.skipAllWalkthrough()
                                     AppSettings.setHasCompletedOnboarding(true)
                                     onFinish()
                                 },
@@ -441,6 +444,7 @@ fun OnboardingScreen(
                                     if (!isReplayMode) {
                                         AppSettings.setActiveFrameworkId(selectedFrameworkId, markConfigured = true)
                                         onFrameworkConfirmed?.invoke(selectedFrameworkId)
+                                        AppSettings.startInteractiveWalkthrough()
                                     }
                                     AppSettings.setHasCompletedOnboarding(true)
                                     onFinish()
@@ -457,7 +461,7 @@ fun OnboardingScreen(
                         ) {
                             Text(
                                 text = if (pagerState.currentPage == lastPageIndex) {
-                                    stringResource(if (isReplayMode) R.string.action_done else R.string.onboarding_get_started)
+                                    stringResource(if (isReplayMode) R.string.action_done else R.string.onboarding_start_guided_tour)
                                 } else {
                                     stringResource(R.string.action_next)
                                 },
@@ -471,6 +475,27 @@ fun OnboardingScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
+                        }
+                    }
+
+                    if (!isReplayMode && pagerState.currentPage == lastPageIndex) {
+                        TextButton(
+                            onClick = soundClick {
+                                LocaleHelper.selectLanguage(context, currentSavedLanguage)
+                                AppSettings.setCurrencySymbol(selectedCurrency)
+                                AppSettings.setActiveFrameworkId(selectedFrameworkId, markConfigured = true)
+                                onFrameworkConfirmed?.invoke(selectedFrameworkId)
+                                AppSettings.skipAllWalkthrough()
+                                AppSettings.setHasCompletedOnboarding(true)
+                                onFinish()
+                            },
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_skip_tour_explore),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -557,10 +582,19 @@ private fun SlideLanguagePicker(
 }
 
 // ──────────────────────────────────────────────────────────────
-// Slide 1 Graphic: Cash Flow Mockup Card
+// Slide 1 Graphic: Interactive Cash Flow & Safe-to-Spend Demo
 // ──────────────────────────────────────────────────────────────
 @Composable
 private fun SlideCashFlowPreview(currency: String) {
+    var simulatedCoffeeLogged by remember { mutableStateOf(false) }
+    val expenseLabel = if (simulatedCoffeeLogged) "-$currency 25,250" else "-$currency 24,800"
+    val safePerDayText = if (simulatedCoffeeLogged) {
+        stringResource(R.string.onboarding_preview_safe_daily_after, currency)
+    } else {
+        stringResource(R.string.onboarding_preview_safe_daily, currency)
+    }
+    val pctSpent = if (simulatedCoffeeLogged) 70 else 68
+
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -588,7 +622,7 @@ private fun SlideCashFlowPreview(currency: String) {
                     color = IncomeGreen.copy(alpha = 0.14f),
                 ) {
                     Text(
-                        stringResource(R.string.onboarding_preview_safe_daily, currency),
+                        safePerDayText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = IncomeGreen,
@@ -625,7 +659,7 @@ private fun SlideCashFlowPreview(currency: String) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text(stringResource(R.string.type_expense), style = MaterialTheme.typography.labelSmall, color = ExpenseRed)
                         Text(
-                            "-$currency 24,800",
+                            expenseLabel,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = ExpenseRed,
@@ -640,10 +674,10 @@ private fun SlideCashFlowPreview(currency: String) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(stringResource(R.string.onboarding_preview_guardrail), style = MaterialTheme.typography.labelSmall)
-                    Text(stringResource(R.string.onboarding_preview_percent_spent, 68), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.onboarding_preview_percent_spent, pctSpent), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 LinearProgressIndicator(
-                    progress = { 0.68f },
+                    progress = { pctSpent / 100f },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
@@ -652,15 +686,42 @@ private fun SlideCashFlowPreview(currency: String) {
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
             }
+
+            FilterChip(
+                selected = simulatedCoffeeLogged,
+                onClick = soundClick { simulatedCoffeeLogged = !simulatedCoffeeLogged },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (simulatedCoffeeLogged) Icons.Filled.CheckCircle else Icons.Filled.TouchApp,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                label = {
+                    Text(
+                        text = stringResource(
+                            if (simulatedCoffeeLogged) {
+                                R.string.onboarding_demo_expense_logged
+                            } else {
+                                R.string.onboarding_demo_tap_expense
+                            },
+                            currency,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
 
 // ──────────────────────────────────────────────────────────────
-// Slide 2 Graphic: Private SMS & Safety Net Mockup Card
+// Slide 2 Graphic: Private SMS & Safety Net Interactive Card
 // ──────────────────────────────────────────────────────────────
 @Composable
 private fun SlideAutomationSafetyPreview(currency: String) {
+    var approvedSample by remember { mutableStateOf(true) }
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -702,8 +763,9 @@ private fun SlideAutomationSafetyPreview(currency: String) {
             }
 
             Surface(
+                onClick = soundClick { approvedSample = !approvedSample },
                 shape = MaterialTheme.shapes.small,
-                color = IncomeGreen.copy(alpha = 0.12f),
+                color = if (approvedSample) IncomeGreen.copy(alpha = 0.12f) else AmberWarning.copy(alpha = 0.12f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -714,16 +776,27 @@ private fun SlideAutomationSafetyPreview(currency: String) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CheckCircle,
+                            imageVector = if (approvedSample) Icons.Filled.CheckCircle else Icons.Filled.TouchApp,
                             contentDescription = null,
-                            tint = IncomeGreen,
+                            tint = if (approvedSample) IncomeGreen else AmberWarning,
                             modifier = Modifier.size(20.dp),
                         )
                         Column {
                             Text(stringResource(R.string.onboarding_preview_merchant_sample), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                            Text(stringResource(R.string.onboarding_preview_merchant_cat), style = MaterialTheme.typography.labelSmall, color = IncomeGreen)
+                            Text(
+                                stringResource(
+                                    if (approvedSample) {
+                                        R.string.onboarding_preview_merchant_cat
+                                    } else {
+                                        R.string.onboarding_preview_merchant_pending
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (approvedSample) IncomeGreen else AmberWarning,
+                            )
                         }
                     }
                     Text(
@@ -756,7 +829,7 @@ private fun SlideAutomationSafetyPreview(currency: String) {
                         Text(stringResource(R.string.onboarding_preview_safety_subtitle), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(
-                        imageVector = Icons.Filled.Fingerprint,
+                        imageVector = Icons.Filled.Lock,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp),

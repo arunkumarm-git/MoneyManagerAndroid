@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.moneymanagement.app.R
+import com.moneymanagement.app.data.Transaction
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.theme.ExpenseRed
@@ -47,7 +48,7 @@ fun signedAmountText(type: String, amount: Double, decimals: Int = 2, masked: Bo
     if (masked) return "••••••"
     val sign = when (type) {
         "income" -> "+"
-        "expense" -> "-"
+        "expense", Transaction.TYPE_CARD_PAYMENT -> "-"
         else -> ""
     }
     val absAmount = kotlin.math.abs(amount)

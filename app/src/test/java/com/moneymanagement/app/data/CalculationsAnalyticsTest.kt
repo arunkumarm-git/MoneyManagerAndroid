@@ -419,4 +419,45 @@ class CalculationsAnalyticsTest {
         assertEquals(17000.0, risk.deficitAmount, 0.001) // 25,000 - 8,000 = 17,000
         assertEquals("HDFC Savings", risk.linkedAccountName)
     }
+
+    @Test
+    fun testCalculateAccountSpendShare_IncludesCreditCardsAndSkipsCardBillSettlement() {
+        val bank = Account(id = 1L, name = "HDFC Bank", type = "bank", initialBalance = 50000.0, createdAt = "2026-08-01")
+        val card = CreditCard(id = 2L, cardName = "Millennia", bankName = "HDFC", creditLimit = 100000.0, createdAt = "2026-08-01")
+
+        val bankExp = TransactionRow(
+            txn = Transaction(1L, 1L, null, 1L, null, "expense", 2000.0, null, "2026-08-10", "2026-08-10"),
+            categoryName = "Food",
+            accountName = "HDFC Bank",
+            toAccountName = null,
+            creditCardName = null,
+        )
+        val cardExp = TransactionRow(
+            txn = Transaction(2L, null, null, 2L, 2L, "expense", 6000.0, null, "2026-08-11", "2026-08-11"),
+            categoryName = "Shopping",
+            accountName = null,
+            toAccountName = null,
+            creditCardName = "Millennia",
+        )
+        val billSettle = TransactionRow(
+            txn = Transaction(3L, 1L, null, null, 2L, Transaction.TYPE_CARD_PAYMENT, 6000.0, null, "2026-08-15", "2026-08-15"),
+            categoryName = null,
+            accountName = "HDFC Bank",
+            toAccountName = null,
+            creditCardName = "Millennia",
+        )
+
+        val share = Calculations.calculateAccountSpendShare(
+            txns = listOf(bankExp, cardExp, billSettle),
+            accounts = listOf(bank),
+            startDate = "2026-08-01",
+            endDate = "2026-08-31",
+            creditCards = listOf(card),
+        )
+        assertEquals(2, share.size)
+        val cardRow = share.first { it.accountType == "card" }
+        val bankRow = share.first { it.accountType == "bank" }
+        assertEquals(6000.0, cardRow.expenseAmount, 0.01)
+        assertEquals(2000.0, bankRow.expenseAmount, 0.01)
+    }
 }

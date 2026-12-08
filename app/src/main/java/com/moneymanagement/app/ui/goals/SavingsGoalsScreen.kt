@@ -81,6 +81,8 @@ import com.moneymanagement.app.ui.common.AppDatePickerField
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
+import com.moneymanagement.app.ui.common.InfoHelpDialog
+import com.moneymanagement.app.ui.common.InfoHelpIconButton
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.localizedTransactionItemDate
 import com.moneymanagement.app.ui.common.soundClick
@@ -136,6 +138,7 @@ fun SavingsGoalsScreen(
     var editingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var deletingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var depositingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
+    var showGoalsHelpDialog by remember { mutableStateOf(false) }
 
     val onAddGoalClick: () -> Unit = {
         if (entitlement.hasProAccess || goals.size < 1) {
@@ -153,6 +156,12 @@ fun SavingsGoalsScreen(
                         stringResource(R.string.goals_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
+                    )
+                },
+                actions = {
+                    InfoHelpIconButton(
+                        contentDescription = stringResource(R.string.help_goals_cd),
+                        onClick = { showGoalsHelpDialog = true },
                     )
                 },
             )
@@ -280,6 +289,14 @@ fun SavingsGoalsScreen(
                     deletingGoal = null
                 }
             },
+        )
+    }
+
+    if (showGoalsHelpDialog) {
+        InfoHelpDialog(
+            title = stringResource(R.string.tip_goals_title),
+            message = stringResource(R.string.tip_goals_body),
+            onDismiss = { showGoalsHelpDialog = false },
         )
     }
 }

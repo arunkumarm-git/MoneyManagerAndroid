@@ -60,6 +60,6 @@ We reserve the right to modify or update these Terms at any time. Any changes wi
 If you have questions, feedback, or support requests regarding these Terms of Service, please contact us at:
 
 * **Developer**: Arun Kumar
-* **Email**: arunkumar.dev.contact@gmail.com
+* **Email**: marunkumar.datascientist@gmail.com
 * **Project Repository**: [GitHub Repository](https://github.com/arunkumarm-git/MoneyManagerAndroid)
 

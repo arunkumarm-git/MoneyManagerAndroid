@@ -129,7 +129,7 @@ object Calculations {
             val absAmount = kotlin.math.abs(t.amount)
             when {
                 t.accountId == account.id && t.type == "income" -> balance += absAmount
-                t.accountId == account.id && t.type == "expense" -> balance -= absAmount
+                t.accountId == account.id && (t.type == "expense" || t.type == Transaction.TYPE_CARD_PAYMENT) -> balance -= absAmount
                 t.accountId == account.id && t.type == "transfer" -> balance -= absAmount
                 t.toAccountId == account.id && t.type == "transfer" -> balance += absAmount
             }
@@ -214,6 +214,7 @@ object Calculations {
             val t = row.txn
             val date = if (t.txnDate.length >= 10) t.txnDate.substring(0, 10) else t.txnDate
             if (date < startDate || date > endDate) continue
+            if (t.type == Transaction.TYPE_CARD_PAYMENT) continue
 
             count++
             val absAmount = kotlin.math.abs(t.amount)
@@ -516,9 +517,11 @@ object Calculations {
         accounts: List<Account>,
         startDate: String,
         endDate: String,
+        creditCards: List<CreditCard> = emptyList(),
     ): List<AccountSpendShare> {
         val expTotals = mutableMapOf<Long, Double>()
         val incTotals = mutableMapOf<Long, Double>()
+        val cardExpTotals = mutableMapOf<Long, Double>()
 
         var totalExp = 0.0
         for (row in txns) {
@@ -527,10 +530,13 @@ object Calculations {
             if (dateStr < startDate || dateStr > endDate) continue
 
             val accId = t.accountId
+            val ccId = t.creditCardId
             when (t.type) {
                 "expense" -> {
                     if (accId != null) {
                         expTotals[accId] = (expTotals[accId] ?: 0.0) + t.amount
+                    } else if (ccId != null && creditCards.isNotEmpty()) {
+                        cardExpTotals[ccId] = (cardExpTotals[ccId] ?: 0.0) + t.amount
                     }
                     totalExp += t.amount
                 }
@@ -544,7 +550,7 @@ object Calculations {
 
         if (totalExp <= 0.0) totalExp = 1.0
 
-        return accounts.map { acc ->
+        val accountRows = accounts.map { acc ->
             val exp = expTotals[acc.id] ?: 0.0
             val inc = incTotals[acc.id] ?: 0.0
             val pct = (exp / totalExp) * 100.0
@@ -556,7 +562,20 @@ object Calculations {
                 incomeAmount = inc,
                 expensePercentage = pct,
             )
-        }.filter { it.expenseAmount > 0.0 || it.incomeAmount > 0.0 }
+        }
+        val cardRows = creditCards.map { card ->
+            val exp = cardExpTotals[card.id] ?: 0.0
+            AccountSpendShare(
+                accountId = -card.id,
+                accountName = card.cardName,
+                accountType = "card",
+                expenseAmount = exp,
+                incomeAmount = 0.0,
+                expensePercentage = (exp / totalExp) * 100.0,
+            )
+        }
+        return (accountRows + cardRows)
+            .filter { it.expenseAmount > 0.0 || it.incomeAmount > 0.0 }
             .sortedByDescending { it.expenseAmount }
     }
 
@@ -966,28 +985,64 @@ object Calculations {
 
     // --- Credit Card & Balance Safety Checks ---
 
-    fun getCreditCardAvailableLimit(card: CreditCard): Double {
+    /**
+     * Computes remaining EMI principal that reserves credit limit on [cardId] for active
+     * EMI plans with `blocksCardLimit = true`.
+     */
+    fun calculateBlockedEmiPrincipal(
+        cardId: Long,
+        recurringTransactions: List<RecurringTransaction>,
+    ): Double {
+        var totalBlocked = 0.0
+        for (rec in recurringTransactions) {
+            if (!rec.isActive || !rec.isEmi || rec.creditCardId != cardId || !rec.blocksCardLimit) continue
+            val totalInstallments = rec.totalInstallments ?: continue
+            if (totalInstallments <= 0) continue
+            val remaining = rec.remainingInstallments
+            if (remaining <= 0) continue
+            val totalPrincipal = rec.principalAmount?.takeIf { it > 0.0 }
+                ?: (totalInstallments * kotlin.math.abs(rec.amount))
+            totalBlocked += totalPrincipal * (remaining.toDouble() / totalInstallments.toDouble())
+        }
+        return totalBlocked
+    }
+
+    /**
+     * Returns regular card spend plus any limit-blocking EMI principal on [card].
+     */
+    fun calculateCardEffectiveUsed(
+        card: CreditCard,
+        recurringTransactions: List<RecurringTransaction> = emptyList(),
+    ): Double = card.currentBalance + calculateBlockedEmiPrincipal(card.id, recurringTransactions)
+
+    fun getCreditCardAvailableLimit(
+        card: CreditCard,
+        recurringTransactions: List<RecurringTransaction> = emptyList(),
+    ): Double {
         if (card.creditLimit <= 0.0) return 0.0
-        return (card.creditLimit - card.currentBalance).coerceAtLeast(0.0)
+        val effectiveUsed = calculateCardEffectiveUsed(card, recurringTransactions)
+        return (card.creditLimit - effectiveUsed).coerceAtLeast(0.0)
     }
 
     fun checkDebitVersusCardLimit(
         card: CreditCard,
         debitAmount: Double,
         utilizationThresholdPct: Int = 70,
+        recurringTransactions: List<RecurringTransaction> = emptyList(),
     ): CreditDebitCheckResult {
+        val effectiveUsed = calculateCardEffectiveUsed(card, recurringTransactions)
         if (card.creditLimit <= 0.0) {
             return CreditDebitCheckResult(
                 status = CreditLimitCheckStatus.NO_LIMIT_SET,
                 availableLimit = 0.0,
-                resultingBalance = card.currentBalance + debitAmount,
+                resultingBalance = effectiveUsed + debitAmount,
                 resultingUtilization = 0.0,
                 excessAmount = 0.0,
                 warningMessage = null,
             )
         }
-        val available = (card.creditLimit - card.currentBalance).coerceAtLeast(0.0)
-        val resultingBalance = card.currentBalance + debitAmount
+        val available = (card.creditLimit - effectiveUsed).coerceAtLeast(0.0)
+        val resultingBalance = effectiveUsed + debitAmount
         val resultingUtil = resultingBalance / card.creditLimit
 
         return when {
@@ -1030,6 +1085,154 @@ object Calculations {
         }
     }
 
+    /**
+     * Estimates the next billing statement date for [billingCycleDay] on or after [today].
+     */
+    fun nextBillingCycleDate(
+        billingCycleDay: Int?,
+        today: LocalDate = LocalDate.now(),
+    ): LocalDate? {
+        if (billingCycleDay == null || billingCycleDay !in 1..31) return null
+        val safeThisMonth = billingCycleDay.coerceAtMost(today.lengthOfMonth())
+        return if (today.dayOfMonth <= safeThisMonth) {
+            today.withDayOfMonth(safeThisMonth)
+        } else {
+            val nextMonth = today.plusMonths(1)
+            nextMonth.withDayOfMonth(billingCycleDay.coerceAtMost(nextMonth.lengthOfMonth()))
+        }
+    }
+
+    /**
+     * Estimates approximate interest-free days remaining (days to statement close + 20-day grace).
+     */
+    fun calculateInterestFreeDaysRemaining(
+        billingCycleDay: Int?,
+        today: LocalDate = LocalDate.now(),
+    ): Int? {
+        val nextStatement = nextBillingCycleDate(billingCycleDay, today) ?: return null
+        val daysToStatement = ChronoUnit.DAYS.between(today, nextStatement).toInt().coerceAtLeast(0)
+        return daysToStatement + 20
+    }
+
+    /**
+     * Ranks saved credit cards for a prospective [spendAmount] by available limit,
+     * resulting utilization, bill due urgency, and statement cycle timing.
+     */
+    fun rankCreditCardsForSpend(
+        cards: List<CreditCard>,
+        spendAmount: Double = 0.0,
+        utilizationThresholdPct: Int = 70,
+        recurringTransactions: List<RecurringTransaction> = emptyList(),
+        today: LocalDate = LocalDate.now(),
+        currencySymbol: String = "₹",
+    ): List<CardSpendSuggestion> {
+        if (cards.isEmpty()) return emptyList()
+        val cleanSpend = spendAmount.coerceAtLeast(0.0)
+        val clampedThreshold = utilizationThresholdPct.coerceIn(1, 99)
+
+        data class DraftRank(
+            val card: CreditCard,
+            val tier: CardRecommendationTier,
+            val available: Double,
+            val blockedEmi: Double,
+            val utilRatio: Double,
+            val interestFreeDays: Int?,
+            val daysUntilDue: Long?,
+            val isDueSoon: Boolean,
+            val excess: Double,
+            val score: Double,
+        )
+
+        val evaluated = cards.map { card ->
+            val blockedEmi = calculateBlockedEmiPrincipal(card.id, recurringTransactions)
+            val effectiveUsed = card.currentBalance + blockedEmi
+            val available = if (card.creditLimit > 0.0) (card.creditLimit - effectiveUsed).coerceAtLeast(0.0) else 0.0
+            val resultingBalance = effectiveUsed + cleanSpend
+            val utilRatio = if (card.creditLimit > 0.0) resultingBalance / card.creditLimit else 0.0
+            val utilPct = utilRatio * 100.0
+            val excess = if (card.creditLimit > 0.0 && resultingBalance > card.creditLimit) {
+                resultingBalance - card.creditLimit
+            } else {
+                0.0
+            }
+            val daysUntilDue = card.dueDate?.let {
+                runCatching { ChronoUnit.DAYS.between(today, LocalDate.parse(it.take(10))) }.getOrNull()
+            }
+            val isOverdue = daysUntilDue != null && daysUntilDue < 0L && !card.isPaid && card.totalDue > 0.0
+            val isDueSoon = daysUntilDue != null && daysUntilDue in 0L..3L && !card.isPaid && card.totalDue > 0.0
+            val interestFreeDays = calculateInterestFreeDaysRemaining(card.billingCycleDay, today)
+
+            val (tier, score) = when {
+                excess > 0.0 -> CardRecommendationTier.AVOID to (-1000.0 - excess)
+                isOverdue -> CardRecommendationTier.AVOID to (-500.0 - utilPct)
+                card.creditLimit > 0.0 && utilPct >= clampedThreshold ->
+                    CardRecommendationTier.CAUTION to (-100.0 - utilPct)
+                else -> {
+                    val base = (100.0 - utilPct) +
+                        ((interestFreeDays?.toDouble() ?: 20.0) * 0.6) -
+                        (if (isDueSoon) 15.0 else 0.0) -
+                        (if (card.creditLimit <= 0.0) 10.0 else 0.0)
+                    CardRecommendationTier.GOOD to base
+                }
+            }
+            DraftRank(
+                card = card,
+                tier = tier,
+                available = available,
+                blockedEmi = blockedEmi,
+                utilRatio = utilRatio,
+                interestFreeDays = interestFreeDays,
+                daysUntilDue = daysUntilDue,
+                isDueSoon = isDueSoon,
+                excess = excess,
+                score = score,
+            )
+        }.sortedByDescending { it.score }
+
+        val bestHealthyId = evaluated.firstOrNull {
+            it.tier == CardRecommendationTier.GOOD
+        }?.card?.id
+
+        return evaluated.map { row ->
+            val finalTier = if (row.card.id == bestHealthyId) CardRecommendationTier.RECOMMENDED else row.tier
+            val pctInt = (row.utilRatio * 100.0).toInt()
+            val reasonUi = when (finalTier) {
+                CardRecommendationTier.AVOID -> if (row.excess > 0.0) {
+                    val excessStr = "%,.0f".format(Locale.US, row.excess)
+                    UiText.Res(R.string.cc_suggest_reason_over_limit, currencySymbol, excessStr)
+                } else {
+                    UiText.Res(R.string.cc_suggest_reason_overdue)
+                }
+                CardRecommendationTier.CAUTION ->
+                    UiText.Res(R.string.cc_suggest_reason_high_util, pctInt)
+                CardRecommendationTier.RECOMMENDED -> when {
+                    row.card.creditLimit <= 0.0 -> UiText.Res(R.string.cc_suggest_reason_ready)
+                    row.interestFreeDays != null ->
+                        UiText.Res(R.string.cc_suggest_reason_best_cycle, pctInt, row.interestFreeDays)
+                    else -> UiText.Res(R.string.cc_suggest_reason_best_safe, pctInt)
+                }
+                CardRecommendationTier.GOOD -> when {
+                    row.isDueSoon && row.daysUntilDue != null ->
+                        UiText.Res(R.string.cc_suggest_reason_due_soon, pctInt, row.daysUntilDue.toInt())
+                    row.card.creditLimit <= 0.0 -> UiText.Res(R.string.cc_suggest_reason_ready)
+                    row.interestFreeDays != null ->
+                        UiText.Res(R.string.cc_suggest_reason_cycle_safe, pctInt, row.interestFreeDays)
+                    else -> UiText.Res(R.string.cc_suggest_reason_safe, pctInt)
+                }
+            }
+            CardSpendSuggestion(
+                card = row.card,
+                tier = finalTier,
+                availableLimit = row.available,
+                blockedEmiLimit = row.blockedEmi,
+                resultingUtilizationPct = row.utilRatio * 100.0,
+                interestFreeDays = row.interestFreeDays,
+                score = row.score,
+                reasonUi = reasonUi,
+            )
+        }
+    }
+
     fun checkPaymentVersusAccountBalance(
         account: Account,
         txns: List<TransactionRow>,
@@ -1063,11 +1266,14 @@ object Calculations {
         accounts: List<Account>,
         txns: List<TransactionRow>,
         utilizationThresholdPct: Int = 70,
+        recurringTransactions: List<RecurringTransaction> = emptyList(),
     ): CreditCardRiskSummary {
-        val available = getCreditCardAvailableLimit(card)
-        val util = if (card.creditLimit > 0.0) card.currentBalance / card.creditLimit else 0.0
-        val isOverLimit = card.creditLimit > 0.0 && card.currentBalance > card.creditLimit
-        val overLimitAmt = if (isOverLimit) card.currentBalance - card.creditLimit else 0.0
+        val blockedEmi = calculateBlockedEmiPrincipal(card.id, recurringTransactions)
+        val effectiveBalance = card.currentBalance + blockedEmi
+        val available = getCreditCardAvailableLimit(card, recurringTransactions)
+        val util = if (card.creditLimit > 0.0) effectiveBalance / card.creditLimit else 0.0
+        val isOverLimit = card.creditLimit > 0.0 && effectiveBalance > card.creditLimit
+        val overLimitAmt = if (isOverLimit) effectiveBalance - card.creditLimit else 0.0
 
         val daysUntil = card.dueDate?.let {
             runCatching {
@@ -1103,6 +1309,8 @@ object Calculations {
             linkedAccountBalance = linkedBalance,
             isBankDeficit = isBankDeficit,
             deficitAmount = deficitAmt,
+            blockedEmiBalance = blockedEmi,
+            effectiveBalance = effectiveBalance,
         )
     }
 
@@ -1146,7 +1354,7 @@ object Calculations {
             if (cleanPaid + 0.01 >= card.totalDue) {
                 CreditCardPaymentOutcome(
                     newCurrentBalance = nextBalance,
-                    newTotalDue = card.totalDue,
+                    newTotalDue = 0.0,
                     newIsPaid = true,
                 )
             } else {
@@ -1301,6 +1509,26 @@ data class CreditCardRiskSummary(
     val linkedAccountBalance: Double?,
     val isBankDeficit: Boolean,
     val deficitAmount: Double,
+    val blockedEmiBalance: Double = 0.0,
+    val effectiveBalance: Double = currentBalance,
+)
+
+enum class CardRecommendationTier {
+    RECOMMENDED,
+    GOOD,
+    CAUTION,
+    AVOID,
+}
+
+data class CardSpendSuggestion(
+    val card: CreditCard,
+    val tier: CardRecommendationTier,
+    val availableLimit: Double,
+    val blockedEmiLimit: Double,
+    val resultingUtilizationPct: Double,
+    val interestFreeDays: Int?,
+    val score: Double,
+    val reasonUi: UiText,
 )
 
 data class StorageTypeMeta(val type: String, val displayName: String, val icon: String, val colorHex: String)
@@ -1600,6 +1828,79 @@ object DebtPayoffEngine {
             recommendedStrategy = recommended,
         )
     }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Standalone EMI & Installment Calculation Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Computes monthly reducing-balance EMI for [principal] over [tenureMonths] at [annualInterestRatePct].
+ * When [annualInterestRatePct] is <= 0%, returns a No-Cost equal principal installment.
+ */
+fun calculateMonthlyEmiAmount(
+    principal: Double,
+    annualInterestRatePct: Double,
+    tenureMonths: Int,
+): Double {
+    if (principal <= 0.0 || tenureMonths <= 0) return 0.0
+    if (annualInterestRatePct <= 0.0) {
+        return kotlin.math.round((principal / tenureMonths) * 100.0) / 100.0
+    }
+    val monthlyRate = (annualInterestRatePct / 12.0) / 100.0
+    val factor = java.lang.Math.pow(1.0 + monthlyRate, tenureMonths.toDouble())
+    val denominator = factor - 1.0
+    if (denominator <= 0.0) {
+        return kotlin.math.round((principal / tenureMonths) * 100.0) / 100.0
+    }
+    val rawEmi = (principal * monthlyRate * factor) / denominator
+    return kotlin.math.round(rawEmi * 100.0) / 100.0
+}
+
+fun calculateRemainingEmiAmount(item: RecurringTransaction): Double {
+    if (!item.isEmi) return 0.0
+    return item.remainingInstallments * kotlin.math.abs(item.amount)
+}
+
+fun calculateEmiProgressFraction(item: RecurringTransaction): Float {
+    val total = item.totalInstallments ?: return 0f
+    if (total <= 0) return 0f
+    return (item.completedInstallments.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+}
+
+data class EmiScheduleSummary(
+    val monthlyEmi: Double,
+    val totalPayable: Double,
+    val totalInterest: Double,
+    val remainingInstallments: Int,
+    val estimatedEndDate: LocalDate,
+)
+
+fun calculateEmiScheduleSummary(
+    principal: Double?,
+    tenureMonths: Int,
+    monthlyAmount: Double,
+    firstDueDate: LocalDate = LocalDate.now(),
+    completedInstallments: Int = 0,
+): EmiScheduleSummary {
+    val safeTenure = tenureMonths.coerceAtLeast(1)
+    val safeCompleted = completedInstallments.coerceIn(0, safeTenure)
+    val remaining = (safeTenure - safeCompleted).coerceAtLeast(0)
+    val totalPayable = monthlyAmount * safeTenure
+    val totalInterest = if (principal != null && principal > 0.0) {
+        (totalPayable - principal).coerceAtLeast(0.0)
+    } else {
+        0.0
+    }
+    val monthsAhead = (remaining - 1).coerceAtLeast(0).toLong()
+    val estimatedEndDate = firstDueDate.plusMonths(monthsAhead)
+    return EmiScheduleSummary(
+        monthlyEmi = monthlyAmount,
+        totalPayable = totalPayable,
+        totalInterest = totalInterest,
+        remainingInstallments = remaining,
+        estimatedEndDate = estimatedEndDate,
+    )
 }
 
 

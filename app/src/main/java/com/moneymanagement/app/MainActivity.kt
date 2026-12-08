@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,6 +96,16 @@ class MainActivity : AppCompatActivity() {
                 "light" -> false
                 "dark" -> true
                 else -> isSystemDark
+            }
+            val desiredNightMode = when (themeMode) {
+                "light" -> AppCompatDelegate.MODE_NIGHT_NO
+                "dark" -> AppCompatDelegate.MODE_NIGHT_YES
+                else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            }
+            SideEffect {
+                if (AppCompatDelegate.getDefaultNightMode() != desiredNightMode) {
+                    AppCompatDelegate.setDefaultNightMode(desiredNightMode)
+                }
             }
             val view = LocalView.current
             val biometricEnabled by AppSettings.biometricLockEnabled.collectAsStateWithLifecycle()

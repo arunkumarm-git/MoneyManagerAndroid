@@ -36,7 +36,9 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoneyOff
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -90,6 +92,7 @@ import com.moneymanagement.app.ui.common.DropdownField
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
+import com.moneymanagement.app.ui.common.InfoHelpIconButton
 import com.moneymanagement.app.ui.common.TypeSegmentedControl
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.labelRes
@@ -142,6 +145,7 @@ fun DebtPayoffScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingDebt by remember { mutableStateOf<Debt?>(null) }
     var deletingDebt by remember { mutableStateOf<Debt?>(null) }
+    var showStrategyHelpDialog by remember { mutableStateOf(false) }
 
     val gateDebtAction: (() -> Unit) -> Unit = { action ->
         if (entitlement.hasProAccess) action() else launchPaywall(ProFeatureHighlight.DEBT_PAYOFF)
@@ -157,6 +161,10 @@ fun DebtPayoffScreen(
                     }
                 },
                 actions = {
+                    InfoHelpIconButton(
+                        contentDescription = stringResource(R.string.help_debt_strategy_cd),
+                        onClick = { showStrategyHelpDialog = true },
+                    )
                     IconButton(
                         onClick = soundClick {
                             gateDebtAction {
@@ -215,7 +223,6 @@ fun DebtPayoffScreen(
                         title = stringResource(R.string.debt_empty_title),
                         subtitle = stringResource(R.string.debt_empty_sub),
                     )
-                    StrategyGuideCard(selectedStrategy = null)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(
                             onClick = soundClick {
@@ -270,10 +277,6 @@ fun DebtPayoffScreen(
                             "snowball" to stringResource(R.string.debt_tab_snowball),
                         ),
                     )
-                }
-
-                item {
-                    StrategyGuideCard(selectedStrategy = strategy)
                 }
 
                 // Comparison & Hero Result Banner
@@ -392,6 +395,43 @@ fun DebtPayoffScreen(
                 Toast.makeText(context, context.getString(R.string.debt_removed_toast), Toast.LENGTH_SHORT).show()
             },
             onDismiss = { deletingDebt = null },
+        )
+    }
+
+    if (showStrategyHelpDialog) {
+        val selectedForHelp = if (debts.isEmpty()) null else strategy
+        AlertDialog(
+            onDismissRequest = { showStrategyHelpDialog = false },
+            title = { Text(stringResource(R.string.help_debt_strategy_title), fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    listOf(DebtPayoffStrategy.AVALANCHE, DebtPayoffStrategy.SNOWBALL).forEach { item ->
+                        StrategyGuideItem(strategy = item)
+                    }
+                    if (selectedForHelp != null) {
+                        val alternate = if (selectedForHelp == DebtPayoffStrategy.AVALANCHE) {
+                            DebtPayoffStrategy.SNOWBALL
+                        } else {
+                            DebtPayoffStrategy.AVALANCHE
+                        }
+                        val altLabel = stringResource(alternate.labelRes)
+                        val altTagline = stringResource(alternate.taglineRes).replaceFirstChar { it.lowercase() }
+                        Text(
+                            text = stringResource(R.string.debt_tip_switch, altLabel, altTagline),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = soundClick { showStrategyHelpDialog = false }) {
+                    Text(stringResource(R.string.action_got_it))
+                }
+            },
         )
     }
 }
@@ -528,42 +568,6 @@ private fun StrategyHeroCard(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StrategyGuideCard(selectedStrategy: DebtPayoffStrategy?) {
-    val strategies = if (selectedStrategy != null) {
-        listOf(selectedStrategy)
-    } else {
-        listOf(DebtPayoffStrategy.AVALANCHE, DebtPayoffStrategy.SNOWBALL)
-    }
-    val alternate = selectedStrategy?.let {
-        if (it == DebtPayoffStrategy.AVALANCHE) DebtPayoffStrategy.SNOWBALL else DebtPayoffStrategy.AVALANCHE
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            strategies.forEach { item ->
-                StrategyGuideItem(strategy = item)
-            }
-            if (alternate != null) {
-                val altLabel = stringResource(alternate.labelRes)
-                val altTagline = stringResource(alternate.taglineRes).replaceFirstChar { it.lowercase() }
-                Text(
-                    text = stringResource(R.string.debt_tip_switch, altLabel, altTagline),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

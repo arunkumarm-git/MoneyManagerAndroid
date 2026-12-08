@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -102,6 +103,8 @@ import com.moneymanagement.app.ui.common.AmountField
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
+import com.moneymanagement.app.ui.common.InfoHelpDialog
+import com.moneymanagement.app.ui.common.InfoHelpIconButton
 import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.R
 import com.moneymanagement.app.settings.LocaleHelper
@@ -196,6 +199,7 @@ private fun FrameworkPlannerContent(
     var editingCustomFramework by remember { mutableStateOf<BudgetFramework?>(null) }
     var deletingCustomFramework by remember { mutableStateOf<BudgetFramework?>(null) }
     var showWaterfall by remember { mutableStateOf(false) }
+    var showHelpDialog by remember { mutableStateOf(false) }
 
     val activeSnapshot = state.activeSnapshot
 
@@ -215,6 +219,10 @@ private fun FrameworkPlannerContent(
                     }
                 },
                 actions = {
+                    InfoHelpIconButton(
+                        contentDescription = stringResource(R.string.help_framework_cd),
+                        onClick = { showHelpDialog = true },
+                    )
                     IconButton(onClick = soundClick { showSettingsSheet = true }) {
                         Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.fw_income_settings_cd))
                     }
@@ -255,6 +263,7 @@ private fun FrameworkPlannerContent(
                             showWaterfall = showWaterfall,
                             onToggleWaterfall = { showWaterfall = !showWaterfall },
                             onAdjustIncome = { showSettingsSheet = true },
+                            onHelpClick = { showHelpDialog = true },
                         )
                     }
                 }
@@ -430,6 +439,15 @@ private fun FrameworkPlannerContent(
             onDismiss = { deletingCustomFramework = null },
         )
     }
+
+    if (showHelpDialog) {
+        InfoHelpDialog(
+            title = stringResource(R.string.tip_framework_title),
+            message = stringResource(R.string.fw_desc_banner),
+            secondaryNote = stringResource(R.string.tip_framework_body),
+            onDismiss = { showHelpDialog = false },
+        )
+    }
 }
 
 @Composable
@@ -468,6 +486,7 @@ private fun SafeToSpendHeroCard(
     showWaterfall: Boolean,
     onToggleWaterfall: () -> Unit,
     onAdjustIncome: () -> Unit,
+    onHelpClick: () -> Unit,
 ) {
     val appColors = LocalAppColors.current
     val reducedMotion = LocalReducedMotion.current
@@ -489,16 +508,32 @@ private fun SafeToSpendHeroCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.fw_safe_today_header),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.78f),
-                        letterSpacing = 0.8.sp,
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.fw_safe_today_header),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                            letterSpacing = 0.8.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        InfoHelpIconButton(
+                            contentDescription = stringResource(R.string.help_safe_to_spend_cd),
+                            onClick = onHelpClick,
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.requiredSize(28.dp),
+                            iconSize = 16.dp,
+                        )
+                    }
                     Text(
                         text = localizedFrameworkName(snapshot.framework),
                         style = MaterialTheme.typography.labelMedium,
@@ -532,12 +567,6 @@ private fun SafeToSpendHeroCard(
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                 )
-                Text(
-                    text = stringResource(R.string.fw_no_income_sub),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f),
-                )
-                SafeToSpendDescriptionBanner()
             } else {
                 Row(
                     modifier = Modifier
@@ -602,8 +631,6 @@ private fun SafeToSpendHeroCard(
                         }
                     }
                 }
-
-                SafeToSpendDescriptionBanner()
 
                 // Expandable waterfall breakdown
                 Row(
@@ -687,22 +714,6 @@ private fun SafeToSpendHeroCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SafeToSpendDescriptionBanner() {
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = Color.White.copy(alpha = 0.14f),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = stringResource(R.string.fw_desc_banner),
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.92f),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-        )
     }
 }
 

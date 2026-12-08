@@ -60,6 +60,7 @@
     <string name="type_expense">Expense</string>
     <string name="type_income">Income</string>
     <string name="type_transfer">Transfer</string>
+    <string name="type_card_payment">Card Payment</string>
     <string name="type_all">All</string>
     <string name="type_other">Other</string>
     <string name="account_type_bank">Bank</string>
@@ -238,7 +239,6 @@
 
     <!-- Onboarding -->
     <string name="onboarding_close_tutorial">Close tutorial</string>
-    <string name="onboarding_get_started">Get Started</string>
     <string name="onboarding_slide1_title">Spend With Clarity Every Day</string>
     <string name="onboarding_slide1_subtitle">See your daily Safe-to-Spend guardrail, account cash flow, and category limits in one place.</string>
     <string name="onboarding_slide1_badge">Safe-to-Spend &amp; Budgets</string>
@@ -1291,4 +1291,289 @@
     <string name="billing_unavail_no_offer">%1$s has no active purchase offer for your Google account or region.</string>
     <string name="billing_unavail_invalid_id">Invalid Play Store product configuration for %1$s.</string>
     <string name="billing_unavail_fetch_retry">%1$s could not be fetched from Google Play right now. Tap Retry.</string>
+
+    <!-- Back Button Exit Guard & Settings -->
+    <string name="exit_dialog_title">Exit Aura Money?</string>
+    <string name="exit_dialog_message">Do you want to exit the app? All your financial records and form drafts are safely saved on this device.</string>
+    <string name="exit_dialog_dont_ask_again">Don\'t ask again (exit directly next time)</string>
+    <string name="exit_dialog_settings_hint">You can change Back button exit behavior anytime in Settings.</string>
+    <string name="exit_action_exit">Exit</string>
+    <string name="exit_action_stay">Stay</string>
+    <string name="exit_double_back_toast">Press Back again to exit</string>
+    <string name="settings_exit_behavior_title">Back Button Exit</string>
+    <string name="settings_exit_behavior_subtitle">Choose what happens when pressing Back on Home</string>
+    <string name="settings_exit_confirm">Ask to Exit</string>
+    <string name="settings_exit_double">Tap Twice</string>
+    <string name="settings_exit_instant">Instant</string>
+
+    <!-- Share App & Pre-Formatted Messages -->
+    <string name="settings_share_app_btn">Share Aura Money</string>
+    <string name="share_dialog_title">Share Aura Money</string>
+    <string name="share_dialog_subtitle">Pick a pre-formatted message or customize it before sharing with friends and family.</string>
+    <string name="share_preset_label">Message style</string>
+    <string name="share_preset_all_in_one">All-in-One</string>
+    <string name="share_preset_privacy">Privacy First</string>
+    <string name="share_preset_wealth">Safety Net &amp; Debt</string>
+    <string name="share_message_label">Message preview</string>
+    <string name="share_copy_link">Copy Link</string>
+    <string name="share_now_cta">Share Now</string>
+    <string name="share_intent_subject">Try Aura Money — Offline Budget &amp; Expense Tracker</string>
+    <string name="share_chooser_title">Share Aura Money via</string>
+    <string name="share_link_copied">Play Store link copied!</string>
+    <string name="share_no_app_error">No app available to share right now.</string>
+    <string name="share_msg_all_in_one">Check out Aura Money — a calm, offline-first budget &amp; expense tracker with daily Safe-to-Spend limits, category budgets, savings goals, and zero ads.\n\nDownload on Google Play: %1$s</string>
+    <string name="share_msg_privacy">Looking for a truly private expense tracker? Aura Money stores 100%% of your finances locally on your phone — no cloud servers, no ads, optional biometric lock &amp; on-device bank SMS parsing.\n\nGet it on Google Play: %1$s</string>
+    <string name="share_msg_wealth">I use Aura Money to plan my daily Safe-to-Spend, track my 3-bucket Emergency Safety Net runway, and simulate Snowball/Avalanche debt payoff — 100%% offline.\n\nTry it on Google Play: %1$s</string>
+
+    <!-- Dynamic Onboarding & Guided Walkthrough -->
+    <string name="onboarding_start_guided_tour">Start Guided Tour</string>
+    <string name="onboarding_skip_tour_explore">Skip tour &amp; explore on my own</string>
+    <string name="onboarding_preview_safe_daily_after">Safe: %1$s 1,310/day</string>
+    <string name="onboarding_demo_tap_expense">Tap to simulate logging a %1$s 450 coffee</string>
+    <string name="onboarding_demo_expense_logged">Simulated %1$s 450 coffee — Safe-to-Spend adjusted live</string>
+    <string name="onboarding_preview_merchant_pending">Pending Inbox Review (tap to toggle)</string>
+    <string name="walkthrough_step_counter">Step %1$d of %2$d</string>
+    <string name="walkthrough_skip_tour">Skip Tour</string>
+    <string name="walkthrough_finish_cta">Finish Tour</string>
+    <string name="walkthrough_skip_all_tips">Skip all tips</string>
+    <string name="walkthrough_step1_title">Total Balance &amp; Privacy Mask</string>
+    <string name="walkthrough_step1_body">View your combined cash and bank balances at a glance. Tap the eye icon anytime to mask amounts in public.</string>
+    <string name="walkthrough_step2_title">Daily Safe-to-Spend Guardrail</string>
+    <string name="walkthrough_step2_body">See how much you can safely spend today after protecting your savings pillars and upcoming bills. Tap the card to customize frameworks.</string>
+    <string name="walkthrough_step3_title">Quick Add Transactions</string>
+    <string name="walkthrough_step3_body">Tap + Add to log an expense or income in seconds, charge to a credit card, or pause safely—unsaved entries auto-save as drafts.</string>
+    <string name="walkthrough_step4_title">Wealth &amp; Safety Net Tools</string>
+    <string name="walkthrough_step4_body">Jump straight to Income entry, your 3-Bucket Emergency Safety Net, Snowball/Avalanche Debt Plan, or Credit Card Alerts.</string>
+    <string name="walkthrough_step5_title">Navigate Your Finances</string>
+    <string name="walkthrough_step5_body">Switch anytime between Home, History, Goals, Recurring bills, and interactive Reports. You can replay this tour from Settings.</string>
+    <string name="tip_txns_title">Smart History Controls</string>
+    <string name="tip_txns_body">Swipe left on any transaction to delete with instant Undo, tap to edit, or use Search &amp; Filters to inspect by card, category, or date.</string>
+    <string name="tip_framework_title">Customize Your Money Pillars</string>
+    <string name="tip_framework_body">Tap any framework card (Vedic, 50/30/20, or Custom) to switch rules, and tap a category chip below to assign it to a protected or spendable pillar.</string>
+    <string name="tip_goals_title">Build Goals &amp; Safety Net</string>
+    <string name="tip_goals_body">Create target savings buckets with completion dates, and tap the Safety Net banner above to track liquid emergency reserves across accounts.</string>
+    <string name="tip_reports_title">Interactive Reports &amp; Drilldowns</string>
+    <string name="tip_reports_body">Tap any category row below the donut chart to drill into its transactions, or switch time presets to compare spending trends.</string>
+
+    <!-- Help, Feedback, Community, Security & What's New -->
+    <string name="settings_guided_tour_btn">Guided Tour</string>
+    <string name="settings_overview_slides_btn">Overview Slides</string>
+    <string name="settings_feedback_btn">Feedback &amp; Play</string>
+    <string name="settings_community_btn">Reddit Community</string>
+    <string name="settings_whats_new_btn">What\'s New &amp; Release Notes</string>
+    <string name="common_no_browser_app">No browser app available to open this link.</string>
+    <string name="app_lock_offline_badge" formatted="false">100% Offline · Encrypted Local Storage</string>
+
+    <string name="feedback_dialog_title">Feedback &amp; Suggestions</string>
+    <string name="feedback_play_card_title">Google Play Store Feedback</string>
+    <string name="feedback_play_card_sub">Beta testers can submit private feedback directly to the developer on Google Play; public users can rate and review.</string>
+    <string name="feedback_play_cta">Open Google Play Feedback</string>
+    <string name="feedback_direct_section">Or send a quick survey via email</string>
+    <string name="feedback_rating_label">How is your experience so far?</string>
+    <plurals name="feedback_star_cd">
+        <item quantity="one">Rate %1$d out of 5 star</item>
+        <item quantity="other">Rate %1$d out of 5 stars</item>
+    </plurals>
+    <string name="feedback_topic_label">Topic</string>
+    <string name="feedback_topic_ui">UI / UX</string>
+    <string name="feedback_topic_budgets">Budgets &amp; Safe-to-Spend</string>
+    <string name="feedback_topic_sms">SMS Sync</string>
+    <string name="feedback_topic_performance">Performance</string>
+    <string name="feedback_topic_feature">Feature Idea</string>
+    <string name="feedback_topic_bug">Bug Report</string>
+    <string name="feedback_notes_label">Your comments or ideas</string>
+    <string name="feedback_notes_hint">Tell us what works well or what we can improve…</string>
+    <string name="feedback_include_diagnostics">Include app version &amp; device info (zero financial data)</string>
+    <string name="feedback_send_email_cta">Send Direct Email</string>
+
+    <string name="settings_privacy_promise_title" formatted="false">100% Offline Privacy Guarantee</string>
+    <string name="settings_privacy_promise_sub">View local storage promise, Privacy Policy &amp; Terms</string>
+    <string name="privacy_sheet_title">Data Security &amp; Privacy</string>
+    <string name="privacy_tab_summary">Guarantee</string>
+    <string name="privacy_tab_policy">Privacy Policy</string>
+    <string name="privacy_tab_terms">Terms</string>
+    <string name="privacy_pillar_local_title" formatted="false">100% Local On-Device Storage</string>
+    <string name="privacy_pillar_local_body">All accounts, budgets, transactions, and goals stay in your device\'s private Room SQLite database. Aura Money operates zero tracking, ad, or cloud servers.</string>
+    <string name="privacy_pillar_sms_title">On-Device SMS Parsing Only</string>
+    <string name="privacy_pillar_sms_body">Optional bank SMS detection runs strictly inside your phone. No SMS contents or phone numbers are ever transmitted anywhere.</string>
+    <string name="privacy_pillar_bio_title">Hardware-Backed Biometric Lock</string>
+    <string name="privacy_pillar_bio_body">Fingerprint, face, and PIN authentication are handled by Android\'s BiometricPrompt &amp; KeyStore; the app never accesses raw biometric data.</string>
+    <string name="privacy_pillar_export_title">Complete Ownership &amp; Portability</string>
+    <string name="privacy_pillar_export_body">Export your ledger to CSV or full JSON snapshots anytime to storage locations you choose via the Android file picker.</string>
+    <string name="privacy_policy_s1_title" formatted="false">1. Offline-First &amp; Zero Data Collection</string>
+    <string name="privacy_policy_s1_body">Aura Money stores all financial records exclusively on your device. We do not collect, transmit, sell, rent, or share personal or financial data with any third party.</string>
+    <string name="privacy_policy_s2_title">2. Permissions Usage</string>
+    <string name="privacy_policy_s2_body">SMS permissions (optional) parse transactional bank alerts locally. Notifications deliver local bill/reminder alerts via WorkManager. Biometric permission locks app access using Android OS hardware security.</string>
+    <string name="privacy_policy_s3_title">3. Contact &amp; Transparency</string>
+    <string name="privacy_policy_s3_body">Aura Money declares no background tracking and works offline. For privacy questions, contact developer Arun Kumar at %1$s.</string>
+    <string name="privacy_terms_s1_title">1. Personal License &amp; Play Billing</string>
+    <string name="privacy_terms_s1_body">Aura Money is licensed for personal, non-commercial financial tracking. Optional Pro plans and renewals are securely processed and governed by Google Play policies.</string>
+    <string name="privacy_terms_s2_title">2. Informational Estimates &amp; Backups</string>
+    <string name="privacy_terms_s2_body">Safe-to-Spend, runway, and debt simulations are informational self-help estimates, not certified financial advice. Please keep regular JSON/CSV backups since data resides solely on your device.</string>
+    <string name="privacy_terms_s3_title">3. Support Contact</string>
+    <string name="privacy_terms_s3_body">Questions or refund/support inquiries can be directed to %1$s or via Google Play support.</string>
+
+    <string name="whats_new_title">What\'s New in Aura Money</string>
+    <string name="whats_new_version_badge">Version %1$s</string>
+    <string name="whats_new_take_tour">Take Guided Tour</string>
+    <string name="whats_new_item_walkthrough_title">Interactive Guided Walkthrough</string>
+    <string name="whats_new_item_walkthrough_desc">New spotlight tour and contextual first-use tips across Transactions, Budgets, Goals, and Reports — with one-tap Skip.</string>
+    <string name="whats_new_item_back_title">Accidental Exit Protection</string>
+    <string name="whats_new_item_back_desc">Home-screen Back button confirmation dialog plus customizable Ask, Tap Twice, or Instant exit modes in Settings.</string>
+    <string name="whats_new_item_share_title">Share App with Pre-Formatted Messages</string>
+    <string name="whats_new_item_share_desc">Recommend Aura Money directly from Settings using customizable message presets and quick Play Store link copying.</string>
+    <string name="whats_new_item_perf_title">Faster Search &amp; Smoother Analytics</string>
+    <string name="whats_new_item_perf_desc">Background thread calculation offloading, debounced instant search, and new database indices for snappy scrolling.</string>
+    <string name="whats_new_item_trust_title">Offline Privacy Hub, Feedback &amp; Reddit</string>
+    <string name="whats_new_item_trust_desc">In-app Privacy Guarantee &amp; Policy viewer, Google Play &amp; survey feedback tools, and direct link to r/Aura_Money.</string>
+
+    <!-- On-demand ? help icon strings -->
+    <string name="help_safe_to_spend_cd">Safe to spend explanation</string>
+    <string name="help_framework_cd">Financial framework guide</string>
+    <string name="help_ef_rule_cd">Safety net liquidity rule</string>
+    <string name="help_debt_strategy_cd">Compare payoff strategies</string>
+    <string name="help_debt_strategy_title">Debt Payoff Strategies</string>
+    <string name="help_txn_card_hint_cd">Card balance impact note</string>
+    <string name="help_txns_cd">Transactions help</string>
+    <string name="help_goals_cd">Savings goals help</string>
+    <string name="help_reports_cd">Reports help</string>
+    <string name="help_reports_dow_cd">Day-of-week chart info</string>
+
+    <!-- Credit Card EMIs & Recurring Schedules -->
+    <string name="common_account">Account</string>
+    <string name="common_category">Category</string>
+    <string name="recurring_kind_standard">Standard Recurring</string>
+    <string name="recurring_kind_emi">EMI Plan</string>
+    <string name="recurring_pay_source_label">Pay from</string>
+    <string name="recurring_source_account">Bank / Cash</string>
+    <string name="recurring_source_card">Credit Card</string>
+    <string name="recurring_filter_cards">Credit Cards</string>
+    <string name="recurring_filter_emi">EMIs</string>
+    <string name="recurring_auto_log_card_label">Auto-log to card on due date</string>
+    <string name="recurring_auto_log_card_sub">Updates card balance automatically when due</string>
+    <string name="recurring_record_now_cta">Log Payment Now</string>
+    <string name="recurring_logged_toast">Installment logged</string>
+    <string name="emi_create_title">Add EMI Plan</string>
+    <string name="emi_edit_title">Edit EMI Plan</string>
+    <string name="emi_field_title">EMI Title (e.g. Laptop, Phone)</string>
+    <string name="emi_field_title_hint">e.g. iPhone EMI, Bike Loan</string>
+    <string name="emi_calculator_header">EMI Calculator (Optional)</string>
+    <string name="emi_months_chip">%1$dm</string>
+    <string name="emi_field_principal">Principal (%1$s)</string>
+    <string name="emi_field_apr" formatted="false">APR (%)</string>
+    <string name="emi_field_tenure">Tenure (Months)</string>
+    <string name="emi_field_already_paid">Paid EMIs</string>
+    <string name="emi_calculated_preview">Calculated EMI: %1$s %2$s/mo</string>
+    <string name="emi_apply_calc_cta">Apply</string>
+    <string name="emi_field_monthly_amount">Monthly EMI (%1$s)</string>
+    <string name="emi_field_next_due">Next Installment Date</string>
+    <string name="emi_progress_count">%1$d/%2$d EMIs</string>
+    <string name="emi_remaining_amount">%1$s %2$s left</string>
+    <string name="emi_completed_badge">Completed</string>
+    <string name="emi_record_now_cta">Log Next EMI</string>
+    <string name="cc_emis_recurring_empty_header">EMIs &amp; Recurring</string>
+    <string name="cc_emis_recurring_header">EMIs &amp; Recurring (%1$d)</string>
+    <string name="cc_emis_monthly_total">%1$s %2$s/mo active</string>
+    <string name="cc_add_emi_chip">+ Add</string>
+    <string name="cc_emi_badge">EMI</string>
+    <string name="cc_recurring_badge">Recurring</string>
+    <string name="cc_schedule_next_due">Next: %1$s</string>
+    <string name="cc_schedule_pause">Pause</string>
+    <string name="cc_schedule_resume">Resume</string>
+    <string name="cc_schedule_saved_toast">Card schedule saved</string>
+    <string name="cc_notif_emi_due_title">Card EMI Due: %1$s</string>
+    <string name="cc_notif_recurring_due_title">Card Auto-Pay Due: %1$s</string>
+    <string name="cc_notif_schedule_due_today_msg">%1$s (%2$s %3$s) is due today.</string>
+    <string name="cc_notif_schedule_due_tomorrow_msg">%1$s (%2$s %3$s) is due tomorrow.</string>
+
+    <!-- Smart Credit Card Suggestions -->
+    <string name="cc_suggest_reason_over_limit">Exceeds limit by %1$s %2$s</string>
+    <string name="cc_suggest_reason_overdue">Bill overdue — settle before new spend</string>
+    <string name="cc_suggest_reason_high_util">Pushes usage to %1$d%% of limit</string>
+    <string name="cc_suggest_reason_best_cycle">Best choice · %1$d%% used · ~%2$dd interest-free</string>
+    <string name="cc_suggest_reason_best_safe">Best choice · %1$d%% used after spend</string>
+    <string name="cc_suggest_reason_cycle_safe">%1$d%% used · ~%2$dd interest-free</string>
+    <string name="cc_suggest_reason_safe">%1$d%% used after spend</string>
+    <string name="cc_suggest_reason_due_soon">%1$d%% used · Bill due in %2$dd</string>
+    <string name="cc_suggest_reason_ready">Ready to use</string>
+
+    <!-- Intuitive Credit Card Flows & Suggestions -->
+    <string name="txn_cc_mode_label">Credit card payment mode</string>
+    <string name="txn_cc_mode_single">Single</string>
+    <string name="txn_cc_mode_emi">EMI Plan</string>
+    <string name="txn_cc_mode_monthly">Monthly</string>
+    <string name="txn_cc_use_last_chip">Use last: %1$s</string>
+    <string name="txn_cc_which_card_label">Which card to use</string>
+    <string name="txn_cc_best_badge">Best</string>
+    <string name="txn_cc_ready_badge">Ready</string>
+    <string name="txn_cc_caution_badge">Caution</string>
+    <string name="txn_cc_avoid_badge">Limit Tight</string>
+    <string name="txn_cc_avail_short">Avail %1$s %2$s</string>
+    <string name="txn_cc_after_spend">After spend: %1$s %2$s (%3$d%% used)</string>
+    <string name="txn_cc_cycle_days">~%1$dd interest-free</string>
+    <string name="txn_cc_add_first_card">Add a credit card first</string>
+    <string name="emi_calc_mode_total">From Total Price</string>
+    <string name="emi_calc_mode_monthly">Know Monthly EMI</string>
+    <string name="emi_paid_count_label">Already paid EMIs</string>
+    <string name="emi_auto_preview_line">Monthly EMI: %1$s %2$s/mo</string>
+    <string name="emi_total_repayable">Total repayable: %1$s %2$s</string>
+    <string name="emi_interest_cost">Interest cost: %1$s %2$s</string>
+    <string name="emi_finish_month">Ends %1$s</string>
+    <string name="emi_blocks_limit_label">Block unpaid principal against card limit</string>
+    <string name="emi_blocks_limit_sub">Reserves remaining EMI balance from available limit until billed</string>
+    <string name="emi_err_title_required">Enter an EMI title (e.g. Phone EMI)</string>
+    <string name="emi_err_amount_required">Enter a valid monthly EMI amount</string>
+    <string name="emi_err_tenure_required">Tenure must be at least 1 month</string>
+    <string name="emi_err_paid_exceeds_tenure">Paid EMIs cannot exceed total tenure</string>
+    <string name="recurring_err_amount_required">Enter a valid recurring amount</string>
+    <string name="recurring_save_card_cta">Save Card Plan</string>
+    <string name="emi_converted_toast">Converted to %1$d-month EMI plan</string>
+    <string name="txn_convert_emi_cta">Convert to EMI</string>
+    <string name="txn_convert_emi_subtitle">Split %1$s %2$s into monthly card installments</string>
+    <string name="txn_card_payment_badge">Card Payment</string>
+    <string name="txn_card_payment_subtitle">Paid from %1$s → %2$s</string>
+    <string name="cc_portfolio_summary_title">Credit Cards Overview</string>
+    <string name="cc_portfolio_available">Available</string>
+    <string name="cc_portfolio_used">Used</string>
+    <string name="cc_portfolio_due">Due Bills</string>
+    <string name="cc_portfolio_emi_monthly">Active EMIs</string>
+    <string name="cc_suggest_helper_title">Which card should I use?</string>
+    <string name="cc_suggest_helper_sub">Enter planned spend to see the safest card</string>
+    <string name="cc_suggest_amount_hint">Planned spend (%1$s)</string>
+    <string name="cc_cycle_window_pill">~%1$dd interest-free</string>
+    <string name="cc_regular_used_legend">Regular %1$s %2$s</string>
+    <string name="cc_emi_blocked_legend">EMI Blocked %1$s %2$s</string>
+    <string name="cc_use_card_cta">Use Card</string>
+    <string name="cc_view_activity_cta">Activity &amp; Plans</string>
+    <string name="cc_activity_summary_pill">%1$d EMIs · %2$d Monthly</string>
+    <string name="cc_tab_activity">Activity</string>
+    <string name="cc_tab_plans">EMIs &amp; Monthly</string>
+    <string name="cc_tab_details">Bill &amp; Cycle</string>
+    <string name="cc_hub_empty_activity">No card purchases yet. Tap Use Card to log a single spend, EMI, or monthly bill.</string>
+    <string name="cc_hub_empty_plans">No EMIs or monthly subscriptions on this card yet.</string>
+    <string name="cc_bill_quick_statement">Statement Due</string>
+    <string name="cc_bill_quick_min_due">Min Due</string>
+    <string name="cc_bill_quick_full_bal">Full Balance</string>
+    <string name="cc_bill_quick_custom">Custom</string>
+    <string name="cc_bill_min_due_warning" formatted="false">Paying only minimum due accrues high interest (~36-42% APR) on the remaining balance.</string>
+    <string name="cc_bill_settle_external_cta">Already paid outside app? Mark settled</string>
+    <string name="cc_bill_settled_external_toast">Marked bill settled without logging a bank debit</string>
+    <string name="cc_detail_cycle_day">Billing cycle day: %1$d</string>
+    <string name="cc_detail_last4">Card ending: ••%1$s</string>
+    <string name="cc_detail_utilization">Effective utilization: %1$d%%</string>
+    <string name="cc_form_optional_details">Optional: Cycle, Last 4 Digits &amp; Alert</string>
+    <string name="cc_needs_limit_review_badge">Check credit limit</string>
+    <string name="cc_convert_prompt_keep_txn">Keep original purchase record in history</string>
+    <string name="sms_card_suggested_chip">Suggested card</string>
+    <string name="sms_card_link_last4_cta">Link ••%1$s to card</string>
+    <string name="sms_card_linked_toast">Linked ••%1$s to %2$s</string>
+    <string name="sms_detected_emi_hint">Looks like an EMI or subscription — track monthly?</string>
+    <string name="sms_setup_monthly_cta">Set up EMI / Monthly</string>
+    <string name="settings_manage_cards">Credit Cards &amp; EMIs</string>
+    <string name="settings_manage_cards_sub">Limits, billing cycles, card EMIs &amp; bill payments</string>
+    <string name="account_card_redirect_title">Looking to add a Credit Card?</string>
+    <string name="account_card_redirect_sub">Track credit limits, billing cycles, EMIs &amp; bill due dates in Credit Cards.</string>
+    <string name="account_card_redirect_cta">Open Credit Cards</string>
+    <string name="recurring_view_card_hub">View Card</string>
+    <string name="reports_filter_cards">Credit Cards</string>
 </resources>

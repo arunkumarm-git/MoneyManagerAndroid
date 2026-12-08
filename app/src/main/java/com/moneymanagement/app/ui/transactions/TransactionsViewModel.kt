@@ -12,14 +12,22 @@ import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.DEFAULT_TRANSACTION_TAGS
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.data.RecurringTransaction
 import com.moneymanagement.app.data.TimeRangePreset
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.ui.common.DisplayNameMapper
+import com.moneymanagement.app.ui.recurring.RecurringScheduleDraft
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -124,23 +132,39 @@ data class TransactionsUiState(
     val creditCards: List<CreditCard> = emptyList(),
     val frameworkSnapshot: FrameworkMonthlySnapshot? = null,
     val availableTags: List<String> = DEFAULT_TRANSACTION_TAGS,
+    val recurringTransactions: List<RecurringTransaction> = emptyList(),
 )
 
 class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel() {
     private val filterOptions = MutableStateFlow(TransactionFilterOptions())
+    private val _searchQueryInput = MutableStateFlow("")
+    val searchQueryInput: StateFlow<String> = _searchQueryInput.asStateFlow()
     private var appContext: Context? = null
 
     fun attachLocalizedContext(context: Context) {
         appContext = context.applicationContext
     }
 
-    val uiState: StateFlow<TransactionsUiState> = combine(
+    @OptIn(FlowPreview::class)
+    private val debouncedSearchQuery = _searchQueryInput
+        .debounce { query -> if (query.isEmpty()) 0L else 180L }
+        .distinctUntilChanged()
+
+    private val effectiveFilterOptions = combine(
         filterOptions,
+        debouncedSearchQuery,
+    ) { options, query ->
+        if (options.searchQuery == query) options else options.copy(searchQuery = query)
+    }.distinctUntilChanged()
+
+    val uiState: StateFlow<TransactionsUiState> = combine(
+        effectiveFilterOptions,
         repository.transactions,
         repository.accounts,
         repository.categories,
         repository.creditCards,
         repository.observeCurrentMonthFrameworkSnapshot(),
+        repository.recurringTransactions,
     ) { args: Array<Any?> ->
         val options = args[0] as TransactionFilterOptions
         @Suppress("UNCHECKED_CAST")
@@ -152,6 +176,8 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
         @Suppress("UNCHECKED_CAST")
         val cards = args[4] as List<CreditCard>
         val fwSnapshot = args[5] as FrameworkMonthlySnapshot?
+        @Suppress("UNCHECKED_CAST")
+        val recurringTransactions = args[6] as List<RecurringTransaction>
 
         val totalNonTransfer = txns.count { it.txn.type != "transfer" }
         val ctx = appContext
@@ -178,8 +204,12 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
             creditCards = cards,
             frameworkSnapshot = fwSnapshot,
             availableTags = Calculations.collectAvailableTags(txns),
+            recurringTransactions = recurringTransactions,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TransactionsUiState())
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TransactionsUiState())
 
     fun setFilter(name: String) {
         val currentCategories = uiState.value.categories
@@ -240,7 +270,7 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
     }
 
     fun setSearchQuery(query: String) {
-        filterOptions.update { it.copy(searchQuery = query) }
+        _searchQueryInput.value = query
     }
 
     fun setSortOption(sortOption: TransactionSortOption) {
@@ -248,10 +278,12 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
     }
 
     fun applyFilterOptions(options: TransactionFilterOptions) {
+        _searchQueryInput.value = options.searchQuery
         filterOptions.value = options
     }
 
     fun resetFilters() {
+        _searchQueryInput.value = ""
         filterOptions.value = TransactionFilterOptions()
     }
 
@@ -298,5 +330,75 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
 
     fun deleteTransaction(id: Long) {
         viewModelScope.launch { repository.deleteTransaction(id) }
+    }
+
+    fun addRecurringSchedule(draft: RecurringScheduleDraft, notifyContext: Context? = null) {
+        viewModelScope.launch {
+            repository.addRecurringTransaction(
+                accountId = draft.accountId,
+                toAccountId = null,
+                creditCardId = draft.creditCardId,
+                categoryId = draft.categoryId,
+                type = draft.type,
+                amount = draft.amount,
+                frequency = draft.frequency,
+                scheduleKind = draft.scheduleKind,
+                totalInstallments = draft.totalInstallments,
+                completedInstallments = draft.completedInstallments,
+                principalAmount = draft.principalAmount,
+                interestRateApr = draft.interestRateApr,
+                startDate = draft.startDate,
+                nextDueDate = draft.nextDueDate,
+                note = draft.note,
+                autoApply = draft.autoApply,
+                isActive = draft.isActive,
+                blocksCardLimit = draft.blocksCardLimit,
+            )
+            if (notifyContext != null && draft.creditCardId != null) {
+                NotificationHelper.checkAndNotifyCardUtilization(
+                    notifyContext.applicationContext,
+                    repository,
+                    draft.creditCardId,
+                )
+            }
+        }
+    }
+
+    fun convertTransactionToEmi(
+        transactionId: Long,
+        creditCardId: Long,
+        categoryId: Long?,
+        monthlyAmount: Double,
+        totalInstallments: Int,
+        principalAmount: Double?,
+        interestRateApr: Double?,
+        firstDueDate: String,
+        note: String?,
+        autoApply: Boolean,
+        blocksCardLimit: Boolean,
+        notifyContext: Context? = null,
+    ) {
+        viewModelScope.launch {
+            repository.convertCardTransactionToEmi(
+                transactionId = transactionId,
+                creditCardId = creditCardId,
+                categoryId = categoryId,
+                monthlyAmount = monthlyAmount,
+                totalInstallments = totalInstallments,
+                principalAmount = principalAmount,
+                interestRateApr = interestRateApr,
+                firstDueDate = firstDueDate,
+                note = note,
+                autoApply = autoApply,
+                blocksCardLimit = blocksCardLimit,
+            )
+            if (notifyContext != null) {
+                NotificationHelper.checkAndNotifyCardUtilization(
+                    notifyContext.applicationContext,
+                    repository,
+                    creditCardId,
+                )
+            }
+        }
     }
 }

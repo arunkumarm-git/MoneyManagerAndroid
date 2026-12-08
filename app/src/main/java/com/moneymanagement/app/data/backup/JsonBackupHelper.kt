@@ -209,17 +209,24 @@ object JsonBackupHelper {
         for (r in recurringTransactions) {
             val obj = JSONObject()
             obj.put("id", r.id)
-            obj.put("accountId", r.accountId)
+            if (r.accountId != null) obj.put("accountId", r.accountId) else obj.put("accountId", JSONObject.NULL)
             if (r.toAccountId != null) obj.put("toAccountId", r.toAccountId) else obj.put("toAccountId", JSONObject.NULL)
+            if (r.creditCardId != null) obj.put("creditCardId", r.creditCardId) else obj.put("creditCardId", JSONObject.NULL)
             if (r.categoryId != null) obj.put("categoryId", r.categoryId) else obj.put("categoryId", JSONObject.NULL)
             obj.put("type", r.type)
             obj.put("amount", r.amount)
             obj.put("frequency", r.frequency)
+            obj.put("scheduleKind", r.scheduleKind)
+            if (r.totalInstallments != null) obj.put("totalInstallments", r.totalInstallments) else obj.put("totalInstallments", JSONObject.NULL)
+            obj.put("completedInstallments", r.completedInstallments)
+            if (r.principalAmount != null) obj.put("principalAmount", r.principalAmount) else obj.put("principalAmount", JSONObject.NULL)
+            if (r.interestRateApr != null) obj.put("interestRateApr", r.interestRateApr) else obj.put("interestRateApr", JSONObject.NULL)
             obj.put("startDate", r.startDate)
             obj.put("nextDueDate", r.nextDueDate)
             if (r.note != null) obj.put("note", r.note) else obj.put("note", JSONObject.NULL)
             obj.put("autoApply", r.autoApply)
             obj.put("isActive", r.isActive)
+            obj.put("blocksCardLimit", r.blocksCardLimit)
             obj.put("createdAt", r.createdAt)
             recArr.put(obj)
         }
@@ -432,23 +439,37 @@ object JsonBackupHelper {
         val recArr = root.optJSONArray("recurringTransactions") ?: JSONArray()
         for (i in 0 until recArr.length()) {
             val obj = recArr.getJSONObject(i)
+            val accId = if (!obj.has("accountId") || obj.isNull("accountId")) null else obj.optLong("accountId")
             val toAccId = if (!obj.has("toAccountId") || obj.isNull("toAccountId")) null else obj.optLong("toAccountId")
+            val ccId = if (!obj.has("creditCardId") || obj.isNull("creditCardId")) null else obj.optLong("creditCardId")
             val catId = if (!obj.has("categoryId") || obj.isNull("categoryId")) null else obj.optLong("categoryId")
+            val totalInst = if (!obj.has("totalInstallments") || obj.isNull("totalInstallments")) null else obj.optInt("totalInstallments")
+            val principalAmt = if (!obj.has("principalAmount") || obj.isNull("principalAmount")) null else obj.optDouble("principalAmount")
+            val apr = if (!obj.has("interestRateApr") || obj.isNull("interestRateApr")) null else obj.optDouble("interestRateApr")
             val note = if (!obj.has("note") || obj.isNull("note")) null else obj.optString("note")
+            val kind = obj.optString("scheduleKind", RecurringTransaction.SCHEDULE_KIND_STANDARD)
+                .ifBlank { RecurringTransaction.SCHEDULE_KIND_STANDARD }
             recList.add(
                 RecurringTransaction(
                     id = obj.optLong("id", 0),
-                    accountId = obj.getLong("accountId"),
+                    accountId = accId,
                     toAccountId = toAccId,
+                    creditCardId = ccId,
                     categoryId = catId,
                     type = obj.getString("type"),
                     amount = obj.getDouble("amount"),
                     frequency = obj.optString("frequency", "monthly"),
+                    scheduleKind = kind,
+                    totalInstallments = totalInst,
+                    completedInstallments = obj.optInt("completedInstallments", 0),
+                    principalAmount = principalAmt,
+                    interestRateApr = apr,
                     startDate = obj.optString("startDate", ""),
                     nextDueDate = obj.optString("nextDueDate", ""),
                     note = note,
                     autoApply = obj.optBoolean("autoApply", true),
                     isActive = obj.optBoolean("isActive", true),
+                    blocksCardLimit = obj.optBoolean("blocksCardLimit", false),
                     createdAt = obj.optString("createdAt", ""),
                 )
             )

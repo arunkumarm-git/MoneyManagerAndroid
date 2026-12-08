@@ -965,11 +965,17 @@ object FrameworkEngine {
         windowStart: LocalDate,
         windowEnd: LocalDate,
     ): Int {
+        val maxRemaining = if (rec.isEmi && rec.totalInstallments != null) {
+            rec.remainingInstallments
+        } else {
+            Int.MAX_VALUE
+        }
+        if (maxRemaining <= 0) return 0
         var next = runCatching { LocalDate.parse(rec.nextDueDate.take(10)) }.getOrNull() ?: return 0
         val freq = rec.frequency.lowercase(Locale.getDefault())
         var count = 0
         var guard = 0
-        while (!next.isAfter(windowEnd) && guard < 400) {
+        while (!next.isAfter(windowEnd) && count < maxRemaining && guard < 400) {
             guard++
             if (!next.isBefore(windowStart)) {
                 count++

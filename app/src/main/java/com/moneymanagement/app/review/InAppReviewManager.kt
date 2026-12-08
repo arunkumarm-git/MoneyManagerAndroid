@@ -10,6 +10,7 @@ import android.widget.Toast
 import com.google.android.play.core.review.ReviewManagerFactory
 import com.moneymanagement.app.BuildConfig
 import com.moneymanagement.app.R
+import com.moneymanagement.app.settings.AppLinks
 import com.moneymanagement.app.settings.AppSettings
 
 object InAppReviewManager {
@@ -92,19 +93,23 @@ object InAppReviewManager {
     /**
      * Opens user's default email client pre-populated with device details for developer support & feedback.
      */
-    fun openFeedbackEmail(context: Context) {
+    fun openFeedbackEmail(
+        context: Context,
+        subject: String = "Aura Money Feedback (v${BuildConfig.VERSION_NAME} - Android ${Build.VERSION.RELEASE})",
+        bodyPrefix: String = "",
+        includeDeviceInfo: Boolean = true,
+    ) {
         try {
+            val deviceInfo = if (includeDeviceInfo) {
+                "\n\n--- Device Info ---\nApp Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid OS: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n"
+            } else {
+                ""
+            }
             val intent = Intent(Intent.ACTION_SENDTO).apply {
                 data = Uri.parse("mailto:")
-                putExtra(Intent.EXTRA_EMAIL, arrayOf("support@moneymanagement.app"))
-                putExtra(
-                    Intent.EXTRA_SUBJECT,
-                    "Money Management Feedback (v${BuildConfig.VERSION_NAME} - Android ${Build.VERSION.RELEASE})"
-                )
-                putExtra(
-                    Intent.EXTRA_TEXT,
-                    "\n\n--- Device Info ---\nApp Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid OS: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n"
-                )
+                putExtra(Intent.EXTRA_EMAIL, arrayOf(AppLinks.SUPPORT_EMAIL))
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, "$bodyPrefix$deviceInfo")
                 if (context !is Activity) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
@@ -113,6 +118,20 @@ object InAppReviewManager {
         } catch (e: Exception) {
             Log.e(TAG, "No email client found", e)
             Toast.makeText(context, context.getString(R.string.review_no_email_app), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openExternalUrl(context: Context, url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to open URL: $url", e)
+            Toast.makeText(context, context.getString(R.string.common_no_browser_app), Toast.LENGTH_SHORT).show()
         }
     }
 }

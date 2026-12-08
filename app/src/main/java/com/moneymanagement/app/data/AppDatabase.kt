@@ -23,7 +23,7 @@ import androidx.room.migration.Migration
         FrameworkBucket::class,
         CategoryBucketMapping::class,
     ],
-    version = 12,
+    version = 15,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -350,6 +350,71 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_txnDate` ON `transactions` (`txnDate`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sms_inbox_status` ON `sms_inbox` (`status`)")
+            }
+        }
+
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `recurring_transactions_new`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `recurring_transactions_new` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `accountId` INTEGER,
+                        `toAccountId` INTEGER,
+                        `creditCardId` INTEGER,
+                        `categoryId` INTEGER,
+                        `type` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `frequency` TEXT NOT NULL,
+                        `scheduleKind` TEXT NOT NULL,
+                        `totalInstallments` INTEGER,
+                        `completedInstallments` INTEGER NOT NULL,
+                        `principalAmount` REAL,
+                        `interestRateApr` REAL,
+                        `startDate` TEXT NOT NULL,
+                        `nextDueDate` TEXT NOT NULL,
+                        `note` TEXT,
+                        `autoApply` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAt` TEXT NOT NULL,
+                        FOREIGN KEY(`creditCardId`) REFERENCES `credit_cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `recurring_transactions_new` (
+                        `id`, `accountId`, `toAccountId`, `creditCardId`, `categoryId`, `type`, `amount`,
+                        `frequency`, `scheduleKind`, `totalInstallments`, `completedInstallments`,
+                        `principalAmount`, `interestRateApr`, `startDate`, `nextDueDate`, `note`,
+                        `autoApply`, `isActive`, `createdAt`
+                    )
+                    SELECT
+                        `id`, `accountId`, `toAccountId`, NULL, `categoryId`, `type`, `amount`,
+                        `frequency`, 'standard', NULL, 0,
+                        NULL, NULL, `startDate`, `nextDueDate`, `note`,
+                        `autoApply`, `isActive`, `createdAt`
+                    FROM `recurring_transactions`
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE `recurring_transactions`")
+                db.execSQL("ALTER TABLE `recurring_transactions_new` RENAME TO `recurring_transactions`")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_transactions_creditCardId` ON `recurring_transactions` (`creditCardId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_transactions_nextDueDate` ON `recurring_transactions` (`nextDueDate`)")
+            }
+        }
+
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `recurring_transactions` ADD COLUMN `blocksCardLimit` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -357,7 +422,22 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "money_manager.db",
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                    MIGRATION_7_8,
+                    MIGRATION_8_9,
+                    MIGRATION_9_10,
+                    MIGRATION_10_11,
+                    MIGRATION_11_12,
+                    MIGRATION_12_13,
+                    MIGRATION_13_14,
+                    MIGRATION_14_15,
+                )
                 .fallbackToDestructiveMigration()
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {

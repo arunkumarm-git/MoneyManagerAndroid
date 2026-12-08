@@ -1,6 +1,7 @@
 package com.moneymanagement.app.ui.nav
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -45,6 +46,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,10 +73,20 @@ import com.moneymanagement.app.billing.EntitlementStatus
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.ProUsageSummary
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.ExitBehavior
+import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.accounts.AccountsScreen
 import com.moneymanagement.app.ui.cards.CreditCardsScreen
 import com.moneymanagement.app.ui.categories.CategoriesScreen
+import com.moneymanagement.app.ui.common.DASHBOARD_WALKTHROUGH_STEPS
+import com.moneymanagement.app.ui.common.InteractiveWalkthroughOverlay
+import com.moneymanagement.app.ui.common.LocalWalkthroughRegistry
+import com.moneymanagement.app.ui.common.WalkthroughTargetId
+import com.moneymanagement.app.ui.common.WalkthroughTargetRegistry
+import com.moneymanagement.app.ui.common.WhatsNewDialog
+import com.moneymanagement.app.ui.common.findActivity
 import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.common.walkthroughTarget
 import com.moneymanagement.app.ui.dashboard.DashboardScreen
 import com.moneymanagement.app.ui.debts.DebtPayoffScreen
 import com.moneymanagement.app.ui.emergency.EmergencyFundScreen
@@ -114,9 +127,16 @@ fun AppRoot(
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     val hasCompletedOnboarding by AppSettings.hasCompletedOnboarding.collectAsStateWithLifecycle()
+    val exitBehavior by AppSettings.exitBehavior.collectAsStateWithLifecycle()
+    val walkthroughPending by AppSettings.walkthroughPending.collectAsStateWithLifecycle()
+    val shouldShowWhatsNew by AppSettings.shouldShowWhatsNew.collectAsStateWithLifecycle()
     val entitlementStatus by EntitlementManager.status.collectAsStateWithLifecycle()
     val billingNotice by EntitlementManager.billingNotice.collectAsStateWithLifecycle()
     var activePaywallFeature by remember { mutableStateOf<ProFeatureHighlight?>(null) }
+    var showExitConfirmDialog by remember { mutableStateOf(false) }
+    var lastBackPressMs by remember { mutableLongStateOf(0L) }
+    var walkthroughStepIndex by remember { mutableIntStateOf(0) }
+    val walkthroughRegistry = remember { WalkthroughTargetRegistry() }
 
     val txns by repository.transactions.collectAsStateWithLifecycle(initialValue = emptyList())
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -145,13 +165,32 @@ fun AppRoot(
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    val isTutorialRoute = currentRoute == "onboarding" || currentRoute == "tutorial_guide"
+    val isTutorialRoute = currentRoute == "tutorial_guide"
+    val isWalkthroughActive = hasCompletedOnboarding &&
+        walkthroughPending &&
+        currentRoute == "dashboard" &&
+        activePaywallFeature == null &&
+        !shouldShowWhatsNew
+    val activeWalkthroughTarget = if (isWalkthroughActive) {
+        DASHBOARD_WALKTHROUGH_STEPS.getOrNull(walkthroughStepIndex)?.targetId
+    } else {
+        null
+    }
     val useNavRail = LocalConfiguration.current.screenWidthDp >= 600
     val navigateToTopLevel: (String) -> Unit = { route ->
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    LaunchedEffect(walkthroughPending) {
+        if (walkthroughPending) {
+            walkthroughStepIndex = 0
+            if (hasCompletedOnboarding && currentRoute != null && currentRoute != "dashboard") {
+                navigateToTopLevel("dashboard")
+            }
         }
     }
 
@@ -191,250 +230,339 @@ fun AppRoot(
         }
     }
 
-    CompositionLocalProvider(
-        LocalPaywallLauncher provides { feature -> activePaywallFeature = feature }
-    ) {
-        Scaffold(
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (!isTutorialRoute && !useNavRail) {
-                    AppBottomBar(
-                        items = bottomNavItems,
-                        currentRoute = currentRoute,
-                        onNavigate = navigateToTopLevel,
-                    )
+    if (!hasCompletedOnboarding) {
+        OnboardingScreen(
+            isReplayMode = false,
+            onFrameworkConfirmed = { frameworkId ->
+                scope.launch {
+                    repository.seedStarterCategoriesForFramework(frameworkId)
                 }
             },
-        ) { innerPadding ->
-            Row(modifier = Modifier.fillMaxSize()) {
-                if (!isTutorialRoute && useNavRail) {
-                    AppNavRail(
-                        items = bottomNavItems,
-                        currentRoute = currentRoute,
-                        onNavigate = navigateToTopLevel,
-                    )
-                }
-                val reduceMotion = LocalReducedMotion.current
-                val topLevelRoutes = remember { bottomNavItems.map { it.route }.toSet() }
-                NavHost(
-                    navController = navController,
-                    startDestination = if (hasCompletedOnboarding) "dashboard" else "onboarding",
-                    modifier = if (!isTutorialRoute) {
-                        Modifier
-                            .weight(1f)
-                            .padding(innerPadding)
-                            .consumeWindowInsets(innerPadding)
-                            .let { base ->
-                                if (useNavRail) {
-                                    base.consumeWindowInsets(
-                                        WindowInsets.systemBars.only(WindowInsetsSides.Start)
-                                    )
-                                } else {
-                                    base
-                                }
-                            }
-                    } else {
-                        Modifier.fillMaxSize()
-                    },
-                    enterTransition = {
-                        when {
-                            reduceMotion -> EnterTransition.None
-                            targetState.destination.route in topLevelRoutes -> fadeIn(
-                                animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedDecelerate)
-                            ) + scaleIn(
-                                initialScale = 0.97f,
-                                animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedDecelerate),
-                            )
-                            else -> slideInHorizontally(
-                                initialOffsetX = { it / 5 },
-                                animationSpec = tween(AppMotion.MEDIUM_1, easing = AppMotion.EmphasizedDecelerate),
-                            ) + fadeIn(tween(AppMotion.SHORT_4))
-                        }
-                    },
-                    exitTransition = {
-                        when {
-                            reduceMotion -> ExitTransition.None
-                            targetState.destination.route in topLevelRoutes -> fadeOut(
-                                animationSpec = tween(AppMotion.SHORT_3, easing = AppMotion.EmphasizedAccelerate)
-                            )
-                            else -> slideOutHorizontally(
-                                targetOffsetX = { -it / 8 },
-                                animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedAccelerate),
-                            ) + fadeOut(tween(AppMotion.SHORT_3))
-                        }
-                    },
-                    popEnterTransition = {
-                        when {
-                            reduceMotion -> EnterTransition.None
-                            initialState.destination.route in topLevelRoutes && targetState.destination.route in topLevelRoutes -> fadeIn(
-                                animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedDecelerate)
-                            )
-                            else -> slideInHorizontally(
-                                initialOffsetX = { -it / 6 },
-                                animationSpec = tween(AppMotion.MEDIUM_1, easing = AppMotion.EmphasizedDecelerate),
-                            ) + fadeIn(tween(AppMotion.SHORT_4))
-                        }
-                    },
-                    popExitTransition = {
-                        when {
-                            reduceMotion -> ExitTransition.None
-                            initialState.destination.route in topLevelRoutes && targetState.destination.route in topLevelRoutes -> fadeOut(
-                                animationSpec = tween(AppMotion.SHORT_3, easing = AppMotion.EmphasizedAccelerate)
-                            )
-                            else -> slideOutHorizontally(
-                                targetOffsetX = { it / 4 },
-                                animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedAccelerate),
-                            ) + fadeOut(tween(AppMotion.SHORT_3))
-                        }
-                    },
-                ) {
-            composable("onboarding") {
-                OnboardingScreen(
-                    isReplayMode = false,
-                    onFrameworkConfirmed = { frameworkId ->
-                        scope.launch {
-                            repository.seedStarterCategoriesForFramework(frameworkId)
-                        }
-                    },
-                    onFinish = {
-                        navController.navigate("dashboard") {
-                            popUpTo("onboarding") { inclusive = true }
-                        }
-                    },
-                )
-            }
-            composable("tutorial_guide") {
-                OnboardingScreen(
-                    isReplayMode = true,
-                    onFinish = {
-                        navController.popBackStack()
-                    },
-                )
-            }
-            composable("dashboard") {
-                DashboardScreen(
-                    repository = repository,
-                    usageSummary = usageSummary,
-                    onSeeAllTransactions = {
-                        navController.navigate("transactions") {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onNavigateToSms = {
-                        navController.navigate("sms_inbox")
-                    },
-                    onNavigateToCards = {
-                        navController.navigate("cards")
-                    },
-                    onNavigateToCategories = {
-                        navController.navigate("categories")
-                    },
-                    onNavigateToAccounts = {
-                        navController.navigate("accounts")
-                    },
-                    onNavigateToEmergencyFund = {
-                        navController.navigate("emergency_fund")
-                    },
-                    onNavigateToDebtPayoff = {
-                        navController.navigate("debt_payoff")
-                    },
-                    onNavigateToFramework = {
-                        navController.navigate("budget_framework")
-                    },
-                    onNavigateToTutorial = {
-                        navController.navigate("tutorial_guide")
-                    },
-                    onCheckForUpdates = onCheckForUpdates,
-                )
-            }
-            composable("transactions") {
-                TransactionsScreen(
-                    repository = repository,
-                    onNavigateToSms = { navController.navigate("sms_inbox") },
-                )
-            }
-            composable("accounts") { AccountsScreen(repository = repository, onBack = { navController.popBackStack() }) }
-            composable("categories") {
-                CategoriesScreen(
-                    repository = repository,
-                    onBack = { navController.popBackStack() },
-                    onNavigateToFramework = { navController.navigate("budget_framework") },
-                )
-            }
-            composable("goals") {
-                SavingsGoalsScreen(
-                    repository = repository,
-                    onNavigateToEmergencyFund = { navController.navigate("emergency_fund") },
-                )
-            }
-            composable("recurring") { RecurringScreen(repository) }
-            composable("reports") {
-                ReportsScreen(
-                    repository = repository,
-                    onNavigateToFramework = { navController.navigate("budget_framework") },
-                )
-            }
-            composable("emergency_fund") {
-                EmergencyFundScreen(
-                    repository = repository,
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable("sms_inbox") {
-                SmsInboxScreen(
-                    repository = repository,
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable("cards") {
-                CreditCardsScreen(
-                    repository = repository,
-                    onBack = { navController.popBackStack() },
-                    onNavigateToDebtPayoff = { navController.navigate("debt_payoff") },
-                )
-            }
-            composable("debt_payoff") {
-                DebtPayoffScreen(
-                    repository = repository,
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable("budget_framework") {
-                FrameworkPlannerScreen(
-                    repository = repository,
-                    onBack = { navController.popBackStack() },
-                )
-            }
-        }
-            }
+            onFinish = { /* State flips to dashboard cleanly */ },
+        )
+        return
     }
 
-        val freeStatus = entitlementStatus as? EntitlementStatus.FreeTier
-        if (hasCompletedOnboarding && !isTutorialRoute && freeStatus?.expirySheetPending == true) {
-            TrialEndedDialog(
-                transactionCount = txns.size,
-                accountCount = accounts.size,
-                goalCount = goals.size,
-                clockTampered = freeStatus.clockTampered,
-                usageSummary = usageSummary,
-                onUnlockClick = {
-                    EntitlementManager.markExpirySheetShown()
-                    activePaywallFeature = ProFeatureHighlight.GENERAL
-                },
-                onContinueFree = {
-                    EntitlementManager.markExpirySheetShown()
-                },
-            )
-        }
+    val freeStatus = entitlementStatus as? EntitlementStatus.FreeTier
+    val isExpirySheetVisible = freeStatus?.expirySheetPending == true
+    val shouldInterceptHomeBack = currentRoute == "dashboard" &&
+        activePaywallFeature == null &&
+        !isWalkthroughActive &&
+        !shouldShowWhatsNew &&
+        !isExpirySheetVisible &&
+        exitBehavior != ExitBehavior.INSTANT_EXIT
 
-        activePaywallFeature?.let { feature ->
-            PaywallBottomSheet(
-                feature = feature,
-                usageSummary = usageSummary,
-                onDismiss = { activePaywallFeature = null },
-            )
+    BackHandler(enabled = shouldInterceptHomeBack) {
+        when (exitBehavior) {
+            ExitBehavior.CONFIRM_DIALOG -> showExitConfirmDialog = true
+            ExitBehavior.DOUBLE_BACK -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMs <= 2000L) {
+                    context.findActivity()?.finish()
+                } else {
+                    lastBackPressMs = now
+                    val localized = LocaleHelper.localizedContext(context)
+                    Toast.makeText(
+                        localized,
+                        localized.getString(R.string.exit_double_back_toast),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            ExitBehavior.INSTANT_EXIT -> Unit
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalPaywallLauncher provides { feature -> activePaywallFeature = feature },
+        LocalWalkthroughRegistry provides walkthroughRegistry,
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                bottomBar = {
+                    if (!isTutorialRoute && !useNavRail) {
+                        AppBottomBar(
+                            items = bottomNavItems,
+                            currentRoute = currentRoute,
+                            onNavigate = navigateToTopLevel,
+                            modifier = Modifier.walkthroughTarget(
+                                WalkthroughTargetId.NAVIGATION_BAR,
+                                walkthroughRegistry,
+                            ),
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (!isTutorialRoute && useNavRail) {
+                        AppNavRail(
+                            items = bottomNavItems,
+                            currentRoute = currentRoute,
+                            onNavigate = navigateToTopLevel,
+                            modifier = Modifier.walkthroughTarget(
+                                WalkthroughTargetId.NAVIGATION_BAR,
+                                walkthroughRegistry,
+                            ),
+                        )
+                    }
+                    val reduceMotion = LocalReducedMotion.current
+                    val topLevelRoutes = remember { bottomNavItems.map { it.route }.toSet() }
+                    NavHost(
+                        navController = navController,
+                        startDestination = "dashboard",
+                        modifier = if (!isTutorialRoute) {
+                            Modifier
+                                .weight(1f)
+                                .padding(innerPadding)
+                                .consumeWindowInsets(innerPadding)
+                                .let { base ->
+                                    if (useNavRail) {
+                                        base.consumeWindowInsets(
+                                            WindowInsets.systemBars.only(WindowInsetsSides.Start)
+                                        )
+                                    } else {
+                                        base
+                                    }
+                                }
+                        } else {
+                            Modifier.fillMaxSize()
+                        },
+                        enterTransition = {
+                            when {
+                                reduceMotion -> EnterTransition.None
+                                targetState.destination.route in topLevelRoutes -> fadeIn(
+                                    animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedDecelerate)
+                                ) + scaleIn(
+                                    initialScale = 0.97f,
+                                    animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedDecelerate),
+                                )
+                                else -> slideInHorizontally(
+                                    initialOffsetX = { it / 5 },
+                                    animationSpec = tween(AppMotion.MEDIUM_1, easing = AppMotion.EmphasizedDecelerate),
+                                ) + fadeIn(tween(AppMotion.SHORT_4))
+                            }
+                        },
+                        exitTransition = {
+                            when {
+                                reduceMotion -> ExitTransition.None
+                                targetState.destination.route in topLevelRoutes -> fadeOut(
+                                    animationSpec = tween(AppMotion.SHORT_3, easing = AppMotion.EmphasizedAccelerate)
+                                )
+                                else -> slideOutHorizontally(
+                                    targetOffsetX = { -it / 8 },
+                                    animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedAccelerate),
+                                ) + fadeOut(tween(AppMotion.SHORT_3))
+                            }
+                        },
+                        popEnterTransition = {
+                            when {
+                                reduceMotion -> EnterTransition.None
+                                initialState.destination.route in topLevelRoutes && targetState.destination.route in topLevelRoutes -> fadeIn(
+                                    animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedDecelerate)
+                                )
+                                else -> slideInHorizontally(
+                                    initialOffsetX = { -it / 6 },
+                                    animationSpec = tween(AppMotion.MEDIUM_1, easing = AppMotion.EmphasizedDecelerate),
+                                ) + fadeIn(tween(AppMotion.SHORT_4))
+                            }
+                        },
+                        popExitTransition = {
+                            when {
+                                reduceMotion -> ExitTransition.None
+                                initialState.destination.route in topLevelRoutes && targetState.destination.route in topLevelRoutes -> fadeOut(
+                                    animationSpec = tween(AppMotion.SHORT_3, easing = AppMotion.EmphasizedAccelerate)
+                                )
+                                else -> slideOutHorizontally(
+                                    targetOffsetX = { it / 4 },
+                                    animationSpec = tween(AppMotion.SHORT_4, easing = AppMotion.EmphasizedAccelerate),
+                                ) + fadeOut(tween(AppMotion.SHORT_3))
+                            }
+                        },
+                    ) {
+                        composable("tutorial_guide") {
+                            OnboardingScreen(
+                                isReplayMode = true,
+                                onFinish = {
+                                    navController.popBackStack()
+                                },
+                            )
+                        }
+                        composable("dashboard") {
+                            DashboardScreen(
+                                repository = repository,
+                                usageSummary = usageSummary,
+                                activeWalkthroughTarget = activeWalkthroughTarget,
+                                onSeeAllTransactions = {
+                                    navController.navigate("transactions") {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onNavigateToSms = {
+                                    navController.navigate("sms_inbox")
+                                },
+                                onNavigateToCards = {
+                                    navController.navigate("cards")
+                                },
+                                onNavigateToCategories = {
+                                    navController.navigate("categories")
+                                },
+                                onNavigateToAccounts = {
+                                    navController.navigate("accounts")
+                                },
+                                onNavigateToEmergencyFund = {
+                                    navController.navigate("emergency_fund")
+                                },
+                                onNavigateToDebtPayoff = {
+                                    navController.navigate("debt_payoff")
+                                },
+                                onNavigateToFramework = {
+                                    navController.navigate("budget_framework")
+                                },
+                                onNavigateToTutorial = {
+                                    navController.navigate("tutorial_guide")
+                                },
+                                onCheckForUpdates = onCheckForUpdates,
+                            )
+                        }
+                        composable("transactions") {
+                            TransactionsScreen(
+                                repository = repository,
+                                onNavigateToSms = { navController.navigate("sms_inbox") },
+                            )
+                        }
+                        composable("accounts") {
+                            AccountsScreen(
+                                repository = repository,
+                                onBack = { navController.popBackStack() },
+                                onNavigateToCards = { navController.navigate("cards") },
+                            )
+                        }
+                        composable("categories") {
+                            CategoriesScreen(
+                                repository = repository,
+                                onBack = { navController.popBackStack() },
+                                onNavigateToFramework = { navController.navigate("budget_framework") },
+                            )
+                        }
+                        composable("goals") {
+                            SavingsGoalsScreen(
+                                repository = repository,
+                                onNavigateToEmergencyFund = { navController.navigate("emergency_fund") },
+                            )
+                        }
+                        composable("recurring") {
+                            RecurringScreen(
+                                repository = repository,
+                                onNavigateToCards = { navController.navigate("cards") },
+                            )
+                        }
+                        composable("reports") {
+                            ReportsScreen(
+                                repository = repository,
+                                onNavigateToFramework = { navController.navigate("budget_framework") },
+                            )
+                        }
+                        composable("emergency_fund") {
+                            EmergencyFundScreen(
+                                repository = repository,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable("sms_inbox") {
+                            SmsInboxScreen(
+                                repository = repository,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable("cards") {
+                            CreditCardsScreen(
+                                repository = repository,
+                                onBack = { navController.popBackStack() },
+                                onNavigateToDebtPayoff = { navController.navigate("debt_payoff") },
+                            )
+                        }
+                        composable("debt_payoff") {
+                            DebtPayoffScreen(
+                                repository = repository,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable("budget_framework") {
+                            FrameworkPlannerScreen(
+                                repository = repository,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isWalkthroughActive) {
+                InteractiveWalkthroughOverlay(
+                    steps = DASHBOARD_WALKTHROUGH_STEPS,
+                    currentIndex = walkthroughStepIndex,
+                    registry = walkthroughRegistry,
+                    onStepBack = { walkthroughStepIndex = (walkthroughStepIndex - 1).coerceAtLeast(0) },
+                    onStepNext = {
+                        if (walkthroughStepIndex < DASHBOARD_WALKTHROUGH_STEPS.lastIndex) {
+                            walkthroughStepIndex += 1
+                        }
+                    },
+                    onSkip = { AppSettings.skipAllWalkthrough() },
+                    onFinish = { AppSettings.completeDashboardWalkthrough() },
+                )
+            }
+
+            if (showExitConfirmDialog) {
+                ExitConfirmationDialog(
+                    onConfirmExit = { dontAskAgain ->
+                        if (dontAskAgain) {
+                            AppSettings.setExitBehavior(ExitBehavior.INSTANT_EXIT)
+                        }
+                        showExitConfirmDialog = false
+                        context.findActivity()?.finish()
+                    },
+                    onStay = { showExitConfirmDialog = false },
+                )
+            }
+
+            if (!isTutorialRoute && shouldShowWhatsNew && !isWalkthroughActive) {
+                WhatsNewDialog(
+                    onTakeTour = {
+                        AppSettings.markWhatsNewSeen()
+                        AppSettings.resetWalkthroughForReplay()
+                    },
+                    onDismiss = { AppSettings.markWhatsNewSeen() },
+                )
+            }
+
+            if (!isTutorialRoute && freeStatus?.expirySheetPending == true) {
+                TrialEndedDialog(
+                    transactionCount = txns.size,
+                    accountCount = accounts.size,
+                    goalCount = goals.size,
+                    clockTampered = freeStatus.clockTampered,
+                    usageSummary = usageSummary,
+                    onUnlockClick = {
+                        EntitlementManager.markExpirySheetShown()
+                        activePaywallFeature = ProFeatureHighlight.GENERAL
+                    },
+                    onContinueFree = {
+                        EntitlementManager.markExpirySheetShown()
+                    },
+                )
+            }
+
+            activePaywallFeature?.let { feature ->
+                PaywallBottomSheet(
+                    feature = feature,
+                    usageSummary = usageSummary,
+                    onDismiss = { activePaywallFeature = null },
+                )
+            }
         }
     }
 }
@@ -448,8 +576,9 @@ private fun AppBottomBar(
     items: List<BottomNavItem>,
     currentRoute: String?,
     onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column {
+    Column(modifier = modifier) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         NavigationBar(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -499,8 +628,9 @@ private fun AppNavRail(
     items: List<BottomNavItem>,
     currentRoute: String?,
     onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(modifier = Modifier.fillMaxHeight()) {
+    Row(modifier = modifier.fillMaxHeight()) {
         NavigationRail(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.width(84.dp),

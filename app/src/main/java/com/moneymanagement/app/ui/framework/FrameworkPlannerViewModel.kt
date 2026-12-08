@@ -16,10 +16,13 @@ import com.moneymanagement.app.data.RecurringTransaction
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.settings.AppSettings
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -174,7 +177,10 @@ class FrameworkPlannerViewModel(private val repository: MoneyRepository) : ViewM
             countUnspentAsWealthBucket = settings.countUnspentAsWealth,
             isFrameworkConfigured = settings.isConfigured,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FrameworkPlannerUiState())
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FrameworkPlannerUiState())
 
     fun changeMonth(delta: Int) {
         var m = _viewMonth.value + delta

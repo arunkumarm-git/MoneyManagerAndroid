@@ -202,4 +202,33 @@ class TransactionsFilterTest {
         )
         assertEquals(listOf(2L), searchedByTag.map { it.txn.id })
     }
+
+    @Test
+    fun applyTransactionFiltersShowsCardPaymentInAllAndHidesFromExpenseOnly() {
+        val cardPaymentRow = TransactionRow(
+            txn = Transaction(
+                id = 99L,
+                accountId = 1L,
+                toAccountId = null,
+                categoryId = null,
+                creditCardId = 5L,
+                type = Transaction.TYPE_CARD_PAYMENT,
+                amount = 10_000.0,
+                note = "Card Bill",
+                txnDate = "2026-12-10",
+                createdAt = "2026-12-10T10:00:00",
+            ),
+            categoryName = null,
+            accountName = "Bank",
+            toAccountName = null,
+            creditCardName = "HDFC",
+        )
+        val combined = sampleRows + cardPaymentRow
+
+        val allFiltered = applyTransactionFilters(combined, TransactionFilterOptions(typeFilter = "All"))
+        assertTrue(allFiltered.any { it.txn.id == 99L })
+
+        val expenseOnly = applyTransactionFilters(combined, TransactionFilterOptions(typeFilter = "Expense"))
+        assertFalse(expenseOnly.any { it.txn.id == 99L })
+    }
 }

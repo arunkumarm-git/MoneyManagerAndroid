@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -41,14 +42,19 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Sync
@@ -101,10 +107,15 @@ import com.moneymanagement.app.data.backup.CsvHelper
 import com.moneymanagement.app.review.InAppReviewManager
 import com.moneymanagement.app.security.BiometricAuthManager
 import com.moneymanagement.app.settings.AppLanguage
+import com.moneymanagement.app.settings.AppLinks
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.settings.ExitBehavior
 import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.common.ClickSound
 import com.moneymanagement.app.ui.common.EditSheet
+import com.moneymanagement.app.ui.common.FeedbackSurveyDialog
+import com.moneymanagement.app.ui.common.ShareAppDialog
+import com.moneymanagement.app.ui.common.WhatsNewDialog
 import com.moneymanagement.app.ui.common.findActivity
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.soundClick
@@ -125,6 +136,7 @@ fun SettingsSheet(
     repository: MoneyRepository,
     onDismiss: () -> Unit,
     onNavigateToAccounts: (() -> Unit)? = null,
+    onNavigateToCards: (() -> Unit)? = null,
     onNavigateToCategories: (() -> Unit)? = null,
     onNavigateToFramework: (() -> Unit)? = null,
     onNavigateToTutorial: (() -> Unit)? = null,
@@ -139,6 +151,7 @@ fun SettingsSheet(
     val appLanguage by AppSettings.appLanguage.collectAsStateWithLifecycle()
     val biometricEnabled by AppSettings.biometricLockEnabled.collectAsStateWithLifecycle()
     val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
+    val exitBehavior by AppSettings.exitBehavior.collectAsStateWithLifecycle()
     val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val annualOffer by EntitlementManager.annualOffer.collectAsStateWithLifecycle()
     val lifetimeOffer by EntitlementManager.lifetimeOffer.collectAsStateWithLifecycle()
@@ -154,6 +167,10 @@ fun SettingsSheet(
     var pendingCsvPreview by remember { mutableStateOf<CsvHelper.CsvImportPreview?>(null) }
     var fileSizeError by remember { mutableStateOf<String?>(null) }
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var showShareDialog by remember { mutableStateOf(false) }
+    var showFeedbackDialog by remember { mutableStateOf(false) }
+    var showPrivacySheet by remember { mutableStateOf(false) }
+    var showWhatsNewDialog by remember { mutableStateOf(false) }
 
 
     // Export CSV Launcher
@@ -501,6 +518,38 @@ fun SettingsSheet(
                 }
             }
 
+            // Back Button Exit Behavior
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
+                    Column {
+                        Text(stringResource(R.string.settings_exit_behavior_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.settings_exit_behavior_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(
+                        ExitBehavior.CONFIRM_DIALOG to R.string.settings_exit_confirm,
+                        ExitBehavior.DOUBLE_BACK to R.string.settings_exit_double,
+                        ExitBehavior.INSTANT_EXIT to R.string.settings_exit_instant,
+                    ).forEach { (mode, labelRes) ->
+                        FilterChip(
+                            selected = exitBehavior == mode,
+                            onClick = soundClick { AppSettings.setExitBehavior(mode) },
+                            label = { Text(stringResource(labelRes), maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
+            }
+
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // --- Section: Security & Privacy ---
@@ -553,6 +602,49 @@ fun SettingsSheet(
                     checked = privacyMode,
                     onCheckedChange = { checked -> AppSettings.setPrivacyModeEnabled(checked) },
                 )
+            }
+
+            // Offline Privacy & Data Security Guarantee Card
+            ElevatedCard(
+                onClick = soundClick { showPrivacySheet = true },
+                shape = MaterialTheme.shapes.medium,
+                colors = androidx.compose.material3.CardDefaults.elevatedCardColors(
+                    containerColor = IncomeGreen.copy(alpha = 0.12f),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Shield,
+                        contentDescription = null,
+                        tint = IncomeGreen,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_privacy_promise_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_privacy_promise_sub),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_view_btn),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -859,6 +951,23 @@ fun SettingsSheet(
                 }
             }
 
+            if (onNavigateToCards != null) {
+                FilledTonalButton(
+                    onClick = soundClick {
+                        onNavigateToCards.invoke()
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        Icons.Filled.CreditCard,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                    Text(stringResource(R.string.settings_manage_cards))
+                }
+            }
+
             FilledTonalButton(
                 onClick = soundClick {
                     onNavigateToCategories?.invoke()
@@ -1024,17 +1133,15 @@ fun SettingsSheet(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f),
                     ) {
                         Box(
                             modifier = Modifier
@@ -1050,7 +1157,7 @@ fun SettingsSheet(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 stringResource(R.string.settings_tour_title),
                                 style = MaterialTheme.typography.bodyLarge,
@@ -1064,15 +1171,58 @@ fun SettingsSheet(
                         }
                     }
 
-                    FilledTonalButton(
-                        onClick = soundClick {
-                            onDismiss()
-                            onNavigateToTutorial?.invoke()
-                        },
-                        shape = MaterialTheme.shapes.small,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(stringResource(R.string.settings_view_btn))
+                        FilledTonalButton(
+                            onClick = soundClick {
+                                AppSettings.resetWalkthroughForReplay()
+                                onDismiss()
+                            },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(stringResource(R.string.settings_guided_tour_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = soundClick {
+                                onDismiss()
+                                onNavigateToTutorial?.invoke()
+                            },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(stringResource(R.string.settings_overview_slides_btn), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = soundClick { showFeedbackDialog = true },
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Filled.Feedback, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.settings_feedback_btn), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+
+                OutlinedButton(
+                    onClick = soundClick { InAppReviewManager.openExternalUrl(context, AppLinks.COMMUNITY_REDDIT_URL) },
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Filled.Forum, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.settings_community_btn), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
 
@@ -1107,6 +1257,20 @@ fun SettingsSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+
+                Button(
+                    onClick = soundClick { showShareDialog = true },
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.settings_share_app_btn), fontWeight = FontWeight.Bold)
                 }
 
                 Row(
@@ -1148,6 +1312,20 @@ fun SettingsSheet(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.settings_update), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
+                }
+
+                OutlinedButton(
+                    onClick = soundClick { showWhatsNewDialog = true },
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.NewReleases,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.settings_whats_new_btn))
                 }
             }
 
@@ -1457,6 +1635,29 @@ fun SettingsSheet(
                     Text(stringResource(R.string.action_cancel))
                 }
             }
+        )
+    }
+
+    if (showShareDialog) {
+        ShareAppDialog(onDismiss = { showShareDialog = false })
+    }
+
+    if (showFeedbackDialog) {
+        FeedbackSurveyDialog(onDismiss = { showFeedbackDialog = false })
+    }
+
+    if (showPrivacySheet) {
+        PrivacyPromiseSheet(onDismiss = { showPrivacySheet = false })
+    }
+
+    if (showWhatsNewDialog) {
+        WhatsNewDialog(
+            onTakeTour = {
+                showWhatsNewDialog = false
+                AppSettings.resetWalkthroughForReplay()
+                onDismiss()
+            },
+            onDismiss = { showWhatsNewDialog = false },
         )
     }
 }

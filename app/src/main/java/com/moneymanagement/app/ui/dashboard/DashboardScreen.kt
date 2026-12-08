@@ -27,11 +27,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -89,6 +91,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,6 +108,7 @@ import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.ProUsageSummary
 import com.moneymanagement.app.data.SafeToSpendStatus
+import com.moneymanagement.app.data.Transaction
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.review.InAppReviewManager
 import com.moneymanagement.app.settings.AppSettings
@@ -114,10 +118,15 @@ import com.moneymanagement.app.ui.common.CategoryAvatar
 import com.moneymanagement.app.ui.common.DashboardSkeleton
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
+import com.moneymanagement.app.ui.common.InfoHelpDialog
+import com.moneymanagement.app.ui.common.InfoHelpIconButton
+import com.moneymanagement.app.ui.common.LocalWalkthroughRegistry
 import com.moneymanagement.app.ui.common.ReviewPromptDialog
 import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.ui.common.TransactionTagBadgesRow
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
+import com.moneymanagement.app.ui.common.WalkthroughTargetId
+import com.moneymanagement.app.ui.common.WalkthroughTargetRegistry
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
@@ -131,6 +140,7 @@ import com.moneymanagement.app.ui.common.parseHexColor
 import com.moneymanagement.app.ui.common.findActivity
 import com.moneymanagement.app.ui.common.signedAmountText
 import com.moneymanagement.app.ui.common.soundClick
+import com.moneymanagement.app.ui.common.walkthroughTarget
 import com.moneymanagement.app.ui.theme.AppMotion
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
@@ -150,6 +160,7 @@ import kotlinx.coroutines.launch
 fun DashboardScreen(
     repository: MoneyRepository,
     usageSummary: ProUsageSummary = ProUsageSummary(),
+    activeWalkthroughTarget: WalkthroughTargetId? = null,
     onSeeAllTransactions: () -> Unit = {},
     onNavigateToSms: () -> Unit = {},
     onNavigateToAccounts: () -> Unit = {},
@@ -256,6 +267,7 @@ fun DashboardScreen(
         upcomingBills = upcomingBills,
         entitlement = entitlement,
         usageSummary = usageSummary,
+        activeWalkthroughTarget = activeWalkthroughTarget,
         isQuickScanning = isQuickScanning,
         onQuickAddTransaction = { pendingType = it },
         onEditRecentTransaction = { editingRecentTxnId = it.txn.id },
@@ -280,6 +292,7 @@ fun DashboardScreen(
             initialType = presetType,
             frameworkSnapshot = state.frameworkSnapshot,
             availableTags = state.availableTags,
+            recurringTransactions = state.recurringTransactions,
             onDismiss = { pendingType = null },
             onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags ->
                 viewModel.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags, notifyContext = context)
@@ -288,6 +301,9 @@ fun DashboardScreen(
                     showReviewDialog = true
                     AppSettings.recordReviewPromptShown()
                 }
+            },
+            onSaveRecurring = { draft ->
+                viewModel.addRecurringSchedule(draft, notifyContext = context)
             },
         )
     }
@@ -303,6 +319,7 @@ fun DashboardScreen(
             initial = row,
             frameworkSnapshot = state.frameworkSnapshot,
             availableTags = state.availableTags,
+            recurringTransactions = state.recurringTransactions,
             onDismiss = { editingRecentTxnId = null },
             onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags ->
                 viewModel.updateTransaction(row.txn.id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags, notifyContext = context)
@@ -335,6 +352,7 @@ fun DashboardScreen(
             repository = repository,
             onDismiss = { showSettings = false },
             onNavigateToAccounts = onNavigateToAccounts,
+            onNavigateToCards = onNavigateToCards,
             onNavigateToCategories = onNavigateToCategories,
             onNavigateToFramework = onNavigateToFramework,
             onNavigateToTutorial = onNavigateToTutorial,
@@ -351,6 +369,7 @@ private fun DashboardContent(
     upcomingBills: List<CreditCard>,
     entitlement: EntitlementStatus,
     usageSummary: ProUsageSummary,
+    activeWalkthroughTarget: WalkthroughTargetId?,
     isQuickScanning: Boolean,
     onQuickAddTransaction: (String) -> Unit,
     onEditRecentTransaction: (TransactionRow) -> Unit,
@@ -366,6 +385,37 @@ private fun DashboardContent(
     onNavigateToFramework: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val walkthroughRegistry = LocalWalkthroughRegistry.current
+    val listState = rememberLazyListState()
+    val reduceMotion = LocalReducedMotion.current
+
+    val activeTrial = entitlement as? EntitlementStatus.TrialActive
+    val endingTrial = activeTrial?.takeIf { it.isEndingSoon }
+    val hasCardAlerts = state.creditCards.any { it.creditLimit > 0.0 && it.currentBalance > it.creditLimit } || upcomingBills.isNotEmpty()
+    val hasScanCard = pendingSmsCount == 0 && !hasCardAlerts && endingTrial == null
+
+    LaunchedEffect(activeWalkthroughTarget, state.isLoading) {
+        if (state.isLoading || activeWalkthroughTarget == null) return@LaunchedEffect
+        val targetIndex = when (activeWalkthroughTarget) {
+            WalkthroughTargetId.BALANCE_PRIVACY -> 0
+            WalkthroughTargetId.SAFE_TO_SPEND -> if (state.frameworkSnapshot != null) 1 else null
+            WalkthroughTargetId.WEALTH_TOOLS -> {
+                var idx = 1
+                if (state.frameworkSnapshot != null) idx++
+                if (pendingSmsCount > 0) idx++
+                if (hasCardAlerts) idx++
+                if (endingTrial != null) idx++
+                if (hasScanCard) idx++
+                idx
+            }
+            WalkthroughTargetId.ADD_TRANSACTION_FAB,
+            WalkthroughTargetId.NAVIGATION_BAR -> null
+        }
+        if (targetIndex != null) {
+            if (reduceMotion) listState.scrollToItem(targetIndex)
+            else listState.animateScrollToItem(targetIndex)
+        }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -427,6 +477,10 @@ private fun DashboardContent(
                 text = { Text(stringResource(R.string.action_add), fontWeight = FontWeight.SemiBold) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.walkthroughTarget(
+                    WalkthroughTargetId.ADD_TRANSACTION_FAB,
+                    walkthroughRegistry,
+                ),
             )
         },
     ) { innerPadding ->
@@ -444,13 +498,14 @@ private fun DashboardContent(
                 )
             } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 840.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 92.dp),
             ) {
-                item {
+                item(key = "summary_card") {
                     SummaryCard(
                         totalBalance = state.totalBalance,
                         income = state.monthIncome,
@@ -458,27 +513,27 @@ private fun DashboardContent(
                         netSavings = state.monthNetSavings,
                         isDeficit = state.isMonthDeficit,
                         onOpenAccounts = onNavigateToAccounts,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .walkthroughTarget(WalkthroughTargetId.BALANCE_PRIVACY, walkthroughRegistry),
                     )
                 }
 
                 state.frameworkSnapshot?.let { snapshot ->
-                    item {
+                    item(key = "safe_to_spend") {
                         SafeToSpendDashboardCard(
                             snapshot = snapshot,
                             isFrameworkConfigured = state.isFrameworkConfigured,
                             onClick = soundClick(onNavigateToFramework),
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .walkthroughTarget(WalkthroughTargetId.SAFE_TO_SPEND, walkthroughRegistry),
                         )
                     }
                 }
 
-                val activeTrial = entitlement as? EntitlementStatus.TrialActive
-                val isTrialEnding = activeTrial != null && activeTrial.isEndingSoon
-                val hasCardAlerts = state.creditCards.any { it.creditLimit > 0.0 && it.currentBalance > it.creditLimit } || upcomingBills.isNotEmpty()
-
                 if (pendingSmsCount > 0) {
-                    item {
+                    item(key = "pending_sms") {
                         PendingSmsBanner(
                             count = pendingSmsCount,
                             onClick = soundClick(onNavigateToSms),
@@ -488,7 +543,7 @@ private fun DashboardContent(
                 }
 
                 if (hasCardAlerts) {
-                    item {
+                    item(key = "card_alerts") {
                         CreditCardAlertBanner(
                             allCards = state.creditCards,
                             bills = upcomingBills,
@@ -498,10 +553,10 @@ private fun DashboardContent(
                     }
                 }
 
-                if (isTrialEnding && activeTrial != null) {
-                    item {
+                if (endingTrial != null) {
+                    item(key = "trial_ending") {
                         TrialCountdownBanner(
-                            daysLeft = activeTrial.daysLeft,
+                            daysLeft = endingTrial.daysLeft,
                             usageSummary = usageSummary,
                             onUpgradeClick = { onOpenPaywall(ProFeatureHighlight.GENERAL) },
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -509,8 +564,8 @@ private fun DashboardContent(
                     }
                 }
 
-                if (pendingSmsCount == 0 && !hasCardAlerts && !isTrialEnding) {
-                    item {
+                if (hasScanCard) {
+                    item(key = "scan_sms_quick") {
                         ScanSmsQuickCard(
                             isScanning = isQuickScanning,
                             isProUnlocked = entitlement.hasProAccess,
@@ -521,13 +576,15 @@ private fun DashboardContent(
                     }
                 }
 
-                item {
+                item(key = "quick_tools") {
                     QuickToolsRow(
                         onIncome = { onQuickAddTransaction("income") },
                         onSafetyNet = onNavigateToEmergencyFund,
                         onDebtPayoff = onNavigateToDebtPayoff,
                         onCards = onNavigateToCards,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .walkthroughTarget(WalkthroughTargetId.WEALTH_TOOLS, walkthroughRegistry),
                     )
                 }
 
@@ -579,7 +636,13 @@ private fun DashboardContent(
                     items(state.recentTransactions, key = { "txn-${it.txn.id}" }) { row ->
                         RecentTransactionRow(
                             row = row,
-                            onClick = soundClick { onEditRecentTransaction(row) },
+                            onClick = soundClick {
+                                if (!row.txn.isCardBillSettlement) {
+                                    onEditRecentTransaction(row)
+                                } else {
+                                    onNavigateToCards()
+                                }
+                            },
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
                                 .animateItemPlacement(),
@@ -787,6 +850,7 @@ private fun SafeToSpendDashboardCard(
 ) {
     val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
     val sts = snapshot.safeToSpend
+    var showHelpDialog by remember { mutableStateOf(false) }
 
     val (badgeLabelRes, badgeColor) = when (sts.status) {
         SafeToSpendStatus.COMFORTABLE -> R.string.dashboard_status_on_pace to IncomeGreen
@@ -814,7 +878,7 @@ private fun SafeToSpendDashboardCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
@@ -831,16 +895,33 @@ private fun SafeToSpendDashboardCard(
                     ) {
                         Text(text = "🧭", fontSize = 18.sp)
                     }
-                    Column {
-                        Text(
-                            text = stringResource(R.string.dashboard_safe_to_spend_today),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.dashboard_safe_to_spend_today),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            InfoHelpIconButton(
+                                contentDescription = stringResource(R.string.help_safe_to_spend_cd),
+                                onClick = { showHelpDialog = true },
+                                modifier = Modifier.requiredSize(30.dp),
+                                iconSize = 17.dp,
+                            )
+                        }
                         Text(
                             text = localizedFrameworkName(snapshot.framework),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -861,23 +942,33 @@ private fun SafeToSpendDashboardCard(
             }
 
             if (sts.status == SafeToSpendStatus.NO_INCOME_BASELINE) {
-                Text(
-                    text = stringResource(R.string.dashboard_safe_no_income_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.dashboard_safe_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.fw_no_income_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.fw_set_income_cta),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (privacyMode) {
                                 stringResource(R.string.dashboard_daily_rate_masked, AppSettings.currencySymbol.value)
@@ -901,6 +992,7 @@ private fun SafeToSpendDashboardCard(
                         text = stringResource(R.string.dashboard_left_days, formatMoneyWithSymbol(sts.effectiveMonthlySafeToSpend, 0, privacyMode), sts.daysRemainingInMonth),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.End,
                         color = if (sts.effectiveMonthlySafeToSpend < 0.0) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -958,34 +1050,58 @@ private fun SafeToSpendDashboardCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(
-                        when {
-                            !isFrameworkConfigured -> R.string.dashboard_fw_switch_hint
-                            sts.isLiquidityConstrained -> R.string.dashboard_fw_liquidity_hint
-                            else -> R.string.dashboard_fw_inspect_hint
-                        }
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(if (isFrameworkConfigured) R.string.dashboard_explore_cta else R.string.dashboard_choose_cta),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+            if (sts.status != SafeToSpendStatus.NO_INCOME_BASELINE) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (sts.isLiquidityConstrained) {
+                        Text(
+                            text = stringResource(R.string.dashboard_fw_liquidity_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberWarning,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(if (isFrameworkConfigured) R.string.dashboard_explore_cta else R.string.dashboard_choose_cta),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
+    }
+
+    if (showHelpDialog) {
+        val primaryMsg = stringResource(
+            if (sts.status == SafeToSpendStatus.NO_INCOME_BASELINE) {
+                R.string.dashboard_safe_no_income_desc
+            } else {
+                R.string.dashboard_safe_desc
+            }
+        )
+        val noteMsg = stringResource(
+            when {
+                !isFrameworkConfigured -> R.string.dashboard_fw_switch_hint
+                sts.isLiquidityConstrained -> R.string.dashboard_fw_liquidity_hint
+                else -> R.string.dashboard_fw_inspect_hint
+            }
+        )
+        InfoHelpDialog(
+            title = stringResource(R.string.dashboard_safe_to_spend_today),
+            message = primaryMsg,
+            secondaryNote = noteMsg,
+            onDismiss = { showHelpDialog = false },
+        )
     }
 }
 
@@ -1309,8 +1425,11 @@ private fun RecentTransactionRow(
     modifier: Modifier = Modifier,
 ) {
     val txn = row.txn
-    val label = row.categoryName?.let { localizedCategoryName(it) }
-        ?: stringResource(if (txn.type == "transfer") R.string.type_transfer else R.string.common_uncategorized)
+    val label = when {
+        txn.type == Transaction.TYPE_CARD_PAYMENT -> stringResource(R.string.type_card_payment)
+        else -> row.categoryName?.let { localizedCategoryName(it) }
+            ?: stringResource(if (txn.type == "transfer") R.string.type_transfer else R.string.common_uncategorized)
+    }
     val accentColor = when (txn.type) {
         "income" -> IncomeGreen
         "expense" -> ExpenseRed
@@ -1349,8 +1468,14 @@ private fun RecentTransactionRow(
                 Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     val accDisplay = row.accountName?.let { localizedAccountName(it) } ?: ""
+                    val sourceSummary = when {
+                        txn.type == Transaction.TYPE_CARD_PAYMENT && row.creditCardName != null ->
+                            "${localizedRelativeDateLabel(txn.txnDate)} · ${stringResource(R.string.txn_card_payment_subtitle, accDisplay, row.creditCardName)}"
+                        row.creditCardName != null -> "${localizedRelativeDateLabel(txn.txnDate)} · ${row.creditCardName}"
+                        else -> "${localizedRelativeDateLabel(txn.txnDate)} · $accDisplay"
+                    }
                     Text(
-                        "${localizedRelativeDateLabel(txn.txnDate)} · $accDisplay",
+                        sourceSummary,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

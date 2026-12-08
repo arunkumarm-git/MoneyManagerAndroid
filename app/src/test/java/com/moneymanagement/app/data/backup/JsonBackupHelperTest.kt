@@ -86,6 +86,28 @@ class JsonBackupHelperTest {
                 isActive = true,
                 createdAt = "2026-12-01T10:00:00",
             ),
+            RecurringTransaction(
+                id = 5L,
+                accountId = null,
+                toAccountId = null,
+                creditCardId = 7L,
+                categoryId = 2L,
+                type = "expense",
+                amount = 4_250.0,
+                frequency = "monthly",
+                scheduleKind = RecurringTransaction.SCHEDULE_KIND_EMI,
+                totalInstallments = 12,
+                completedInstallments = 4,
+                principalAmount = 48_000.0,
+                interestRateApr = 12.0,
+                startDate = "2026-08-15",
+                nextDueDate = "2026-12-15",
+                note = "Laptop EMI",
+                autoApply = true,
+                isActive = true,
+                blocksCardLimit = true,
+                createdAt = "2026-08-15T10:00:00",
+            ),
         )
         val goals = listOf(
             SavingsGoal(
@@ -133,7 +155,21 @@ class JsonBackupHelperTest {
 
         assertEquals(1, parsed.debts.size)
         assertEquals(7L, parsed.debts[0].linkedCreditCardId)
-        assertEquals(1, parsed.recurringTransactions.size)
+        assertEquals(2, parsed.recurringTransactions.size)
+        val restoredStandard = parsed.recurringTransactions[0]
+        assertEquals(1L, restoredStandard.accountId)
+        assertNull(restoredStandard.creditCardId)
+        assertEquals(RecurringTransaction.SCHEDULE_KIND_STANDARD, restoredStandard.scheduleKind)
+        assertFalse(restoredStandard.blocksCardLimit)
+        val restoredEmi = parsed.recurringTransactions[1]
+        assertNull(restoredEmi.accountId)
+        assertEquals(7L, restoredEmi.creditCardId)
+        assertEquals(RecurringTransaction.SCHEDULE_KIND_EMI, restoredEmi.scheduleKind)
+        assertEquals(12, restoredEmi.totalInstallments)
+        assertEquals(4, restoredEmi.completedInstallments)
+        assertEquals(48_000.0, restoredEmi.principalAmount ?: 0.0, 0.001)
+        assertEquals(12.0, restoredEmi.interestRateApr ?: 0.0, 0.001)
+        assertTrue(restoredEmi.blocksCardLimit)
         assertEquals(1, parsed.savingsGoals.size)
     }
 

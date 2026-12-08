@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.moneymanagement.app.data.Transaction
 import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.theme.AccountBankEnd
 import java.text.BreakIterator
@@ -71,6 +72,7 @@ fun TransactionTypeAvatar(type: String, modifier: Modifier = Modifier) {
     val (start, end, icon) = when (type) {
         "income" -> Triple(IncomeGreen.copy(alpha = 0.7f), IncomeGreen, Icons.Filled.ArrowDownward)
         "expense" -> Triple(ExpenseRed.copy(alpha = 0.7f), ExpenseRed, Icons.Filled.ArrowUpward)
+        Transaction.TYPE_CARD_PAYMENT -> Triple(TransferBlue.copy(alpha = 0.7f), TransferBlue, Icons.Filled.CreditCard)
         else -> Triple(TransferBlue.copy(alpha = 0.7f), TransferBlue, Icons.Filled.SwapHoriz)
     }
     GradientAvatarShell(start, end, modifier) {

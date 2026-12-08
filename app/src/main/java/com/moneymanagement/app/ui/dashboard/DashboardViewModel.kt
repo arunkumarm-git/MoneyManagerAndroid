@@ -12,13 +12,18 @@ import com.moneymanagement.app.data.DEFAULT_TRANSACTION_TAGS
 import com.moneymanagement.app.data.EmergencyFundAnalysis
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.data.RecurringTransaction
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.recurring.RecurringScheduleDraft
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -39,6 +44,7 @@ data class DashboardUiState(
     val frameworkSnapshot: FrameworkMonthlySnapshot? = null,
     val isFrameworkConfigured: Boolean = false,
     val availableTags: List<String> = DEFAULT_TRANSACTION_TAGS,
+    val recurringTransactions: List<RecurringTransaction> = emptyList(),
 )
 
 class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() {
@@ -53,6 +59,7 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         AppSettings.emergencyExpenseOverride,
         repository.observeCurrentMonthFrameworkSnapshot(),
         AppSettings.isFrameworkConfigured,
+        repository.recurringTransactions,
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val accounts = args[0] as List<Account>
@@ -69,6 +76,8 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         val expenseOverride = args[7] as Double
         val fwSnapshot = args[8] as FrameworkMonthlySnapshot?
         val isFrameworkConfigured = args[9] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val recurringTransactions = args[10] as List<RecurringTransaction>
 
         val today = LocalDate.now()
         val total = Calculations.totalBalance(accounts, txns)
@@ -102,8 +111,12 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
             frameworkSnapshot = fwSnapshot,
             isFrameworkConfigured = isFrameworkConfigured,
             availableTags = Calculations.collectAvailableTags(txns),
+            recurringTransactions = recurringTransactions,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardUiState())
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardUiState())
 
     fun addTransaction(
         accountId: Long?,
@@ -142,6 +155,38 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
             repository.updateTransaction(id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags)
             if (notifyContext != null && type == "expense" && creditCardId != null) {
                 NotificationHelper.checkAndNotifyCardUtilization(notifyContext.applicationContext, repository, creditCardId)
+            }
+        }
+    }
+
+    fun addRecurringSchedule(draft: RecurringScheduleDraft, notifyContext: Context? = null) {
+        viewModelScope.launch {
+            repository.addRecurringTransaction(
+                accountId = draft.accountId,
+                toAccountId = null,
+                creditCardId = draft.creditCardId,
+                categoryId = draft.categoryId,
+                type = draft.type,
+                amount = draft.amount,
+                frequency = draft.frequency,
+                scheduleKind = draft.scheduleKind,
+                totalInstallments = draft.totalInstallments,
+                completedInstallments = draft.completedInstallments,
+                principalAmount = draft.principalAmount,
+                interestRateApr = draft.interestRateApr,
+                startDate = draft.startDate,
+                nextDueDate = draft.nextDueDate,
+                note = draft.note,
+                autoApply = draft.autoApply,
+                isActive = draft.isActive,
+                blocksCardLimit = draft.blocksCardLimit,
+            )
+            if (notifyContext != null && draft.creditCardId != null) {
+                NotificationHelper.checkAndNotifyCardUtilization(
+                    notifyContext.applicationContext,
+                    repository,
+                    draft.creditCardId,
+                )
             }
         }
     }

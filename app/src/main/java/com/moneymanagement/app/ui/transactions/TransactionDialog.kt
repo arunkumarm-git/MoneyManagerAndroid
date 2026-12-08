@@ -1,5 +1,6 @@
 package com.moneymanagement.app.ui.transactions
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,17 +56,29 @@ import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.CreditLimitCheckStatus
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
+import com.moneymanagement.app.data.RecurringTransaction
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.data.calculateMonthlyEmiAmount
 import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.settings.FormDraftStore
 import com.moneymanagement.app.settings.TransactionFormDraft
+import com.moneymanagement.app.ui.cards.CardEmiPlanSection
+import com.moneymanagement.app.ui.cards.CardPaymentMode
+import com.moneymanagement.app.ui.cards.CardRecurringMonthlySection
+import com.moneymanagement.app.ui.cards.CardSuggestionPicker
+import com.moneymanagement.app.ui.cards.EmiInputMode
+import com.moneymanagement.app.ui.cards.resolveEffectiveMonthlyEmi
+import com.moneymanagement.app.ui.cards.validateEmiFields
+import com.moneymanagement.app.ui.recurring.RecurringScheduleDraft
 import com.moneymanagement.app.ui.common.AmountField
 import com.moneymanagement.app.ui.common.AppDatePickerField
 import com.moneymanagement.app.ui.common.DropdownField
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.FormDiscardDraftDialog
 import com.moneymanagement.app.ui.common.FormDraftRestoredBanner
+import com.moneymanagement.app.ui.common.InfoHelpIconButton
+import com.moneymanagement.app.ui.common.InlineHelpNote
 import com.moneymanagement.app.ui.common.TypeSegmentedControl
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.localizedAccountName
@@ -104,7 +119,11 @@ fun TransactionDialog(
     @Suppress("UNUSED_PARAMETER") availableTags: List<String> = emptyList(),
     initialPaySource: String? = null,
     initialCreditCardId: Long? = null,
+    recurringTransactions: List<RecurringTransaction> = emptyList(),
+    initialCardPaymentMode: CardPaymentMode = CardPaymentMode.SINGLE,
+    onSaveRecurring: ((RecurringScheduleDraft) -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     // SmsInbox passes temporary rows with id == 0L; skip draft store for those one-off SMS approvals
     val draftKey = remember(initial?.txn?.id, initialType, initialCreditCardId) {
         when {
@@ -131,18 +150,26 @@ fun TransactionDialog(
     val baseAccountId = initial?.txn?.accountId ?: preferredDefaultAccount(accounts)?.id
     val baseCategoryId = initial?.txn?.categoryId ?: categories.firstOrNull { it.type == baseType }?.id
     val initialCCId = initial?.txn?.creditCardId
+    // Never default a general "+ Add" entry to credit card silently; only enter card mode when explicitly requested or editing.
     val basePaySource = remember(initial, initialPaySource, initialCreditCardId, creditCards, baseType) {
         when {
             initial != null -> if (initialCCId != null && baseType == "expense") "card" else "account"
             initialPaySource == "card" && creditCards.isNotEmpty() -> "card"
             initialCreditCardId != null && creditCards.any { it.id == initialCreditCardId } -> "card"
-            baseType == "expense" && AppSettings.lastTransactionPaySource.value == "card" && creditCards.isNotEmpty() -> "card"
             else -> "account"
         }
     }
+    val lastUsedCardId = AppSettings.lastUsedCreditCardId.value?.takeIf { id -> creditCards.any { it.id == id } }
+    val topSuggestedCardId = remember(creditCards, recurringTransactions) {
+        Calculations.rankCreditCardsForSpend(
+            cards = creditCards,
+            recurringTransactions = recurringTransactions,
+        ).firstOrNull()?.card?.id
+    }
     val baseCardId = initialCCId
         ?: initialCreditCardId?.takeIf { id -> creditCards.any { it.id == id } }
-        ?: AppSettings.lastUsedCreditCardId.value?.takeIf { id -> creditCards.any { it.id == id } }
+        ?: topSuggestedCardId
+        ?: lastUsedCardId
         ?: creditCards.firstOrNull()?.id
 
     var type by remember(draftKey) { mutableStateOf(restoredDraft?.type ?: baseType) }
@@ -175,6 +202,27 @@ fun TransactionDialog(
             restoredDraft?.creditCardId?.takeIf { id -> creditCards.any { it.id == id } } ?: baseCardId
         )
     }
+
+    var cardPaymentMode by remember(draftKey, initial?.txn?.id, initialCardPaymentMode) {
+        mutableStateOf(
+            if (initial == null && onSaveRecurring != null) initialCardPaymentMode else CardPaymentMode.SINGLE
+        )
+    }
+    var emiTitle by remember(draftKey) { mutableStateOf("") }
+    var emiInputMode by remember(draftKey) { mutableStateOf(EmiInputMode.FROM_TOTAL_PRICE) }
+    var emiPrincipalText by remember(draftKey) { mutableStateOf("") }
+    var emiAprText by remember(draftKey) { mutableStateOf("") }
+    var emiTenureText by remember(draftKey) { mutableStateOf("6") }
+    var emiCompletedInstallments by remember(draftKey) { mutableIntStateOf(0) }
+    var emiMonthlyText by remember(draftKey) { mutableStateOf("") }
+    var emiNextDueDate by remember(draftKey) { mutableStateOf(LocalDate.now().plusMonths(1)) }
+    var emiBlocksCardLimit by remember(draftKey) { mutableStateOf(true) }
+    var emiAutoApply by remember(draftKey) { mutableStateOf(true) }
+    var showEmiErrors by remember(draftKey) { mutableStateOf(false) }
+
+    var recurringFrequency by remember(draftKey) { mutableStateOf("monthly") }
+    var recurringNextDueDate by remember(draftKey) { mutableStateOf(LocalDate.now().plusMonths(1)) }
+    var recurringAutoApply by remember(draftKey) { mutableStateOf(true) }
 
     val hasDirtyChanges = if (initial != null && initial.txn.id > 0L) {
         type != baseType ||
@@ -243,10 +291,30 @@ fun TransactionDialog(
             }
         }
     }
+    val isCardExpenseFlow = type == "expense" && paySource == "card" && creditCards.isNotEmpty()
+    val effectiveCardMode = if (initial == null && isCardExpenseFlow && onSaveRecurring != null) {
+        cardPaymentMode
+    } else {
+        CardPaymentMode.SINGLE
+    }
     val selectedCard = creditCards.find { it.id == creditCardId }
-    val enteredAmount = amountText.toDoubleOrNull() ?: 0.0
-    val cardCheck = if (type == "expense" && paySource == "card" && selectedCard != null && enteredAmount > 0.0) {
-        Calculations.checkDebitVersusCardLimit(selectedCard, enteredAmount, ccUtilThreshold)
+    val effectiveEmiMonthly = resolveEffectiveMonthlyEmi(
+        inputMode = emiInputMode,
+        principalText = emiPrincipalText,
+        aprText = emiAprText,
+        tenureText = emiTenureText,
+        manualMonthlyText = emiMonthlyText,
+    )
+    val enteredAmount = when (effectiveCardMode) {
+        CardPaymentMode.SINGLE, CardPaymentMode.MONTHLY -> amountText.toDoubleOrNull() ?: 0.0
+        CardPaymentMode.EMI -> if (emiBlocksCardLimit) {
+            emiPrincipalText.toDoubleOrNull() ?: (effectiveEmiMonthly ?: 0.0)
+        } else {
+            effectiveEmiMonthly ?: 0.0
+        }
+    }
+    val cardCheck = if (isCardExpenseFlow && effectiveCardMode == CardPaymentMode.SINGLE && selectedCard != null && enteredAmount > 0.0) {
+        Calculations.checkDebitVersusCardLimit(selectedCard, enteredAmount, ccUtilThreshold, recurringTransactions)
     } else null
 
     val errAmount = stringResource(R.string.txn_error_amount)
@@ -291,46 +359,68 @@ fun TransactionDialog(
             ),
         )
 
-        AmountField(
-            label = stringResource(R.string.txn_field_amount),
-            value = amountText,
-            onValueChange = { amountText = it; errorText = null },
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(amountFocusRequester),
-            isError = errorText != null,
-        )
+        if (effectiveCardMode != CardPaymentMode.EMI) {
+            AmountField(
+                label = stringResource(R.string.txn_field_amount),
+                value = amountText,
+                onValueChange = { amountText = it; errorText = null },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(amountFocusRequester),
+                isError = errorText != null,
+            )
 
-        if (initial == null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(100, 500, 1000).forEach { quickAmt ->
-                    SuggestionChip(
-                        onClick = soundClick {
-                            val current = amountText.toDoubleOrNull() ?: 0.0
-                            val next = current + quickAmt
-                            amountText = if (next % 1.0 == 0.0) next.toLong().toString() else next.toString()
-                            errorText = null
-                        },
-                        label = { Text("+$currencySymbol$quickAmt") },
-                    )
+            if (initial == null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(100, 500, 1000).forEach { quickAmt ->
+                        SuggestionChip(
+                            onClick = soundClick {
+                                val current = amountText.toDoubleOrNull() ?: 0.0
+                                val next = current + quickAmt
+                                amountText = if (next % 1.0 == 0.0) next.toLong().toString() else next.toString()
+                                errorText = null
+                            },
+                            label = { Text("+$currencySymbol$quickAmt") },
+                        )
+                    }
                 }
             }
         }
 
         // Payment source toggle (only for expenses and when credit cards exist)
         if (type == "expense" && creditCards.isNotEmpty()) {
-            Text(
-                stringResource(R.string.txn_field_pay_with),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.txn_field_pay_with),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val lastCard = lastUsedCardId?.let { id -> creditCards.find { it.id == id } }
+                if (initial == null && paySource == "account" && AppSettings.lastTransactionPaySource.value == "card" && lastCard != null) {
+                    SuggestionChip(
+                        onClick = soundClick {
+                            paySource = "card"
+                            creditCardId = lastCard.id
+                        },
+                        label = { Text(stringResource(R.string.txn_cc_use_last_chip, lastCard.cardName)) },
+                    )
+                }
+            }
             TypeSegmentedControl(
                 options = listOf("account", "card"),
                 selected = paySource,
-                onSelect = { paySource = it },
+                onSelect = {
+                    paySource = it
+                    errorText = null
+                    showEmiErrors = false
+                },
                 labels = mapOf(
                     "account" to stringResource(R.string.txn_pay_source_account),
                     "card" to stringResource(R.string.common_credit_card),
@@ -338,7 +428,50 @@ fun TransactionDialog(
             )
         }
 
-        // 1-tap chips for up to 4 accounts / 3 cards; Dropdown fallback for larger lists
+        if (initial == null && isCardExpenseFlow && onSaveRecurring != null) {
+            Text(
+                text = stringResource(R.string.txn_cc_mode_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TypeSegmentedControl(
+                options = listOf(
+                    CardPaymentMode.SINGLE.name,
+                    CardPaymentMode.EMI.name,
+                    CardPaymentMode.MONTHLY.name,
+                ),
+                selected = effectiveCardMode.name,
+                onSelect = { chosen ->
+                    val nextMode = CardPaymentMode.valueOf(chosen)
+                    if (nextMode == CardPaymentMode.EMI) {
+                        if (emiPrincipalText.isBlank() && amountText.isNotBlank()) {
+                            emiPrincipalText = amountText
+                            val p = amountText.toDoubleOrNull()
+                            val t = emiTenureText.toIntOrNull()
+                            val r = emiAprText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                            if (p != null && p > 0.0 && t != null && t >= 1) {
+                                val emi = calculateMonthlyEmiAmount(p, r, t)
+                                val rounded = kotlin.math.round(emi * 100.0) / 100.0
+                                emiMonthlyText = if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString()
+                            }
+                        }
+                        if (emiTitle.isBlank() && note.isNotBlank()) {
+                            emiTitle = note
+                        }
+                    }
+                    cardPaymentMode = nextMode
+                    errorText = null
+                    showEmiErrors = false
+                },
+                labels = mapOf(
+                    CardPaymentMode.SINGLE.name to stringResource(R.string.txn_cc_mode_single),
+                    CardPaymentMode.EMI.name to stringResource(R.string.txn_cc_mode_emi),
+                    CardPaymentMode.MONTHLY.name to stringResource(R.string.txn_cc_mode_monthly),
+                ),
+            )
+        }
+
+        // 1-tap chips for up to 4 accounts OR smart CardSuggestionPicker for cards
         if (type != "expense" || paySource == "account") {
             if (accounts.size in 1..4) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -372,100 +505,65 @@ fun TransactionDialog(
                 )
             }
         } else {
-            if (creditCards.size in 1..3) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        stringResource(R.string.common_credit_card),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        creditCards.forEach { card ->
-                            val chipLabel = if (!card.lastFourDigits.isNullOrBlank()) {
-                                "${card.cardName} ••${card.lastFourDigits}"
-                            } else {
-                                card.cardName
-                            }
-                            FilterChip(
-                                selected = creditCardId == card.id,
-                                onClick = soundClick { creditCardId = card.id },
-                                label = { Text(chipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            )
-                        }
-                    }
-                }
-            } else {
-                DropdownField(
-                    label = stringResource(R.string.common_credit_card),
-                    options = creditCards,
-                    selected = creditCards.find { it.id == creditCardId },
-                    labelOf = {
-                        if (!it.lastFourDigits.isNullOrBlank()) {
-                            "${it.cardName} ••${it.lastFourDigits} (${it.bankName})"
-                        } else {
-                            "${it.cardName} (${it.bankName})"
-                        }
-                    },
-                    onSelect = { creditCardId = it.id },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            CardSuggestionPicker(
+                cards = creditCards,
+                selectedCardId = creditCardId,
+                onSelectCard = { creditCardId = it },
+                plannedAmount = enteredAmount,
+                currencySymbol = currencySymbol,
+                recurringTransactions = recurringTransactions,
+                utilizationThresholdPct = ccUtilThreshold,
+                lastUsedCardId = lastUsedCardId,
+            )
 
-            // Live credit card balance impact preview for 1st & consecutive purchases
-            if (selectedCard != null) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            // Live credit card balance impact hint for single purchases
+            if (selectedCard != null && effectiveCardMode == CardPaymentMode.SINGLE) {
+                var showCardHint by remember(selectedCard.id) { mutableStateOf(false) }
+                val effectiveUsed = Calculations.calculateCardEffectiveUsed(selectedCard, recurringTransactions)
+                val baselineUsed = if (initial?.txn?.creditCardId == selectedCard.id && initial.txn.type == "expense") {
+                    (effectiveUsed - abs(initial.txn.amount)).coerceAtLeast(0.0)
+                } else {
+                    effectiveUsed
+                }
+                Row(
                     modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        val baselineUsed = if (initial?.txn?.creditCardId == selectedCard.id && initial.txn.type == "expense") {
-                            (selectedCard.currentBalance - abs(initial.txn.amount)).coerceAtLeast(0.0)
-                        } else {
-                            selectedCard.currentBalance
-                        }
-                        if (enteredAmount > 0.0 && selectedCard.creditLimit > 0.0) {
+                    Text(
+                        text = if (enteredAmount > 0.0 && selectedCard.creditLimit > 0.0) {
                             val projectedUsed = baselineUsed + enteredAmount
                             val projectedAvail = (selectedCard.creditLimit - projectedUsed).coerceAtLeast(0.0)
-                            Text(
-                                text = stringResource(
-                                    R.string.txn_card_projection,
-                                    currencySymbol,
-                                    formatMoney(projectedUsed, 0),
-                                    formatMoney(projectedAvail, 0),
-                                    formatMoney(selectedCard.creditLimit, 0),
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                            stringResource(
+                                R.string.txn_card_projection,
+                                currencySymbol,
+                                formatMoney(projectedUsed, 0),
+                                formatMoney(projectedAvail, 0),
+                                formatMoney(selectedCard.creditLimit, 0),
                             )
                         } else {
-                            val availNow = Calculations.getCreditCardAvailableLimit(selectedCard)
-                            Text(
-                                text = stringResource(
-                                    R.string.txn_card_current_used,
-                                    currencySymbol,
-                                    formatMoney(selectedCard.currentBalance, 0),
-                                    formatMoney(availNow, 0),
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
+                            val availNow = Calculations.getCreditCardAvailableLimit(selectedCard, recurringTransactions)
+                            stringResource(
+                                R.string.txn_card_current_used,
+                                currencySymbol,
+                                formatMoney(effectiveUsed, 0),
+                                formatMoney(availNow, 0),
                             )
-                        }
-                        Text(
-                            text = stringResource(R.string.txn_card_bank_intact_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    InfoHelpIconButton(
+                        contentDescription = stringResource(R.string.help_txn_card_hint_cd),
+                        onClick = { showCardHint = !showCardHint },
+                        iconSize = 16.dp,
+                    )
                 }
+                InlineHelpNote(
+                    visible = showCardHint,
+                    text = stringResource(R.string.txn_card_bank_intact_hint),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                )
             }
         }
 
@@ -639,19 +737,127 @@ fun TransactionDialog(
             }
         }
 
-        AppDatePickerField(
-            label = stringResource(R.string.txn_field_date),
-            value = txnDate,
-            onChange = { txnDate = it },
-            modifier = Modifier.fillMaxWidth(),
+        val emiValidation = validateEmiFields(
+            title = emiTitle,
+            monthlyAmount = effectiveEmiMonthly,
+            tenureMonths = emiTenureText.toIntOrNull()?.takeIf { it in 1..360 },
+            completedInstallments = emiCompletedInstallments,
         )
 
-        OutlinedTextField(
-            value = note,
-            onValueChange = { note = it },
-            label = { Text(stringResource(R.string.txn_field_note)) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (effectiveCardMode == CardPaymentMode.EMI) {
+            CardEmiPlanSection(
+                title = emiTitle,
+                onTitleChange = { emiTitle = it },
+                inputMode = emiInputMode,
+                onInputModeChange = { nextMode ->
+                    if (nextMode == EmiInputMode.KNOW_MONTHLY_EMI && effectiveEmiMonthly != null) {
+                        val rounded = kotlin.math.round(effectiveEmiMonthly * 100.0) / 100.0
+                        emiMonthlyText = if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString()
+                    }
+                    emiInputMode = nextMode
+                },
+                principalText = emiPrincipalText,
+                onPrincipalChange = { input ->
+                    emiPrincipalText = input
+                    if (emiInputMode == EmiInputMode.FROM_TOTAL_PRICE) {
+                        resolveEffectiveMonthlyEmi(
+                            EmiInputMode.FROM_TOTAL_PRICE,
+                            input,
+                            emiAprText,
+                            emiTenureText,
+                            emiMonthlyText,
+                        )?.let { emi ->
+                            val rounded = kotlin.math.round(emi * 100.0) / 100.0
+                            emiMonthlyText = if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString()
+                        }
+                    }
+                },
+                aprText = emiAprText,
+                onAprChange = { input ->
+                    emiAprText = input
+                    if (emiInputMode == EmiInputMode.FROM_TOTAL_PRICE) {
+                        resolveEffectiveMonthlyEmi(
+                            EmiInputMode.FROM_TOTAL_PRICE,
+                            emiPrincipalText,
+                            input,
+                            emiTenureText,
+                            emiMonthlyText,
+                        )?.let { emi ->
+                            val rounded = kotlin.math.round(emi * 100.0) / 100.0
+                            emiMonthlyText = if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString()
+                        }
+                    }
+                },
+                tenureText = emiTenureText,
+                onTenureChange = { input ->
+                    val digits = input.filter { it.isDigit() }
+                    emiTenureText = digits
+                    val maxPaid = ((digits.toIntOrNull() ?: 1) - 1).coerceAtLeast(0)
+                    if (emiCompletedInstallments > maxPaid) emiCompletedInstallments = maxPaid
+                    if (emiInputMode == EmiInputMode.FROM_TOTAL_PRICE) {
+                        resolveEffectiveMonthlyEmi(
+                            EmiInputMode.FROM_TOTAL_PRICE,
+                            emiPrincipalText,
+                            emiAprText,
+                            digits,
+                            emiMonthlyText,
+                        )?.let { emi ->
+                            val rounded = kotlin.math.round(emi * 100.0) / 100.0
+                            emiMonthlyText = if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString()
+                        }
+                    }
+                },
+                completedInstallments = emiCompletedInstallments,
+                onCompletedInstallmentsChange = { emiCompletedInstallments = it },
+                monthlyAmountText = emiMonthlyText,
+                onMonthlyAmountChange = { emiMonthlyText = it },
+                nextDueDate = emiNextDueDate,
+                onNextDueDateChange = { emiNextDueDate = it },
+                showCardBlockToggle = true,
+                blocksCardLimit = emiBlocksCardLimit,
+                onBlocksCardLimitChange = { emiBlocksCardLimit = it },
+                autoApply = emiAutoApply,
+                onAutoApplyChange = { emiAutoApply = it },
+                autoApplyLabel = stringResource(R.string.recurring_auto_log_card_label),
+                autoApplySubLabel = stringResource(R.string.recurring_auto_log_card_sub),
+                currencySymbol = currencySymbol,
+                validation = emiValidation,
+                showErrors = showEmiErrors,
+            )
+        } else if (effectiveCardMode == CardPaymentMode.MONTHLY) {
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text(stringResource(R.string.recurring_field_note)) },
+                placeholder = { Text(stringResource(R.string.recurring_field_note_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            CardRecurringMonthlySection(
+                frequency = recurringFrequency,
+                onFrequencyChange = { recurringFrequency = it },
+                nextDueDate = recurringNextDueDate,
+                onNextDueDateChange = { recurringNextDueDate = it },
+                autoApply = recurringAutoApply,
+                onAutoApplyChange = { recurringAutoApply = it },
+                autoApplyLabel = stringResource(R.string.recurring_auto_log_card_label),
+                autoApplySubLabel = stringResource(R.string.recurring_auto_log_card_sub),
+            )
+        } else {
+            AppDatePickerField(
+                label = stringResource(R.string.txn_field_date),
+                value = txnDate,
+                onChange = { txnDate = it },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text(stringResource(R.string.txn_field_note)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         if (errorText != null) {
             Text(errorText!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -681,6 +887,85 @@ fun TransactionDialog(
         }
 
         val saveTransaction = rememberHapticClick {
+            if (effectiveCardMode == CardPaymentMode.EMI && onSaveRecurring != null) {
+                val ccId = creditCardId
+                val tenure = emiTenureText.toIntOrNull()?.takeIf { it in 1..360 }
+                if (ccId == null) {
+                    errorText = errCard
+                    return@rememberHapticClick
+                }
+                if (!emiValidation.isValid || effectiveEmiMonthly == null || tenure == null) {
+                    showEmiErrors = true
+                    return@rememberHapticClick
+                }
+                AppSettings.recordLastTransactionPaymentMethod("card", ccId)
+                draftClearedOrSaved = true
+                draftKey?.let { FormDraftStore.clearTransactionDraft(it) }
+                onSaveRecurring(
+                    RecurringScheduleDraft(
+                        accountId = null,
+                        creditCardId = ccId,
+                        categoryId = categoryId,
+                        type = "expense",
+                        amount = effectiveEmiMonthly,
+                        frequency = "monthly",
+                        scheduleKind = RecurringTransaction.SCHEDULE_KIND_EMI,
+                        totalInstallments = tenure,
+                        completedInstallments = emiCompletedInstallments,
+                        principalAmount = emiPrincipalText.toDoubleOrNull()?.takeIf { it > 0.0 },
+                        interestRateApr = emiAprText.toDoubleOrNull()?.takeIf { it >= 0.0 },
+                        startDate = LocalDate.now().toString(),
+                        nextDueDate = emiNextDueDate.toString(),
+                        note = emiTitle.trim().ifBlank { null },
+                        autoApply = emiAutoApply,
+                        isActive = true,
+                        blocksCardLimit = emiBlocksCardLimit,
+                    )
+                )
+                Toast.makeText(context, context.getString(R.string.cc_schedule_saved_toast), Toast.LENGTH_SHORT).show()
+                dismiss()
+                return@rememberHapticClick
+            }
+
+            if (effectiveCardMode == CardPaymentMode.MONTHLY && onSaveRecurring != null) {
+                val amount = amountText.toDoubleOrNull()
+                val ccId = creditCardId
+                errorText = when {
+                    amount == null || amount <= 0 -> errAmount
+                    ccId == null -> errCard
+                    else -> null
+                }
+                if (errorText == null && amount != null && ccId != null) {
+                    AppSettings.recordLastTransactionPaymentMethod("card", ccId)
+                    draftClearedOrSaved = true
+                    draftKey?.let { FormDraftStore.clearTransactionDraft(it) }
+                    onSaveRecurring(
+                        RecurringScheduleDraft(
+                            accountId = null,
+                            creditCardId = ccId,
+                            categoryId = categoryId,
+                            type = "expense",
+                            amount = amount,
+                            frequency = recurringFrequency,
+                            scheduleKind = RecurringTransaction.SCHEDULE_KIND_STANDARD,
+                            totalInstallments = null,
+                            completedInstallments = 0,
+                            principalAmount = null,
+                            interestRateApr = null,
+                            startDate = LocalDate.now().toString(),
+                            nextDueDate = recurringNextDueDate.toString(),
+                            note = note.trim().ifBlank { null },
+                            autoApply = recurringAutoApply,
+                            isActive = true,
+                            blocksCardLimit = false,
+                        )
+                    )
+                    Toast.makeText(context, context.getString(R.string.cc_schedule_saved_toast), Toast.LENGTH_SHORT).show()
+                    dismiss()
+                }
+                return@rememberHapticClick
+            }
+
             val amount = amountText.toDoubleOrNull()
             val usingCard = type == "expense" && paySource == "card" && creditCards.isNotEmpty()
             val accId = if (usingCard) null else accountId
@@ -722,6 +1007,7 @@ fun TransactionDialog(
                     stringResource(
                         when {
                             initial != null -> R.string.action_save_changes
+                            effectiveCardMode != CardPaymentMode.SINGLE -> R.string.recurring_save_card_cta
                             type == "income" -> R.string.txn_add_income_cta
                             else -> R.string.txn_add_expense_cta
                         }

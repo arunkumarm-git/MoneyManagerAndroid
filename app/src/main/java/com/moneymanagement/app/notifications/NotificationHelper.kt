@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.moneymanagement.app.MainActivity
 import com.moneymanagement.app.R
+import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.settings.AppSettings
@@ -199,11 +200,12 @@ object NotificationHelper {
         context: Context,
         card: CreditCard,
         pendingDelta: Double = 0.0,
+        blockedEmiBalance: Double = 0.0,
     ) {
         if (!AppSettings.creditCardAlertsEnabled.value || !hasNotificationPermission(context)) return
         if (card.creditLimit <= 0.0) return
 
-        val effectiveBalance = (card.currentBalance + pendingDelta).coerceAtLeast(0.0)
+        val effectiveBalance = (card.currentBalance + blockedEmiBalance + pendingDelta).coerceAtLeast(0.0)
         val utilRatio = effectiveBalance / card.creditLimit
         val pct = (utilRatio * 100).toInt()
         val thresholdPct = AppSettings.ccUtilizationThreshold.value.coerceIn(30, 95)
@@ -270,7 +272,8 @@ object NotificationHelper {
         cardId: Long,
     ) {
         val card = repository.getAllCreditCards().find { it.id == cardId } ?: return
-        notifyCardUtilizationIfNeeded(context, card)
+        val blockedEmi = Calculations.calculateBlockedEmiPrincipal(cardId, repository.getAllRecurringTransactions())
+        notifyCardUtilizationIfNeeded(context, card, blockedEmiBalance = blockedEmi)
     }
 }
 

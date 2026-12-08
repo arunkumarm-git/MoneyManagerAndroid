@@ -442,4 +442,118 @@ class FrameworkEngineTest {
         assertEquals(37.5, mixExpenseOnly.rows.first { it.bucket.bucketKey == "kama" }.actualPercent, 0.001)
         assertEquals(0.0, mixExpenseOnly.rows.first { it.bucket.bucketKey == "artha" }.actualPercent, 0.001)
     }
+
+    @Test
+    fun testUpcomingEmiInstallmentsRespectRemainingTenureCap() {
+        val (fw, buckets) = builtInWithIds(FrameworkEngine.FRAMEWORK_VEDIC_ID)
+        val mappings = FrameworkEngine.buildDefaultMappings(fw.id, defaultCategories, buckets)
+        val accounts = listOf(
+            Account(id = 1L, name = "Bank", type = "bank", initialBalance = 100000.0, createdAt = "2026-11-01T00:00:00"),
+        )
+        val txns = listOf(
+            TransactionRow(
+                txn = Transaction(1, 1L, null, 1L, null, "income", 100000.0, "Salary", "2026-11-01", "2026-11-01T09:00:00"),
+                categoryName = "Salary",
+                accountName = "Bank",
+                toAccountName = null,
+            ),
+        )
+
+        // Completed EMI (6/6) -> 0 upcoming bills reserved even if nextDueDate is in window
+        val finishedCardEmi = RecurringTransaction(
+            id = 2L,
+            accountId = null,
+            creditCardId = 5L,
+            categoryId = 4L, // Bills -> Swajana
+            type = "expense",
+            amount = 4000.0,
+            frequency = "monthly",
+            scheduleKind = RecurringTransaction.SCHEDULE_KIND_EMI,
+            totalInstallments = 6,
+            completedInstallments = 6,
+            startDate = "2026-06-15",
+            nextDueDate = "2026-11-20",
+            note = "Completed Phone EMI",
+            createdAt = "2026-06-15T00:00:00",
+        )
+
+        // Active weekly-frequency EMI with 1 installment remaining -> capped at 1x amount (3000) instead of multiple weeks
+        val finalInstallmentEmi = RecurringTransaction(
+            id = 3L,
+            accountId = null,
+            creditCardId = 5L,
+            categoryId = 4L,
+            type = "expense",
+            amount = 3000.0,
+            frequency = "weekly",
+            scheduleKind = RecurringTransaction.SCHEDULE_KIND_EMI,
+            totalInstallments = 4,
+            completedInstallments = 3,
+            startDate = "2026-11-01",
+            nextDueDate = "2026-11-22",
+            note = "Final Installment",
+            createdAt = "2026-11-01T00:00:00",
+        )
+
+        val snapshot = Calculations.evaluateFrameworkMonth(
+            framework = fw,
+            buckets = buckets,
+            mappings = mappings,
+            categories = defaultCategories,
+            txns = txns,
+            recurringTransactions = listOf(finishedCardEmi, finalInstallmentEmi),
+            accounts = accounts,
+            year = 2026,
+            month = 11,
+            referenceDate = LocalDate.of(2026, 11, 21),
+        )
+        assertEquals(3000.0, snapshot.safeToSpend.upcomingRecurringBills, 0.001)
+    }
+
+    @Test
+    fun evaluateFrameworkMonth_skipsCardBillSettlementFromExpensesAndSafeToSpend() {
+        val fw = defaultFrameworks().first()
+        val buckets = defaultBucketsForFramework(fw.id)
+        val mappings = listOf(
+            CategoryBucketMapping(frameworkId = fw.id, categoryId = 2L, bucketId = buckets.first().id),
+        )
+        val accounts = listOf(
+            Account(id = 1L, name = "Bank", type = "bank", initialBalance = 40_000.0, createdAt = "2026-11-01"),
+        )
+        val txns = listOf(
+            TransactionRow(
+                txn = Transaction(1L, 1L, null, 1L, null, "income", 50_000.0, null, "2026-11-01", "2026-11-01"),
+                categoryName = "Salary",
+                accountName = "Bank",
+                toAccountName = null,
+            ),
+            TransactionRow(
+                txn = Transaction(2L, null, null, 2L, 5L, "expense", 4_000.0, null, "2026-11-05", "2026-11-05"),
+                categoryName = "Food",
+                accountName = null,
+                toAccountName = null,
+                creditCardName = "HDFC",
+            ),
+            TransactionRow(
+                txn = Transaction(3L, 1L, null, null, 5L, Transaction.TYPE_CARD_PAYMENT, 4_000.0, null, "2026-11-10", "2026-11-10"),
+                categoryName = null,
+                accountName = "Bank",
+                toAccountName = null,
+                creditCardName = "HDFC",
+            ),
+        )
+
+        val snapshot = Calculations.evaluateFrameworkMonth(
+            framework = fw,
+            buckets = buckets,
+            mappings = mappings,
+            categories = defaultCategories,
+            txns = txns,
+            accounts = accounts,
+            year = 2026,
+            month = 11,
+            referenceDate = LocalDate.of(2026, 11, 20),
+        )
+        assertEquals(4_000.0, snapshot.totalExpense, 0.001)
+    }
 }

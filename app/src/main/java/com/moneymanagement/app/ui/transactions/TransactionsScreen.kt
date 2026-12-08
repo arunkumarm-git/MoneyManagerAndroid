@@ -1,5 +1,6 @@
 package com.moneymanagement.app.ui.transactions
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CreditScore
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
@@ -88,7 +90,9 @@ import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.TimeRangePreset
+import com.moneymanagement.app.data.Transaction
 import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.ui.cards.ConvertToEmiSheet
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.common.AppDatePickerField
 import com.moneymanagement.app.ui.common.BadgedSmsIconButton
@@ -96,6 +100,8 @@ import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
+import com.moneymanagement.app.ui.common.InfoHelpDialog
+import com.moneymanagement.app.ui.common.InfoHelpIconButton
 import com.moneymanagement.app.ui.common.ListScreenSkeleton
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
 import com.moneymanagement.app.ui.common.amountColor
@@ -132,11 +138,14 @@ fun TransactionsScreen(
 
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var editingTxnId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var convertingToEmiTxn by remember { mutableStateOf<TransactionRow?>(null) }
     var deletingTxn by remember { mutableStateOf<TransactionRow?>(null) }
     var showSearchBar by rememberSaveable { mutableStateOf(false) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    var showTransactionsHelpDialog by rememberSaveable { mutableStateOf(false) }
 
     val options = state.filterOptions
+    val searchInput by viewModel.searchQueryInput.collectAsStateWithLifecycle()
     val localeTag by AppSettings.appLanguage.collectAsStateWithLifecycle()
     val grouped = remember(state.transactions, options.isAmountSorted, localeTag) {
         if (options.isAmountSorted) emptyMap() else state.transactions.groupBy { relativeDateLabel(it.txn.txnDate, context) }
@@ -183,7 +192,7 @@ fun TransactionsScreen(
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = stringResource(R.string.txns_search_cd),
-                            tint = if (showSearchBar || options.searchQuery.isNotBlank()) {
+                            tint = if (showSearchBar || searchInput.isNotBlank()) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurface
@@ -215,6 +224,10 @@ fun TransactionsScreen(
                             onClick = onNavigateToSms,
                         )
                     }
+                    InfoHelpIconButton(
+                        contentDescription = stringResource(R.string.help_txns_cd),
+                        onClick = { showTransactionsHelpDialog = true },
+                    )
                 },
             )
         },
@@ -240,14 +253,14 @@ fun TransactionsScreen(
                     .widthIn(max = 840.dp)
                     .fillMaxSize(),
             ) {
-                AnimatedVisibility(visible = showSearchBar || options.searchQuery.isNotEmpty()) {
+                AnimatedVisibility(visible = showSearchBar || searchInput.isNotEmpty()) {
                     OutlinedTextField(
-                        value = options.searchQuery,
+                        value = searchInput,
                         onValueChange = { viewModel.setSearchQuery(it) },
                         placeholder = { Text(stringResource(R.string.txns_search_placeholder)) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         trailingIcon = {
-                            if (options.searchQuery.isNotEmpty()) {
+                            if (searchInput.isNotEmpty()) {
                                 IconButton(onClick = soundClick { viewModel.setSearchQuery("") }) {
                                     Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.common_clear_search))
                                 }
@@ -408,6 +421,11 @@ fun TransactionsScreen(
                                     row = row,
                                     onEdit = { editingTxnId = row.txn.id },
                                     onDelete = { deletingTxn = row },
+                                    onConvertToEmi = if (row.txn.type == "expense" && row.txn.creditCardId != null) {
+                                        { convertingToEmiTxn = row }
+                                    } else {
+                                        null
+                                    },
                                     onSwipeDelete = { handleSwipeDelete(row) },
                                     modifier = Modifier.animateItemPlacement(),
                                 )
@@ -434,6 +452,11 @@ fun TransactionsScreen(
                                         row = row,
                                         onEdit = { editingTxnId = row.txn.id },
                                         onDelete = { deletingTxn = row },
+                                        onConvertToEmi = if (row.txn.type == "expense" && row.txn.creditCardId != null) {
+                                            { convertingToEmiTxn = row }
+                                        } else {
+                                            null
+                                        },
                                         onSwipeDelete = { handleSwipeDelete(row) },
                                         modifier = Modifier.animateItemPlacement(),
                                     )
@@ -475,10 +498,14 @@ fun TransactionsScreen(
             initial = null,
             frameworkSnapshot = state.frameworkSnapshot,
             availableTags = state.availableTags,
+            recurringTransactions = state.recurringTransactions,
             onDismiss = { showAddDialog = false },
             onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags ->
                 viewModel.addTransaction(accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags, notifyContext = context)
                 AppSettings.incrementTransactionCountForReview()
+            },
+            onSaveRecurring = { draft ->
+                viewModel.addRecurringSchedule(draft, notifyContext = context)
             },
         )
     }
@@ -493,9 +520,39 @@ fun TransactionsScreen(
             initial = row,
             frameworkSnapshot = state.frameworkSnapshot,
             availableTags = state.availableTags,
+            recurringTransactions = state.recurringTransactions,
             onDismiss = { editingTxnId = null },
             onSave = { accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags ->
                 viewModel.updateTransaction(row.txn.id, accountId, type, amount, txnDate, categoryId, toAccountId, creditCardId, note, tags, notifyContext = context)
+            },
+        )
+    }
+    convertingToEmiTxn?.let { row ->
+        val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+        ConvertToEmiSheet(
+            row = row,
+            currencySymbol = currencySymbol,
+            onDismiss = { convertingToEmiTxn = null },
+            onConvert = { cardId, categoryId, monthly, tenure, principal, apr, firstDueDate, title, autoApply, blocksLimit ->
+                viewModel.convertTransactionToEmi(
+                    transactionId = row.txn.id,
+                    creditCardId = cardId,
+                    categoryId = categoryId,
+                    monthlyAmount = monthly,
+                    totalInstallments = tenure,
+                    principalAmount = principal,
+                    interestRateApr = apr,
+                    firstDueDate = firstDueDate,
+                    note = title,
+                    autoApply = autoApply,
+                    blocksCardLimit = blocksLimit,
+                    notifyContext = context,
+                )
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.emi_converted_toast, tenure),
+                    Toast.LENGTH_SHORT,
+                ).show()
             },
         )
     }
@@ -506,6 +563,13 @@ fun TransactionsScreen(
             confirmLabel = stringResource(R.string.txns_delete_confirm),
             onConfirm = { viewModel.deleteTransaction(row.txn.id) },
             onDismiss = { deletingTxn = null },
+        )
+    }
+    if (showTransactionsHelpDialog) {
+        InfoHelpDialog(
+            title = stringResource(R.string.tip_txns_title),
+            message = stringResource(R.string.tip_txns_body),
+            onDismiss = { showTransactionsHelpDialog = false },
         )
     }
 }
@@ -583,6 +647,7 @@ private fun SwipeableTransactionItem(
     row: TransactionRow,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onConvertToEmi: (() -> Unit)? = null,
     onSwipeDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -631,6 +696,7 @@ private fun SwipeableTransactionItem(
             row = row,
             onEdit = onEdit,
             onDelete = onDelete,
+            onConvertToEmi = onConvertToEmi,
         )
     }
 }
@@ -797,12 +863,23 @@ private fun TransactionFilterSheet(
 }
 
 @Composable
-private fun TransactionCard(row: TransactionRow, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun TransactionCard(
+    row: TransactionRow,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onConvertToEmi: (() -> Unit)? = null,
+) {
     val txn = row.txn
     var menuOpen by remember { mutableStateOf(false) }
     val catLabel = row.categoryName?.let { localizedCategoryName(it) } ?: stringResource(R.string.common_uncategorized)
     val accLabel = row.accountName?.let { localizedAccountName(it) } ?: ""
     val subtitle = when {
+        txn.type == Transaction.TYPE_CARD_PAYMENT && row.creditCardName != null ->
+            stringResource(
+                R.string.txn_card_payment_subtitle,
+                accLabel.ifBlank { stringResource(R.string.common_account) },
+                row.creditCardName,
+            )
         row.creditCardName != null -> "${row.creditCardName} · $catLabel"
         else -> "$accLabel · $catLabel"
     }
@@ -849,11 +926,30 @@ private fun TransactionCard(row: TransactionRow, onEdit: () -> Unit, onDelete: (
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        localizedTransactionItemDate(txn.txnDate),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            localizedTransactionItemDate(txn.txnDate),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        )
+                        if (txn.type == Transaction.TYPE_CARD_PAYMENT) {
+                            Surface(
+                                shape = MaterialTheme.shapes.extraSmall,
+                                color = TransferBlue.copy(alpha = 0.14f),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.txn_card_payment_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TransferBlue,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
                 }
                 Text(
                     signedAmountText(txn.type, txn.amount),
@@ -866,6 +962,20 @@ private fun TransactionCard(row: TransactionRow, onEdit: () -> Unit, onDelete: (
                         Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more_options))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (onConvertToEmi != null && !txn.isCardBillSettlement) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.txn_convert_emi_cta)) },
+                                leadingIcon = { Icon(Icons.Filled.CreditScore, contentDescription = null) },
+                                onClick = soundClick { menuOpen = false; onConvertToEmi() },
+                            )
+                        }
+                        if (!txn.isCardBillSettlement) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_edit)) },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                onClick = soundClick { menuOpen = false; onEdit() },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.action_edit)) },
                             leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },

@@ -61,6 +61,7 @@
     <string name="type_expense">खर्च</string>
     <string name="type_income">आय</string>
     <string name="type_transfer">ट्रांसफर</string>
+    <string name="type_card_payment">कार्ड भुगतान</string>
     <string name="type_all">सभी</string>
     <string name="type_other">अन्य</string>
     <string name="account_type_bank">बैंक</string>
@@ -239,7 +240,6 @@
 
     <!-- Onboarding -->
     <string name="onboarding_close_tutorial">ट्यूटोरियल बंद करें</string>
-    <string name="onboarding_get_started">शुरू करें</string>
     <string name="onboarding_slide1_title">हर दिन स्पष्टता के साथ खर्च करें</string>
     <string name="onboarding_slide1_subtitle">अपनी दैनिक सुरक्षित-खर्च सीमा, खाता नकद प्रवाह और श्रेणी सीमाएँ एक ही जगह देखें।</string>
     <string name="onboarding_slide1_badge">सुरक्षित-खर्च व बजट</string>
@@ -1293,4 +1293,289 @@
     <string name="billing_unavail_no_offer">आपके Google खाते या क्षेत्र के लिए %1$s का कोई सक्रिय खरीद ऑफ़र नहीं है।</string>
     <string name="billing_unavail_invalid_id">%1$s के लिए अमान्य Play Store उत्पाद कॉन्फ़िगरेशन।</string>
     <string name="billing_unavail_fetch_retry">अभी Google Play से %1$s प्राप्त नहीं हो सका। \'पुनः प्रयास करें\' टैप करें।</string>
+
+    <!-- Back Button Exit Guard & Settings -->
+    <string name="exit_dialog_title">Aura Money से बाहर निकलें?</string>
+    <string name="exit_dialog_message">क्या आप ऐप से बाहर निकलना चाहते हैं? आपका सारा वित्तीय डेटा और फ़ॉर्म ड्राफ़्ट इस डिवाइस पर सुरक्षित रूप से सहेजे गए हैं।</string>
+    <string name="exit_dialog_dont_ask_again">दोबारा न पूछें (अगली बार सीधे बाहर निकलें)</string>
+    <string name="exit_dialog_settings_hint">आप सेटिंग्स में कभी भी बैक बटन व्यवहार बदल सकते हैं।</string>
+    <string name="exit_action_exit">बाहर निकलें</string>
+    <string name="exit_action_stay">रुकें</string>
+    <string name="exit_double_back_toast">बाहर निकलने के लिए फिर से बैक दबाएँ</string>
+    <string name="settings_exit_behavior_title">बैक बटन निकास</string>
+    <string name="settings_exit_behavior_subtitle">होम स्क्रीन पर बैक दबाने पर क्या हो, यह चुनें</string>
+    <string name="settings_exit_confirm">पूछकर निकलें</string>
+    <string name="settings_exit_double">दो बार दबाएँ</string>
+    <string name="settings_exit_instant">तुरंत</string>
+
+    <!-- Share App & Pre-Formatted Messages -->
+    <string name="settings_share_app_btn">Aura Money साझा करें</string>
+    <string name="share_dialog_title">Aura Money साझा करें</string>
+    <string name="share_dialog_subtitle">मित्रों और परिवार के साथ साझा करने से पहले एक तैयार संदेश चुनें या उसे संपादित करें।</string>
+    <string name="share_preset_label">संदेश शैली</string>
+    <string name="share_preset_all_in_one">ऑल-इन-वन</string>
+    <string name="share_preset_privacy">गोपनीयता प्रथम</string>
+    <string name="share_preset_wealth">सुरक्षा निधि व ऋण</string>
+    <string name="share_message_label">संदेश पूर्वावलोकन</string>
+    <string name="share_copy_link">लिंक कॉपी करें</string>
+    <string name="share_now_cta">अभी साझा करें</string>
+    <string name="share_intent_subject">Aura Money आज़माएँ — ऑफ़लाइन बजट व खर्च ट्रैकर</string>
+    <string name="share_chooser_title">Aura Money साझा करें</string>
+    <string name="share_link_copied">Play Store लिंक कॉपी हो गया!</string>
+    <string name="share_no_app_error">साझा करने के लिए कोई ऐप उपलब्ध नहीं है।</string>
+    <string name="share_msg_all_in_one">Aura Money देखें — दैनिक Safe-to-Spend सीमा, श्रेणी बजट, बचत लक्ष्य और बिना विज्ञापनों वाला शांत ऑफ़लाइन बजट ऐप।\n\nGoogle Play से डाउनलोड करें: %1$s</string>
+    <string name="share_msg_privacy">क्या आप सच में निजी खर्च ट्रैकर चाहते हैं? Aura Money आपका 100%% डेटा आपके फ़ोन में ही रखता है — कोई क्लाउड सर्वर नहीं, कोई विज्ञापन नहीं, बायोमेट्रिक लॉक व लोकल बैंक SMS ट्रैकिंग के साथ।\n\nGoogle Play: %1$s</string>
+    <string name="share_msg_wealth">मैं अपने दैनिक Safe-to-Spend, 3-बकेट इमरजेंसी फंड और Snowball/Avalanche ऋण योजना के लिए Aura Money का उपयोग करता हूँ — 100%% ऑफ़लाइन।\n\nGoogle Play पर आज़माएँ: %1$s</string>
+
+    <!-- Dynamic Onboarding & Guided Walkthrough -->
+    <string name="onboarding_start_guided_tour">गाइडेड टूर शुरू करें</string>
+    <string name="onboarding_skip_tour_explore">टूर छोड़ें और स्वयं देखें</string>
+    <string name="onboarding_preview_safe_daily_after">सुरक्षित: %1$s 1,310/दिन</string>
+    <string name="onboarding_demo_tap_expense">%1$s 450 कॉफी खर्च का परीक्षण करने के लिए टैप करें</string>
+    <string name="onboarding_demo_expense_logged">%1$s 450 कॉफी जोड़ी गई — Safe-to-Spend तुरंत अपडेट हुआ</string>
+    <string name="onboarding_preview_merchant_pending">इनबॉक्स समीक्षा लंबित (बदलने के लिए टैप करें)</string>
+    <string name="walkthrough_step_counter">चरण %1$d / %2$d</string>
+    <string name="walkthrough_skip_tour">टूर छोड़ें</string>
+    <string name="walkthrough_finish_cta">टूर समाप्त करें</string>
+    <string name="walkthrough_skip_all_tips">सभी सुझाव छोड़ें</string>
+    <string name="walkthrough_step1_title">कुल बैलेंस और गोपनीयता मास्क</string>
+    <string name="walkthrough_step1_body">एक नज़र में अपना नकद और बैंक बैलेंस देखें। सार्वजनिक स्थानों पर राशि छिपाने के लिए कभी भी आँख आइकन टैप करें।</string>
+    <string name="walkthrough_step2_title">दैनिक Safe-to-Spend सीमा</string>
+    <string name="walkthrough_step2_body">बचत और आगामी बिल सुरक्षित करने के बाद आज आप सुरक्षित रूप से कितना खर्च कर सकते हैं, यह देखें। नियम बदलने के लिए कार्ड टैप करें।</string>
+    <string name="walkthrough_step3_title">त्वरित लेन-देन जोड़ें</string>
+    <string name="walkthrough_step3_body">कुछ ही सेकंड में खर्च या आय जोड़ने के लिए + जोड़ें टैप करें। अधूरे फ़ॉर्म स्वतः ड्राफ़्ट के रूप में सहेजे जाते हैं।</string>
+    <string name="walkthrough_step4_title">संपत्ति और सुरक्षा निधि उपकरण</string>
+    <string name="walkthrough_step4_body">आय प्रविष्टि, 3-बकेट इमरजेंसी फंड, ऋण मुक्ति योजना और क्रेडिट कार्ड अलर्ट तक तुरंत पहुँचें।</string>
+    <string name="walkthrough_step5_title">अपनी वित्तीय श्रेणियाँ देखें</string>
+    <string name="walkthrough_step5_body">होम, इतिहास, लक्ष्य, आवर्ती बिल और इंटरैक्टिव रिपोर्ट के बीच कभी भी स्विच करें। आप सेटिंग्स से यह टूर फिर चला सकते हैं।</string>
+    <string name="tip_txns_title">स्मार्ट इतिहास नियंत्रण</string>
+    <string name="tip_txns_body">तुरंत पूर्ववत (Undo) के साथ हटाने के लिए बाईं ओर स्वाइप करें, संपादित करने के लिए टैप करें, या कार्ड/श्रेणी से फ़िल्टर करें।</string>
+    <string name="tip_framework_title">अपने मनी पिलर कस्टमाइज़ करें</string>
+    <string name="tip_framework_body">नियम बदलने के लिए फ़्रेमवर्क कार्ड टैप करें, और किसी श्रेणी को सुरक्षित या खर्च योग्य पिलर में ले जाने के लिए श्रेणी चिप टैप करें।</string>
+    <string name="tip_goals_title">लक्ष्य और सुरक्षा निधि बनाएँ</string>
+    <string name="tip_goals_body">लक्ष्य तिथि के साथ बचत बकेट बनाएँ, और अपने लिक्विड इमरजेंसी रिज़र्व को ट्रैक करने के लिए ऊपर सुरक्षा निधि बैनर टैप करें।</string>
+    <string name="tip_reports_title">इंटरैक्टिव रिपोर्ट और विवरण</string>
+    <string name="tip_reports_body">किसी श्रेणी के लेन-देन देखने के लिए डोनट चार्ट के नीचे श्रेणी पंक्ति टैप करें, या समय सीमा बदलकर रुझान देखें।</string>
+
+    <!-- Help, Feedback, Community, Security & What's New -->
+    <string name="settings_guided_tour_btn">गाइडेड टूर</string>
+    <string name="settings_overview_slides_btn">परिचय स्लाइड्स</string>
+    <string name="settings_feedback_btn">फ़ीडबैक व Play समीक्षा</string>
+    <string name="settings_community_btn">Reddit समुदाय</string>
+    <string name="settings_whats_new_btn">नया क्या है व रिलीज़ नोट्स</string>
+    <string name="common_no_browser_app">इस लिंक को खोलने के लिए कोई ब्राउज़र ऐप उपलब्ध नहीं है।</string>
+    <string name="app_lock_offline_badge" formatted="false">100% ऑफ़लाइन · डिवाइस पर एन्क्रिप्टेड</string>
+
+    <string name="feedback_dialog_title">फ़ीडबैक और सुझाव</string>
+    <string name="feedback_play_card_title">Google Play Store फ़ीडबैक</string>
+    <string name="feedback_play_card_sub">बीटा परीक्षक Google Play पर डेवलपर को निजी फ़ीडबैक भेज सकते हैं; सभी उपयोगकर्ता रेटिंग और समीक्षा दे सकते हैं।</string>
+    <string name="feedback_play_cta">Google Play फ़ीडबैक खोलें</string>
+    <string name="feedback_direct_section">या ईमेल से त्वरित सर्वेक्षण भेजें</string>
+    <string name="feedback_rating_label">अब तक आपका अनुभव कैसा रहा?</string>
+    <plurals name="feedback_star_cd">
+        <item quantity="one">5 में से %1$d स्टार दें</item>
+        <item quantity="other">5 में से %1$d स्टार दें</item>
+    </plurals>
+    <string name="feedback_topic_label">विषय</string>
+    <string name="feedback_topic_ui">UI / UX</string>
+    <string name="feedback_topic_budgets">बजट व Safe-to-Spend</string>
+    <string name="feedback_topic_sms">SMS सिंक</string>
+    <string name="feedback_topic_performance">प्रदर्शन</string>
+    <string name="feedback_topic_feature">नया फ़ीचर सुझाव</string>
+    <string name="feedback_topic_bug">बग रिपोर्ट</string>
+    <string name="feedback_notes_label">आपकी टिप्पणी या सुझाव</string>
+    <string name="feedback_notes_hint">हमें बताएँ कि क्या अच्छा लगा या क्या बेहतर हो सकता है…</string>
+    <string name="feedback_include_diagnostics">ऐप संस्करण और डिवाइस जानकारी जोड़ें (कोई वित्तीय डेटा नहीं)</string>
+    <string name="feedback_send_email_cta">सीधा ईमेल भेजें</string>
+
+    <string name="settings_privacy_promise_title" formatted="false">100% ऑफ़लाइन गोपनीयता गारंटी</string>
+    <string name="settings_privacy_promise_sub">लोकल स्टोरेज गारंटी, गोपनीयता नीति व शर्तें देखें</string>
+    <string name="privacy_sheet_title">डेटा सुरक्षा और गोपनीयता</string>
+    <string name="privacy_tab_summary">गारंटी</string>
+    <string name="privacy_tab_policy">गोपनीयता नीति</string>
+    <string name="privacy_tab_terms">शर्तें</string>
+    <string name="privacy_pillar_local_title" formatted="false">100% डिवाइस पर लोकल स्टोरेज</string>
+    <string name="privacy_pillar_local_body">आपके खाते, बजट, लेन-देन और लक्ष्य केवल आपके फ़ोन के निजी Room SQLite डेटाबेस में रहते हैं। कोई ट्रैकिंग या क्लाउड सर्वर नहीं है।</string>
+    <string name="privacy_pillar_sms_title">केवल डिवाइस के भीतर SMS पार्सिंग</string>
+    <string name="privacy_pillar_sms_body">वैकल्पिक बैंक SMS पहचान पूरी तरह आपके फ़ोन में चलती है। कोई भी SMS या नंबर कभी बाहर नहीं भेजा जाता।</string>
+    <string name="privacy_pillar_bio_title">हार्डवेयर-आधारित बायोमेट्रिक लॉक</string>
+    <string name="privacy_pillar_bio_body">फ़िंगरप्रिंट, फेस और PIN सुरक्षा Android OS KeyStore द्वारा संभाली जाती है; ऐप कच्चे बायोमेट्रिक डेटा तक कभी नहीं पहुँचता।</string>
+    <string name="privacy_pillar_export_title">पूर्ण स्वामित्व और पोर्टेबिलिटी</string>
+    <string name="privacy_pillar_export_body">कभी भी अपनी चुनी हुई स्टोरेज जगह पर CSV या पूर्ण JSON बैकअप निर्यात करें।</string>
+    <string name="privacy_policy_s1_title" formatted="false">1. ऑफ़लाइन-प्रथम व शून्य डेटा संग्रह</string>
+    <string name="privacy_policy_s1_body">Aura Money सभी वित्तीय रिकॉर्ड केवल आपके डिवाइस पर सहेजता है। हम किसी तीसरे पक्ष को व्यक्तिगत या वित्तीय डेटा एकत्र, प्रेषित या साझा नहीं करते।</string>
+    <string name="privacy_policy_s2_title">2. अनुमतियों का उपयोग</string>
+    <string name="privacy_policy_s2_body">SMS अनुमति (वैकल्पिक) बैंक अलर्ट को स्थानीय रूप से पढ़ती है। सूचनाएँ WorkManager द्वारा स्थानीय अनुस्मारक भेजती हैं।</string>
+    <string name="privacy_policy_s3_title">3. संपर्क और पारदर्शिता</string>
+    <string name="privacy_policy_s3_body">Aura Money बिना बैकग्राउंड ट्रैकिंग के ऑफ़लाइन चलता है। गोपनीयता प्रश्नों के लिए %1$s पर संपर्क करें।</string>
+    <string name="privacy_terms_s1_title">1. व्यक्तिगत लाइसेंस और Play बिलिंग</string>
+    <string name="privacy_terms_s1_body">Aura Money व्यक्तिगत, गैर-व्यावसायिक वित्तीय ट्रैकिंग के लिए लाइसेंस प्राप्त है। वैकल्पिक Pro प्लान Google Play नीतियों के अधीन हैं।</string>
+    <string name="privacy_terms_s2_title">2. सूचनात्मक अनुमान और बैकअप</string>
+    <string name="privacy_terms_s2_body">Safe-to-Spend और ऋण गणनाएँ केवल सूचनात्मक अनुमान हैं, प्रमाणित वित्तीय सलाह नहीं। कृपया नियमित JSON/CSV बैकअप रखें।</string>
+    <string name="privacy_terms_s3_title">3. सहायता संपर्क</string>
+    <string name="privacy_terms_s3_body">सहायता या प्रश्न %1$s पर या Google Play सहायता के माध्यम से भेजे जा सकते हैं।</string>
+
+    <string name="whats_new_title">Aura Money में नया क्या है</string>
+    <string name="whats_new_version_badge">संस्करण %1$s</string>
+    <string name="whats_new_take_tour">गाइडेड टूर लें</string>
+    <string name="whats_new_item_walkthrough_title">इंटरैक्टिव गाइडेड वॉकथ्रू</string>
+    <string name="whats_new_item_walkthrough_desc">होम और मुख्य टैब्स पर नया स्पॉटलाइट टूर और पहली बार उपयोग करने के सुझाव — तुरंत स्किप विकल्प के साथ।</string>
+    <string name="whats_new_item_back_title">गलती से बाहर निकलने से सुरक्षा</string>
+    <string name="whats_new_item_back_desc">होम स्क्रीन पर बैक बटन पुष्टिकरण संवाद और सेटिंग्स में कस्टम निकास मोड।</string>
+    <string name="whats_new_item_share_title">तैयार संदेशों के साथ ऐप साझा करें</string>
+    <string name="whats_new_item_share_desc">सेटिंग्स से सीधे प्री-फ़ॉर्मेट किए गए संदेशों के साथ Aura Money साझा करें।</string>
+    <string name="whats_new_item_perf_title">तेज़ खोज और स्मूथ एनालिटिक्स</string>
+    <string name="whats_new_item_perf_desc">बैकग्राउंड थ्रेड गणना, डिबाउंस्ड खोज और नए डेटाबेस इंडेक्स।</string>
+    <string name="whats_new_item_trust_title">ऑफ़लाइन गोपनीयता हब, फ़ीडबैक व Reddit</string>
+    <string name="whats_new_item_trust_desc">ऐप के भीतर गोपनीयता गारंटी व नीति दर्शक, Google Play फ़ीडबैक और r/Aura_Money लिंक।</string>
+
+    <!-- On-demand ? help icon strings -->
+    <string name="help_safe_to_spend_cd">सुरक्षित खर्च सीमा की व्याख्या</string>
+    <string name="help_framework_cd">वित्तीय फ़्रेमवर्क गाइड</string>
+    <string name="help_ef_rule_cd">सुरक्षा निधि तरलता नियम</string>
+    <string name="help_debt_strategy_cd">ऋण चुकौती रणनीतियों की तुलना करें</string>
+    <string name="help_debt_strategy_title">ऋण चुकौती रणनीतियाँ</string>
+    <string name="help_txn_card_hint_cd">कार्ड बैलेंस प्रभाव नोट</string>
+    <string name="help_txns_cd">लेन-देन सहायता</string>
+    <string name="help_goals_cd">बचत लक्ष्य सहायता</string>
+    <string name="help_reports_cd">रिपोर्ट सहायता</string>
+    <string name="help_reports_dow_cd">सप्ताह के दिन चार्ट जानकारी</string>
+
+    <!-- Credit Card EMIs & Recurring Schedules -->
+    <string name="common_account">खाता</string>
+    <string name="common_category">श्रेणी</string>
+    <string name="recurring_kind_standard">नियमित आवर्ती</string>
+    <string name="recurring_kind_emi">EMI प्लान</string>
+    <string name="recurring_pay_source_label">भुगतान स्रोत</string>
+    <string name="recurring_source_account">बैंक / नकद</string>
+    <string name="recurring_source_card">क्रेडिट कार्ड</string>
+    <string name="recurring_filter_cards">क्रेडिट कार्ड</string>
+    <string name="recurring_filter_emi">EMI</string>
+    <string name="recurring_auto_log_card_label">नियत तिथि पर कार्ड में ऑटो-दर्ज करें</string>
+    <string name="recurring_auto_log_card_sub">तिथि आने पर कार्ड बैलेंस अपने आप अपडेट होगा</string>
+    <string name="recurring_record_now_cta">अभी दर्ज करें</string>
+    <string name="recurring_logged_toast">किस्त दर्ज हो गई</string>
+    <string name="emi_create_title">EMI प्लान जोड़ें</string>
+    <string name="emi_edit_title">EMI प्लान संपादित करें</string>
+    <string name="emi_field_title">EMI शीर्षक (जैसे लैपटॉप, फ़ोन)</string>
+    <string name="emi_field_title_hint">जैसे फ़ोन EMI, बाइक लोन</string>
+    <string name="emi_calculator_header">EMI कैलकुलेटर (वैकल्पिक)</string>
+    <string name="emi_months_chip">%1$dमा</string>
+    <string name="emi_field_principal">मूलधन (%1$s)</string>
+    <string name="emi_field_apr" formatted="false">ब्याज (%)</string>
+    <string name="emi_field_tenure">अवधि (माह)</string>
+    <string name="emi_field_already_paid">चुकाई गई EMI</string>
+    <string name="emi_calculated_preview">गणना की गई EMI: %1$s %2$s/मा</string>
+    <string name="emi_apply_calc_cta">लागू करें</string>
+    <string name="emi_field_monthly_amount">मासिक EMI (%1$s)</string>
+    <string name="emi_field_next_due">अगली किस्त की तिथि</string>
+    <string name="emi_progress_count">%1$d/%2$d EMI</string>
+    <string name="emi_remaining_amount">%1$s %2$s शेष</string>
+    <string name="emi_completed_badge">पूर्ण</string>
+    <string name="emi_record_now_cta">अगली EMI दर्ज करें</string>
+    <string name="cc_emis_recurring_empty_header">EMI और आवर्ती भुगतान</string>
+    <string name="cc_emis_recurring_header">EMI और आवर्ती भुगतान (%1$d)</string>
+    <string name="cc_emis_monthly_total">%1$s %2$s/मा सक्रिय</string>
+    <string name="cc_add_emi_chip">+ जोड़ें</string>
+    <string name="cc_emi_badge">EMI</string>
+    <string name="cc_recurring_badge">आवर्ती</string>
+    <string name="cc_schedule_next_due">अगला: %1$s</string>
+    <string name="cc_schedule_pause">रोकें</string>
+    <string name="cc_schedule_resume">शुरू करें</string>
+    <string name="cc_schedule_saved_toast">कार्ड शेड्यूल सहेजा गया</string>
+    <string name="cc_notif_emi_due_title">कार्ड EMI देय: %1$s</string>
+    <string name="cc_notif_recurring_due_title">कार्ड ऑटो-पे देय: %1$s</string>
+    <string name="cc_notif_schedule_due_today_msg">%1$s (%2$s %3$s) आज देय है।</string>
+    <string name="cc_notif_schedule_due_tomorrow_msg">%1$s (%2$s %3$s) कल देय है।</string>
+
+    <!-- Smart Credit Card Suggestions -->
+    <string name="cc_suggest_reason_over_limit">सीमा से %1$s %2$s अधिक</string>
+    <string name="cc_suggest_reason_overdue">बिल बकाया — नए खर्च से पहले चुकाएं</string>
+    <string name="cc_suggest_reason_high_util">उपयोग सीमा के %1$d%% तक पहुँचता है</string>
+    <string name="cc_suggest_reason_best_cycle">सर्वोत्तम · %1$d%% उपयोग · ~%2$d दिन ब्याज-मुक्त</string>
+    <string name="cc_suggest_reason_best_safe">सर्वोत्तम · खर्च के बाद %1$d%% उपयोग</string>
+    <string name="cc_suggest_reason_cycle_safe">%1$d%% उपयोग · ~%2$d दिन ब्याज-मुक्त</string>
+    <string name="cc_suggest_reason_safe">खर्च के बाद %1$d%% उपयोग</string>
+    <string name="cc_suggest_reason_due_soon">%1$d%% उपयोग · बिल %2$d दिन में देय</string>
+    <string name="cc_suggest_reason_ready">उपयोग के लिए तैयार</string>
+
+    <!-- Intuitive Credit Card Flows & Suggestions -->
+    <string name="txn_cc_mode_label">क्रेडिट कार्ड भुगतान प्रकार</string>
+    <string name="txn_cc_mode_single">एकमुश्त</string>
+    <string name="txn_cc_mode_emi">EMI प्लान</string>
+    <string name="txn_cc_mode_monthly">मासिक</string>
+    <string name="txn_cc_use_last_chip">पिछला कार्ड: %1$s</string>
+    <string name="txn_cc_which_card_label">कौन सा कार्ड उपयोग करें</string>
+    <string name="txn_cc_best_badge">सर्वोत्तम</string>
+    <string name="txn_cc_ready_badge">तैयार</string>
+    <string name="txn_cc_caution_badge">सावधानी</string>
+    <string name="txn_cc_avoid_badge">सीमा कम</string>
+    <string name="txn_cc_avail_short">उपलब्ध %1$s %2$s</string>
+    <string name="txn_cc_after_spend">खर्च के बाद: %1$s %2$s (%3$d%% उपयोग)</string>
+    <string name="txn_cc_cycle_days">~%1$d दिन ब्याज-मुक्त</string>
+    <string name="txn_cc_add_first_card">पहले एक क्रेडिट कार्ड जोड़ें</string>
+    <string name="emi_calc_mode_total">कुल कीमत से</string>
+    <string name="emi_calc_mode_monthly">मासिक EMI पता है</string>
+    <string name="emi_paid_count_label">पहले से चुकाई EMI</string>
+    <string name="emi_auto_preview_line">मासिक EMI: %1$s %2$s/मा</string>
+    <string name="emi_total_repayable">कुल भुगतान: %1$s %2$s</string>
+    <string name="emi_interest_cost">ब्याज खर्च: %1$s %2$s</string>
+    <string name="emi_finish_month">समाप्ति %1$s</string>
+    <string name="emi_blocks_limit_label">शेष मूलधन को कार्ड सीमा से ब्लॉक करें</string>
+    <string name="emi_blocks_limit_sub">बिल बनने तक बकाया EMI राशि उपलब्ध सीमा से आरक्षित रहती है</string>
+    <string name="emi_err_title_required">EMI शीर्षक दर्ज करें (जैसे Phone EMI)</string>
+    <string name="emi_err_amount_required">मान्य मासिक EMI राशि दर्ज करें</string>
+    <string name="emi_err_tenure_required">अवधि कम से कम 1 महीना होनी चाहिए</string>
+    <string name="emi_err_paid_exceeds_tenure">चुकाई गई EMI कुल अवधि से अधिक नहीं हो सकती</string>
+    <string name="recurring_err_amount_required">मान्य आवर्ती राशि दर्ज करें</string>
+    <string name="recurring_save_card_cta">कार्ड प्लान सहेजें</string>
+    <string name="emi_converted_toast">%1$d-माह के EMI प्लान में बदला गया</string>
+    <string name="txn_convert_emi_cta">EMI में बदलें</string>
+    <string name="txn_convert_emi_subtitle">%1$s %2$s को मासिक कार्ड किस्तों में बांटें</string>
+    <string name="txn_card_payment_badge">कार्ड भुगतान</string>
+    <string name="txn_card_payment_subtitle">%1$s से भुगतान → %2$s</string>
+    <string name="cc_portfolio_summary_title">क्रेडिट कार्ड सारांश</string>
+    <string name="cc_portfolio_available">उपलब्ध</string>
+    <string name="cc_portfolio_used">उपयोग</string>
+    <string name="cc_portfolio_due">देय बिल</string>
+    <string name="cc_portfolio_emi_monthly">सक्रिय EMI</string>
+    <string name="cc_suggest_helper_title">कौन सा कार्ड उपयोग करूँ?</string>
+    <string name="cc_suggest_helper_sub">सबसे सुरक्षित कार्ड देखने के लिए खर्च दर्ज करें</string>
+    <string name="cc_suggest_amount_hint">अनुमानित खर्च (%1$s)</string>
+    <string name="cc_cycle_window_pill">~%1$d दिन ब्याज-मुक्त</string>
+    <string name="cc_regular_used_legend">सामान्य %1$s %2$s</string>
+    <string name="cc_emi_blocked_legend">EMI ब्लॉक %1$s %2$s</string>
+    <string name="cc_use_card_cta">कार्ड उपयोग करें</string>
+    <string name="cc_view_activity_cta">गतिविधि और प्लान</string>
+    <string name="cc_activity_summary_pill">%1$d EMI · %2$d मासिक</string>
+    <string name="cc_tab_activity">गतिविधि</string>
+    <string name="cc_tab_plans">EMI और मासिक</string>
+    <string name="cc_tab_details">बिल और चक्र</string>
+    <string name="cc_hub_empty_activity">अभी कोई कार्ड खर्च नहीं है। एकमुश्त, EMI या मासिक बिल जोड़ने के लिए कार्ड उपयोग करें दबाएं।</string>
+    <string name="cc_hub_empty_plans">इस कार्ड पर अभी कोई EMI या मासिक सब्सक्रिप्शन नहीं है।</string>
+    <string name="cc_bill_quick_statement">स्टेटमेंट देय</string>
+    <string name="cc_bill_quick_min_due">न्यूनतम देय</string>
+    <string name="cc_bill_quick_full_bal">पूरा बकाया</string>
+    <string name="cc_bill_quick_custom">अन्य राशि</string>
+    <string name="cc_bill_min_due_warning" formatted="false">केवल न्यूनतम राशि चुकाने पर शेष राशि पर उच्च ब्याज (~36-42% APR) लगता है।</string>
+    <string name="cc_bill_settle_external_cta">ऐप के बाहर भुगतान किया? निपटाया चिह्नित करें</string>
+    <string name="cc_bill_settled_external_toast">बैंक डेबिट के बिना बिल निपटाया गया चिह्नित हुआ</string>
+    <string name="cc_detail_cycle_day">बिलिंग चक्र दिन: %1$d</string>
+    <string name="cc_detail_last4">कार्ड अंतिम अंक: ••%1$s</string>
+    <string name="cc_detail_utilization">प्रभावी उपयोग: %1$d%%</string>
+    <string name="cc_form_optional_details">वैकल्पिक: बिल चक्र, अंतिम 4 अंक और अलर्ट</string>
+    <string name="cc_needs_limit_review_badge">कार्ड सीमा जांचें</string>
+    <string name="cc_convert_prompt_keep_txn">मूल खर्च रिकॉर्ड इतिहास में रखें</string>
+    <string name="sms_card_suggested_chip">सुझाया गया कार्ड</string>
+    <string name="sms_card_link_last4_cta">••%1$s को कार्ड से जोड़ें</string>
+    <string name="sms_card_linked_toast">••%1$s को %2$s से जोड़ा गया</string>
+    <string name="sms_detected_emi_hint">यह EMI या सब्सक्रिप्शन जैसा लगता है — मासिक ट्रैक करें?</string>
+    <string name="sms_setup_monthly_cta">EMI / मासिक सेट करें</string>
+    <string name="settings_manage_cards">क्रेडिट कार्ड और EMI</string>
+    <string name="settings_manage_cards_sub">सीमा, बिलिंग चक्र, कार्ड EMI और बिल भुगतान</string>
+    <string name="account_card_redirect_title">क्रेडिट कार्ड जोड़ना चाहते हैं?</string>
+    <string name="account_card_redirect_sub">क्रेडिट कार्ड अनुभाग में सीमा, बिल चक्र, EMI और देय तिथियाँ ट्रैक करें।</string>
+    <string name="account_card_redirect_cta">क्रेडिट कार्ड खोलें</string>
+    <string name="recurring_view_card_hub">कार्ड देखें</string>
+    <string name="reports_filter_cards">क्रेडिट कार्ड</string>
 </resources>

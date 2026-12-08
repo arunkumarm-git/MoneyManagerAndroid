@@ -57,4 +57,4 @@ If you have any questions, suggestions, or concerns regarding this Privacy Polic
 
 * **Developer**: Arun Kumar
 * **GitHub**: [https://github.com/arunkumarm-git/MoneyManagerAndroid](https://github.com/arunkumarm-git/MoneyManagerAndroid)
-* **Email**: arunkumarm.dev@gmail.com *(or your developer support email)*
+* **Email**: marunkumar.datascientist@gmail.com

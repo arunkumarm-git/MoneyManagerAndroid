@@ -14,6 +14,7 @@ import com.moneymanagement.app.data.FrameworkBucket
 import com.moneymanagement.app.data.FrameworkEngine
 import com.moneymanagement.app.data.IncomeBasisSource
 import com.moneymanagement.app.data.TimeRangePreset
+import com.moneymanagement.app.data.Transaction
 import java.util.Locale
 
 /**
@@ -141,6 +142,7 @@ object DisplayNameMapper {
         "income" -> R.string.type_income
         "expense" -> R.string.type_expense
         "transfer" -> R.string.type_transfer
+        Transaction.TYPE_CARD_PAYMENT -> R.string.type_card_payment
         else -> R.string.type_other
     }
 

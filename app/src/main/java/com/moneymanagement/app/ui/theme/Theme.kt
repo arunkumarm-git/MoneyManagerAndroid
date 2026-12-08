@@ -12,6 +12,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
 val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 private val DarkColors = darkColorScheme(
     primary = md_theme_dark_primary,
@@ -104,6 +105,7 @@ fun MoneyManagerTheme(
     CompositionLocalProvider(
         LocalAppColors provides appColors,
         LocalReducedMotion provides reduceMotion,
+        LocalIsDarkTheme provides darkTheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

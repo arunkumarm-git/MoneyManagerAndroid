@@ -4,8 +4,11 @@ import androidx.room.withTransaction
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -250,7 +253,15 @@ class MoneyRepository(private val db: AppDatabase) {
             if (backup.categories.isNotEmpty()) categoryDao.insertAll(backup.categories)
             if (backup.creditCards.isNotEmpty()) creditCardDao.insertAll(backup.creditCards)
             if (backup.transactions.isNotEmpty()) transactionDao.insertAll(backup.transactions)
-            if (backup.recurringTransactions.isNotEmpty()) recurringDao.insertAll(backup.recurringTransactions)
+            val restoredCardIds = backup.creditCards.mapTo(HashSet()) { it.id }
+            val safeRecurring = backup.recurringTransactions.map { rec ->
+                if (rec.creditCardId != null && rec.creditCardId !in restoredCardIds) {
+                    rec.copy(creditCardId = null, isActive = false)
+                } else {
+                    rec
+                }
+            }
+            if (safeRecurring.isNotEmpty()) recurringDao.insertAll(safeRecurring)
             if (backup.savingsGoals.isNotEmpty()) savingsGoalDao.insertAll(backup.savingsGoals)
             if (backup.emergencyFunds.isNotEmpty()) emergencyFundDao.insertAll(backup.emergencyFunds)
             if (backup.debts.isNotEmpty()) debtDao.insertAll(backup.debts)
@@ -367,52 +378,145 @@ class MoneyRepository(private val db: AppDatabase) {
     }
 
 
-    // --- Recurring Transactions ---
+    // --- Recurring Transactions & Card EMIs ---
+    suspend fun getAllRecurringTransactions(): List<RecurringTransaction> =
+        recurringDao.getAll()
+
     suspend fun addRecurringTransaction(
-        accountId: Long,
+        accountId: Long?,
         toAccountId: Long?,
+        creditCardId: Long? = null,
         categoryId: Long?,
         type: String,
         amount: Double,
         frequency: String,
+        scheduleKind: String = RecurringTransaction.SCHEDULE_KIND_STANDARD,
+        totalInstallments: Int? = null,
+        completedInstallments: Int = 0,
+        principalAmount: Double? = null,
+        interestRateApr: Double? = null,
         startDate: String,
         nextDueDate: String,
         note: String?,
         autoApply: Boolean = true,
         isActive: Boolean = true,
+        blocksCardLimit: Boolean = false,
     ): Long = recurringDao.insert(
         RecurringTransaction(
-            accountId = accountId,
+            accountId = if (creditCardId != null) null else accountId,
             toAccountId = toAccountId,
+            creditCardId = creditCardId,
             categoryId = categoryId,
-            type = type,
+            type = if (creditCardId != null) "expense" else type,
             amount = amount,
             frequency = frequency,
+            scheduleKind = scheduleKind,
+            totalInstallments = totalInstallments,
+            completedInstallments = completedInstallments,
+            principalAmount = principalAmount,
+            interestRateApr = interestRateApr,
             startDate = startDate,
             nextDueDate = nextDueDate,
             note = note,
             autoApply = autoApply,
             isActive = isActive,
+            blocksCardLimit = blocksCardLimit && scheduleKind.equals(RecurringTransaction.SCHEDULE_KIND_EMI, ignoreCase = true) && creditCardId != null,
             createdAt = nowIso(),
         )
     )
 
     suspend fun updateRecurringTransaction(
         id: Long,
-        accountId: Long,
+        accountId: Long?,
         toAccountId: Long?,
+        creditCardId: Long? = null,
         categoryId: Long?,
         type: String,
         amount: Double,
         frequency: String,
+        scheduleKind: String = RecurringTransaction.SCHEDULE_KIND_STANDARD,
+        totalInstallments: Int? = null,
+        completedInstallments: Int = 0,
+        principalAmount: Double? = null,
+        interestRateApr: Double? = null,
         startDate: String,
         nextDueDate: String,
         note: String?,
         autoApply: Boolean,
         isActive: Boolean,
+        blocksCardLimit: Boolean = false,
     ) = recurringDao.update(
-        id, accountId, toAccountId, categoryId, type, amount, frequency, startDate, nextDueDate, note, autoApply, isActive
+        id = id,
+        accountId = if (creditCardId != null) null else accountId,
+        toAccountId = toAccountId,
+        creditCardId = creditCardId,
+        categoryId = categoryId,
+        type = if (creditCardId != null) "expense" else type,
+        amount = amount,
+        frequency = frequency,
+        scheduleKind = scheduleKind,
+        totalInstallments = totalInstallments,
+        completedInstallments = completedInstallments,
+        principalAmount = principalAmount,
+        interestRateApr = interestRateApr,
+        startDate = startDate,
+        nextDueDate = nextDueDate,
+        note = note,
+        autoApply = autoApply,
+        isActive = isActive,
+        blocksCardLimit = blocksCardLimit && scheduleKind.equals(RecurringTransaction.SCHEDULE_KIND_EMI, ignoreCase = true) && creditCardId != null,
     )
+
+    suspend fun convertCardTransactionToEmi(
+        transactionId: Long,
+        creditCardId: Long,
+        categoryId: Long?,
+        monthlyAmount: Double,
+        totalInstallments: Int,
+        principalAmount: Double?,
+        interestRateApr: Double?,
+        firstDueDate: String,
+        note: String?,
+        autoApply: Boolean = true,
+        blocksCardLimit: Boolean = true,
+    ): Long = db.withTransaction {
+        val oldTxn = transactionDao.getById(transactionId)
+        if (oldTxn != null) {
+            transactionDao.delete(transactionId)
+            val deltas = Calculations.creditCardBalanceDeltas(
+                oldTxn = oldTxn,
+                newType = "expense",
+                newAmount = 0.0,
+                newCreditCardId = null,
+            )
+            for ((cardId, delta) in deltas) {
+                creditCardDao.addToBalance(cardId, delta)
+            }
+        }
+        recurringDao.insert(
+            RecurringTransaction(
+                accountId = null,
+                toAccountId = null,
+                creditCardId = creditCardId,
+                categoryId = categoryId ?: oldTxn?.categoryId,
+                type = Transaction.TYPE_EXPENSE,
+                amount = monthlyAmount,
+                frequency = "monthly",
+                scheduleKind = RecurringTransaction.SCHEDULE_KIND_EMI,
+                totalInstallments = totalInstallments,
+                completedInstallments = 0,
+                principalAmount = principalAmount ?: oldTxn?.amount,
+                interestRateApr = interestRateApr,
+                startDate = oldTxn?.txnDate?.take(10) ?: LocalDate.now().toString(),
+                nextDueDate = firstDueDate,
+                note = note?.trim()?.ifBlank { null } ?: oldTxn?.note?.takeIf { it.isNotBlank() },
+                autoApply = autoApply,
+                isActive = true,
+                blocksCardLimit = blocksCardLimit,
+                createdAt = nowIso(),
+            )
+        )
+    }
 
     suspend fun toggleRecurringActive(id: Long, isActive: Boolean) =
         recurringDao.updateActive(id, isActive)
@@ -420,29 +524,114 @@ class MoneyRepository(private val db: AppDatabase) {
     suspend fun deleteRecurringTransaction(id: Long) =
         recurringDao.delete(id)
 
+    suspend fun recordRecurringInstallmentNow(id: Long): Boolean = db.withTransaction {
+        val item = recurringDao.getById(id) ?: return@withTransaction false
+        if (item.accountId == null && item.creditCardId == null) return@withTransaction false
+        if (item.isEmi && item.totalInstallments != null && item.completedInstallments >= item.totalInstallments) {
+            recurringDao.updateActive(item.id, false)
+            return@withTransaction false
+        }
+        val today = java.time.LocalDate.now().toString()
+        val postingDate = if (item.nextDueDate <= today) item.nextDueDate else today
+        applyRecurringOccurrence(item, postingDate = postingDate, logTransaction = true)
+    }
+
     suspend fun processDueRecurringTransactions(): Int {
         if (!com.moneymanagement.app.billing.EntitlementManager.hasProAccess) return 0
         val today = java.time.LocalDate.now().toString()
         val dueList = recurringDao.getDueTransactions(today)
         var appliedCount = 0
 
-        for (item in dueList) {
-            if (item.autoApply) {
-                addTransaction(
-                    accountId = item.accountId,
-                    type = item.type,
-                    amount = item.amount,
-                    txnDate = item.nextDueDate,
-                    categoryId = item.categoryId,
-                    toAccountId = item.toAccountId,
-                    note = item.note ?: "Auto recurring payment (${item.frequency})",
-                )
-                appliedCount++
+        for (initialItem in dueList) {
+            db.withTransaction {
+                var current = recurringDao.getById(initialItem.id) ?: initialItem
+                var guard = 0
+                while (current.isActive && current.nextDueDate <= today && guard < 12) {
+                    guard++
+                    if (current.accountId == null && current.creditCardId == null) {
+                        recurringDao.updateActive(current.id, false)
+                        break
+                    }
+                    if (current.isEmi && current.totalInstallments != null && current.completedInstallments >= current.totalInstallments) {
+                        recurringDao.updateActive(current.id, false)
+                        break
+                    }
+                    val posted = applyRecurringOccurrence(
+                        item = current,
+                        postingDate = current.nextDueDate,
+                        logTransaction = current.autoApply,
+                    )
+                    if (posted) appliedCount++
+                    val nextDate = computeNextDueDate(current.nextDueDate, current.frequency)
+                    val nextCompleted = if (current.isEmi) current.completedInstallments + 1 else current.completedInstallments
+                    val stillActive = if (current.isEmi && current.totalInstallments != null) {
+                        nextCompleted < current.totalInstallments
+                    } else {
+                        current.isActive
+                    }
+                    if (nextDate <= current.nextDueDate) break
+                    current = current.copy(
+                        nextDueDate = nextDate,
+                        completedInstallments = nextCompleted,
+                        isActive = stillActive,
+                    )
+                }
             }
-            val nextDate = computeNextDueDate(item.nextDueDate, item.frequency)
-            recurringDao.updateNextDueDate(item.id, nextDate)
         }
         return appliedCount
+    }
+
+    private suspend fun applyRecurringOccurrence(
+        item: RecurringTransaction,
+        postingDate: String,
+        logTransaction: Boolean,
+    ): Boolean {
+        val totalInst = item.totalInstallments
+        val nextIndex = item.completedInstallments + 1
+        var posted = false
+        if (logTransaction) {
+            val baseLabel = item.note?.takeIf { it.isNotBlank() }
+                ?: if (item.isEmi) "EMI" else "Auto recurring payment (${item.frequency})"
+            val noteText = if (item.isEmi && totalInst != null && totalInst > 0) {
+                "$baseLabel ($nextIndex/$totalInst)"
+            } else {
+                baseLabel
+            }
+            val tags = if (item.isEmi) "EMI" else ""
+            val resolvedType = if (item.creditCardId != null) "expense" else item.type
+            val resolvedAccountId = if (item.creditCardId != null) null else item.accountId
+            addTransaction(
+                accountId = resolvedAccountId,
+                type = resolvedType,
+                amount = item.amount,
+                txnDate = postingDate,
+                categoryId = item.categoryId,
+                toAccountId = item.toAccountId,
+                creditCardId = item.creditCardId,
+                note = noteText,
+                tags = tags,
+            )
+            posted = true
+        }
+        val nextDate = computeNextDueDate(item.nextDueDate, item.frequency)
+        val updatedCompleted = if (item.isEmi) {
+            val nextCount = item.completedInstallments + 1
+            if (totalInst != null) nextCount.coerceAtMost(totalInst) else nextCount
+        } else {
+            item.completedInstallments
+        }
+        val stillActive = if (item.isEmi && totalInst != null) {
+            updatedCompleted < totalInst
+        } else {
+            item.isActive
+        }
+        recurringDao.updateProgress(
+            id = item.id,
+            nextDueDate = nextDate,
+            completedInstallments = updatedCompleted,
+            isActive = stillActive,
+        )
+        return posted
     }
 
     // --- Savings Goals ---
@@ -596,6 +785,9 @@ class MoneyRepository(private val db: AppDatabase) {
         dueDate: String?,
     ) = creditCardDao.updateBillStatement(id, totalDue, minDue, dueDate)
 
+    suspend fun updateCreditCardLastFour(id: Long, lastFourDigits: String?) =
+        creditCardDao.updateLastFourDigits(id, lastFourDigits?.filter { it.isDigit() }?.takeLast(4)?.ifBlank { null })
+
     suspend fun markCreditCardBillPaid(
         cardId: Long,
         isPaid: Boolean,
@@ -614,13 +806,28 @@ class MoneyRepository(private val db: AppDatabase) {
             val billCat = categoryDao.getAll().find { it.name.contains("Bill", ignoreCase = true) }
             addTransaction(
                 accountId = payFromAccountId,
-                type = "expense",
+                type = Transaction.TYPE_CARD_PAYMENT,
                 amount = amount,
                 txnDate = java.time.LocalDate.now().toString(),
                 categoryId = billCat?.id,
                 toAccountId = null,
+                creditCardId = cardId,
                 note = "Bill Payment: ${card.cardName}",
+                tags = "Card Payment",
             )
+        } else if (isPaid && card != null) {
+            val settleAmt = amount?.takeIf { it > 0.0 } ?: card.totalDue
+            if (settleAmt > 0.0) {
+                val outcome = Calculations.applyCreditCardBillPayment(card, settleAmt)
+                creditCardDao.updatePaymentProgress(
+                    id = cardId,
+                    currentBalance = outcome.newCurrentBalance,
+                    totalDue = outcome.newTotalDue,
+                    isPaid = outcome.newIsPaid,
+                )
+            } else {
+                creditCardDao.updatePaidStatus(cardId, true)
+            }
         } else {
             creditCardDao.updatePaidStatus(cardId, isPaid)
         }
@@ -902,6 +1109,8 @@ class MoneyRepository(private val db: AppDatabase) {
                 countUnspentAsWealthBucket = settings.countUnspentAsWealth,
             )
         }
+            .flowOn(Dispatchers.Default)
+            .distinctUntilChanged()
     }
 
     private data class FrameworkSnapshotSettings(
