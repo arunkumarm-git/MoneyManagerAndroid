@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -97,6 +98,7 @@ import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.PeriodMetrics
 import com.moneymanagement.app.data.SmartInsight
 import com.moneymanagement.app.data.TimeRangePreset
+import com.moneymanagement.app.data.Transaction
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.settings.LocaleHelper
@@ -114,6 +116,7 @@ import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoney
+import com.moneymanagement.app.ui.common.joinDisplayParts
 import com.moneymanagement.app.ui.common.labelRes
 import com.moneymanagement.app.ui.common.localizedAccountName
 import com.moneymanagement.app.ui.common.localizedBucketName
@@ -121,6 +124,7 @@ import com.moneymanagement.app.ui.common.localizedCategoryName
 import com.moneymanagement.app.ui.common.localizedFrameworkName
 import com.moneymanagement.app.ui.common.localizedRelativeDateLabel
 import com.moneymanagement.app.ui.common.localizedTransactionItemDate
+import com.moneymanagement.app.ui.common.localizedTransactionSourceLabel
 import com.moneymanagement.app.ui.common.localizedTransactionType
 import com.moneymanagement.app.ui.common.parseHexColor
 import com.moneymanagement.app.ui.common.signedAmountText
@@ -137,6 +141,7 @@ import java.time.format.TextStyle
 fun ReportsScreen(
     repository: MoneyRepository,
     onNavigateToFramework: (() -> Unit)? = null,
+    onOpenWrapped: (year: Int, month: Int) -> Unit = { _, _ -> },
 ) {
     val viewModel: ReportsViewModel = viewModel(factory = GenericViewModelFactory { ReportsViewModel(repository) })
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -176,6 +181,12 @@ fun ReportsScreen(
                     )
                 },
                 actions = {
+                    IconButton(onClick = soundClick { onOpenWrapped(state.viewYear, state.viewMonth) }) {
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = stringResource(R.string.wrapped_open_cd),
+                        )
+                    }
                     IconButton(onClick = soundClick { showSearchRow = !showSearchRow }) {
                         Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.txns_search_cd))
                     }
@@ -849,8 +860,11 @@ fun ReportsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(stringResource(R.string.reports_monthly_budget_health), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        val spendablePillars = state.frameworkSnapshot?.bucketStatuses
+                            ?.filter { !it.role.isProtected && it.targetAmount > 0.0 }
+                            .orEmpty()
                         val budgeted = state.budgetStatus.filter { it.budget != null }
-                        if (budgeted.isEmpty()) {
+                        if (spendablePillars.isEmpty() && budgeted.isEmpty()) {
                             EmptyState(
                                 icon = Icons.Filled.PieChart,
                                 title = stringResource(R.string.reports_no_budgets_title),
@@ -858,34 +872,29 @@ fun ReportsScreen(
                             )
                         } else {
                             Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                budgeted.forEach { s ->
-                                    val budget = s.budget ?: 0.0
-                                    val over = s.spent > budget
-                                    val pct = (s.spent / (if (budget > 0) budget else 1.0)).toFloat().coerceIn(0f, 1f)
-                                    Column {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Text(localizedCategoryName(s.name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                            Text(
-                                                "$currencySymbol${formatMoney(s.spent, 0)} / $currencySymbol${formatMoney(budget, 0)}",
-                                                color = if (over) ExpenseRed else MaterialTheme.colorScheme.onSurface,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                        LinearProgressIndicator(
-                                            progress = { pct },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .padding(top = 4.dp)
-                                                .clip(CircleShape),
-                                            color = if (over) ExpenseRed else if (pct > 0.85f) MaterialTheme.colorScheme.tertiary else IncomeGreen,
-                                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                if (spendablePillars.isNotEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.reports_framework_pillar_health),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    spendablePillars.forEach { p ->
+                                        BudgetHealthRow(
+                                            label = localizedBucketName(p.bucket),
+                                            spent = p.actualAmount,
+                                            target = p.targetAmount,
+                                            currencySymbol = currencySymbol,
+                                            dotColor = parseHexColor(p.bucket.colorHex, MaterialTheme.colorScheme.primary),
                                         )
                                     }
+                                }
+                                budgeted.forEach { s ->
+                                    BudgetHealthRow(
+                                        label = localizedCategoryName(s.name),
+                                        spent = s.spent,
+                                        target = s.budget ?: 0.0,
+                                        currencySymbol = currencySymbol,
+                                    )
                                 }
                             }
                         }
@@ -941,10 +950,15 @@ fun ReportsScreen(
                             Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
                                 val catLabel = row.categoryName?.let { localizedCategoryName(it) }
                                     ?: localizedTransactionType(row.txn.type)
-                                val accLabel = row.accountName?.let { localizedAccountName(it) }
+                                val sourceLabel = localizedTransactionSourceLabel(row)
                                     ?: stringResource(R.string.recurring_account_fallback)
+                                val headerText = if (row.txn.type.equals(Transaction.TYPE_CARD_PAYMENT, ignoreCase = true)) {
+                                    sourceLabel
+                                } else {
+                                    joinDisplayParts(catLabel, sourceLabel)
+                                }
                                 Text(
-                                    text = "$catLabel · $accLabel",
+                                    text = headerText,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -1038,9 +1052,9 @@ fun ReportsScreen(
                                 ) {
                                     TransactionTypeAvatar(row.txn.type)
                                     Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
-                                        val localizedAcc = row.accountName?.let { localizedAccountName(it) } ?: ""
+                                        val sourceLabel = localizedTransactionSourceLabel(row)
                                         Text(
-                                            localizedRelativeDateLabel(row.txn.txnDate) + " · " + localizedAcc,
+                                            joinDisplayParts(localizedRelativeDateLabel(row.txn.txnDate), sourceLabel),
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
                                         )
@@ -1354,6 +1368,56 @@ private fun SmartInsightCard(insight: SmartInsight) {
 
 private fun monthName(month: Int): String =
     Month.of(month).getDisplayName(TextStyle.FULL, LocaleHelper.currentLocale())
+
+@Composable
+private fun BudgetHealthRow(
+    label: String,
+    spent: Double,
+    target: Double,
+    currencySymbol: String,
+    dotColor: Color? = null,
+) {
+    val over = spent > target
+    val pct = (spent / (if (target > 0.0) target else 1.0)).toFloat().coerceIn(0f, 1f)
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (dotColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                }
+                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                "$currencySymbol${formatMoney(spent, 0)} / $currencySymbol${formatMoney(target, 0)}",
+                color = if (over) ExpenseRed else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        LinearProgressIndicator(
+            progress = { pct },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .padding(top = 4.dp)
+                .clip(CircleShape),
+            color = if (over) ExpenseRed else if (pct > 0.85f) MaterialTheme.colorScheme.tertiary else IncomeGreen,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+        )
+    }
+}
 
 @Composable
 private fun FrameworkMixComparisonCard(

@@ -29,7 +29,9 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -42,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -67,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.data.PaymentReminder
 import com.moneymanagement.app.data.RecurringTransaction
 import com.moneymanagement.app.data.calculateEmiProgressFraction
 import com.moneymanagement.app.data.calculateRemainingEmiAmount
@@ -119,6 +123,7 @@ fun RecurringScreen(
 ) {
     val context = LocalContext.current
     val items by repository.recurringTransactions.collectAsStateWithLifecycle(initialValue = emptyList())
+    val reminders by repository.paymentReminders.collectAsStateWithLifecycle(initialValue = emptyList())
     val accounts by repository.accounts.collectAsStateWithLifecycle(initialValue = emptyList())
     val creditCards by repository.creditCards.collectAsStateWithLifecycle(initialValue = emptyList())
     val categories by repository.categories.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -130,7 +135,11 @@ fun RecurringScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<RecurringTransaction?>(null) }
     var deletingItem by remember { mutableStateOf<RecurringTransaction?>(null) }
-    var selectedFilter by remember { mutableStateOf("all") } // "all" | "cards" | "emi"
+    var showAddReminderSheet by remember { mutableStateOf(false) }
+    var editingReminder by remember { mutableStateOf<PaymentReminder?>(null) }
+    var deletingReminder by remember { mutableStateOf<PaymentReminder?>(null) }
+    var payingReminder by remember { mutableStateOf<PaymentReminder?>(null) }
+    var selectedFilter by remember { mutableStateOf("all") } // "all" | "reminders" | "cards" | "emi"
 
     val gateRecurringEdit: (() -> Unit) -> Unit = { action ->
         if (entitlement.hasProAccess) action() else launchPaywall(ProFeatureHighlight.RECURRING)
@@ -141,11 +150,13 @@ fun RecurringScreen(
     val categoryById = remember(categories) { categories.associateBy { it.id } }
     val filteredItems = remember(items, selectedFilter) {
         when (selectedFilter) {
+            "reminders" -> emptyList()
             "cards" -> items.filter { it.creditCardId != null }
             "emi" -> items.filter { it.isEmi }
             else -> items
         }
     }
+    val showRemindersSection = selectedFilter == "all" || selectedFilter == "reminders"
     val grouped = remember(filteredItems) {
         FREQUENCY_ORDER
             .mapNotNull { freq -> filteredItems.filter { it.frequency == freq }.takeIf { it.isNotEmpty() }?.let { freq to it } }
@@ -161,6 +172,14 @@ fun RecurringScreen(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
+                },
+                actions = {
+                    IconButton(onClick = soundClick { showAddReminderSheet = true }) {
+                        Icon(
+                            Icons.Filled.NotificationsActive,
+                            contentDescription = stringResource(R.string.payment_reminder_add_cta),
+                        )
+                    }
                 },
             )
         },
@@ -180,7 +199,7 @@ fun RecurringScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            if (items.isEmpty()) {
+            if (items.isEmpty() && reminders.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .widthIn(max = 840.dp)
@@ -200,8 +219,8 @@ fun RecurringScreen(
                             icon = Icons.Filled.Autorenew,
                             title = stringResource(R.string.recurring_empty_title),
                             subtitle = stringResource(R.string.recurring_empty_sub),
-                            actionLabel = stringResource(R.string.recurring_add_cta),
-                            onAction = { gateRecurringEdit { showAddDialog = true } },
+                            actionLabel = stringResource(R.string.payment_reminder_add_cta),
+                            onAction = { showAddReminderSheet = true },
                         )
                     }
                 }
@@ -222,7 +241,7 @@ fun RecurringScreen(
                             )
                         }
                     }
-                    if (items.any { it.creditCardId != null || it.isEmi }) {
+                    if (reminders.isNotEmpty() || items.any { it.creditCardId != null || it.isEmi }) {
                         item(key = "recurring-filters") {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -235,16 +254,66 @@ fun RecurringScreen(
                                     label = { Text(stringResource(R.string.type_all)) },
                                 )
                                 FilterChip(
-                                    selected = selectedFilter == "cards",
-                                    onClick = soundClick { selectedFilter = "cards" },
-                                    label = { Text(stringResource(R.string.recurring_filter_cards)) },
+                                    selected = selectedFilter == "reminders",
+                                    onClick = soundClick { selectedFilter = "reminders" },
+                                    label = { Text(stringResource(R.string.payment_reminder_filter_label)) },
                                 )
-                                FilterChip(
-                                    selected = selectedFilter == "emi",
-                                    onClick = soundClick { selectedFilter = "emi" },
-                                    label = { Text(stringResource(R.string.recurring_filter_emi)) },
-                                )
+                                if (items.any { it.creditCardId != null }) {
+                                    FilterChip(
+                                        selected = selectedFilter == "cards",
+                                        onClick = soundClick { selectedFilter = "cards" },
+                                        label = { Text(stringResource(R.string.recurring_filter_cards)) },
+                                    )
+                                }
+                                if (items.any { it.isEmi }) {
+                                    FilterChip(
+                                        selected = selectedFilter == "emi",
+                                        onClick = soundClick { selectedFilter = "emi" },
+                                        label = { Text(stringResource(R.string.recurring_filter_emi)) },
+                                    )
+                                }
                             }
+                        }
+                    }
+                    if (showRemindersSection && reminders.isNotEmpty()) {
+                        item(key = "header-payment-reminders") {
+                            SectionHeader(
+                                title = stringResource(R.string.payment_reminder_section_title),
+                                modifier = Modifier.padding(vertical = 6.dp),
+                            )
+                        }
+                        items(reminders, key = { "rem-${it.id}" }) { reminder ->
+                            val acc = reminder.accountId?.let { accountById[it] }
+                            val card = reminder.creditCardId?.let { cardById[it] }
+                            val cat = categoryById[reminder.categoryId]
+                            val sourceLabel = when {
+                                card != null -> stringResource(R.string.common_card_suffix, card.cardName)
+                                acc != null -> localizedAccountName(acc.name)
+                                else -> null
+                            }
+                            PaymentReminderCard(
+                                reminder = reminder,
+                                sourceName = sourceLabel,
+                                categoryName = cat?.name?.let { localizedCategoryName(it) },
+                                currencySymbol = currencySymbol,
+                                onToggleActive = { active ->
+                                    scope.launch { repository.togglePaymentReminderActive(reminder.id, active) }
+                                },
+                                onMarkPaid = { payingReminder = reminder },
+                                onSnoozeOneDay = {
+                                    scope.launch {
+                                        repository.snoozePaymentReminder(reminder.id, 1)
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.payment_reminder_snoozed_toast),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                                onEdit = { editingReminder = reminder },
+                                onDelete = { deletingReminder = reminder },
+                                modifier = Modifier.animateItemPlacement(),
+                            )
                         }
                     }
                     grouped.forEach { (freq, freqItems) ->
@@ -376,6 +445,64 @@ fun RecurringScreen(
                 scope.launch {
                     repository.deleteRecurringTransaction(item.id)
                     deletingItem = null
+                }
+            },
+        )
+    }
+
+    if (showAddReminderSheet || editingReminder != null) {
+        PaymentReminderEditorSheet(
+            item = editingReminder,
+            accounts = accounts,
+            creditCards = creditCards,
+            categories = categories,
+            currencySymbol = currencySymbol,
+            onDismiss = {
+                showAddReminderSheet = false
+                editingReminder = null
+            },
+            onSave = { reminder ->
+                scope.launch {
+                    repository.upsertPaymentReminder(reminder)
+                    showAddReminderSheet = false
+                    editingReminder = null
+                }
+            },
+        )
+    }
+
+    payingReminder?.let { reminder ->
+        MarkPaymentReminderPaidDialog(
+            reminder = reminder,
+            currencySymbol = currencySymbol,
+            onDismiss = { payingReminder = null },
+            onConfirm = { amount, logTxn ->
+                scope.launch {
+                    repository.markPaymentReminderPaid(
+                        id = reminder.id,
+                        paidAmount = amount,
+                        logTransaction = logTxn,
+                    )
+                    payingReminder = null
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.payment_reminder_paid_toast),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+        )
+    }
+
+    deletingReminder?.let { reminder ->
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.payment_reminder_delete_title),
+            message = stringResource(R.string.payment_reminder_delete_message, reminder.title),
+            onDismiss = { deletingReminder = null },
+            onConfirm = {
+                scope.launch {
+                    repository.deletePaymentReminder(reminder.id)
+                    deletingReminder = null
                 }
             },
         )
@@ -620,6 +747,171 @@ private fun RecurringCard(
                         fontWeight = FontWeight.ExtraBold,
                         color = if (item.type == "income") IncomeGreen else ExpenseRed,
                     )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaymentReminderCard(
+    reminder: PaymentReminder,
+    sourceName: String?,
+    categoryName: String?,
+    currencySymbol: String,
+    onToggleActive: (Boolean) -> Unit,
+    onMarkPaid: () -> Unit,
+    onSnoozeOneDay: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val dueBadge = localizedDaysUntilLabel(reminder.nextDueDate)
+    val daysUntil = remember(reminder.nextDueDate) {
+        runCatching {
+            ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(reminder.nextDueDate))
+        }.getOrNull() ?: 99L
+    }
+    val isUrgent = reminder.isActive && daysUntil <= 3L
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isUrgent) ExpenseRed.copy(alpha = 0.14f)
+                                else MaterialTheme.colorScheme.primaryContainer
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            tint = if (isUrgent) ExpenseRed else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = reminder.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val meta = listOfNotNull(
+                            localizedFrequency(reminder.frequency),
+                            sourceName,
+                            categoryName,
+                        ).joinToString(" • ")
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(
+                        checked = reminder.isActive,
+                        onCheckedChange = onToggleActive,
+                    )
+                    Box {
+                        IconButton(onClick = soundClick { menuExpanded = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = null)
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_edit)) },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                onClick = soundClick {
+                                    menuExpanded = false
+                                    onEdit()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_delete)) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                onClick = soundClick {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = if (isUrgent) ExpenseRed.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        text = "$dueBadge • ${reminder.nextDueDate}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isUrgent) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+                Text(
+                    text = reminder.amount?.takeIf { it > 0.0 }?.let { "$currencySymbol ${formatMoney(it)}" }
+                        ?: stringResource(R.string.payment_reminder_variable_amount),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (reminder.amount != null) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (reminder.isActive) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedButton(onClick = soundClick(onMarkPaid)) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.payment_reminder_action_mark_paid))
+                    }
+                    OutlinedButton(onClick = soundClick(onSnoozeOneDay)) {
+                        Icon(Icons.Filled.Snooze, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.payment_reminder_action_snooze_1d))
+                    }
                 }
             }
         }

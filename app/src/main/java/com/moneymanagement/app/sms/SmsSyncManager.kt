@@ -70,93 +70,98 @@ object SmsSyncManager {
                 val creditCards = repository.getAllCreditCards()
 
                 while (c.moveToNext()) {
-                    val address = if (addressIdx >= 0) c.getString(addressIdx) ?: "" else ""
-                    val body = if (bodyIdx >= 0) c.getString(bodyIdx) ?: "" else ""
-                    val date = if (dateIdx >= 0) c.getLong(dateIdx) else System.currentTimeMillis()
+                    try {
+                        val address = if (addressIdx >= 0) c.getString(addressIdx) ?: "" else ""
+                        val body = if (bodyIdx >= 0) c.getString(bodyIdx) ?: "" else ""
+                        val date = if (dateIdx >= 0) c.getLong(dateIdx) else System.currentTimeMillis()
 
-                    if (body.isBlank()) continue
-                    totalScanned++
+                        if (body.isBlank()) continue
+                        totalScanned++
 
-                    val parsed = SmsParser.parse(address, body, date)
-                    if (parsed.isFinancial) {
-                        val isDuplicate = repository.isSmsDuplicate(parsed.smsHash)
-                        if (!isDuplicate) {
-                            val matchedCard = SmsParser.findMatchingCreditCard(
-                                creditCards = creditCards,
-                                accountReference = parsed.accountReference,
-                                rawBody = body,
-                                type = parsed.type,
-                            )
-                            val matchedAccount = if (matchedCard != null) {
-                                null
-                            } else {
-                                accounts.find { acc ->
-                                    parsed.accountReference != null && acc.name.contains(parsed.accountReference.replace("XX", ""), ignoreCase = true)
-                                } ?: preferredDefaultAccount(accounts)
-                            }
-
-                            val matchedCategory = categories.find { cat ->
-                                cat.name.equals(parsed.suggestedCategory, ignoreCase = true) &&
-                                cat.type.equals(parsed.type, ignoreCase = true)
-                            } ?: categories.find { cat ->
-                                (cat.name.equals("Other", ignoreCase = true) || cat.name.equals("Others", ignoreCase = true) || cat.name.equals("Other Income", ignoreCase = true)) &&
-                                cat.type.equals(parsed.type, ignoreCase = true)
-                            } ?: categories.firstOrNull { it.type == parsed.type }
-
-                            val draft = SmsInbox(
-                                sender = address,
-                                rawBody = body,
-                                amount = parsed.amount,
-                                type = parsed.type,
-                                suggestedCategory = matchedCategory?.name ?: parsed.suggestedCategory,
-                                suggestedAccountId = matchedAccount?.id,
-                                suggestedCreditCardId = matchedCard?.id,
-                    suggestedTags = SmsParser.mergeCardTag(parsed.suggestedTags, matchedCard != null),
-                                merchantOrNote = parsed.merchantOrNote,
-                                accountReference = parsed.accountReference,
-                                txnDate = parsed.txnDate,
-                                status = "PENDING",
-                                smsHash = parsed.smsHash,
-                                createdAt = nowIso(),
-                            )
-
-                            repository.addSmsInbox(draft)
-                            importedTxns++
-                        }
-                    } else {
-                        // Check if it's a Credit Card bill statement
-                        val bill = SmsParser.parseCreditCardBill(address, body, date)
-                        if (bill.isBillStatement) {
-                            val existingCards = repository.getAllCreditCards()
-                            val matchedCard = if (bill.cardLast4 != null) {
-                                existingCards.find { it.lastFourDigits == bill.cardLast4 }
-                            } else {
-                                existingCards.find { it.bankName.equals(bill.bankName, ignoreCase = true) }
-                            }
-
-                            if (matchedCard != null) {
-                                repository.updateCreditCardBillStatement(
-                                    id = matchedCard.id,
-                                    totalDue = bill.totalDue,
-                                    minDue = bill.minDue,
-                                    dueDate = bill.dueDate,
+                        val parsed = SmsParser.parse(address, body, date)
+                        if (parsed.isFinancial) {
+                            val isDuplicate = repository.isSmsDuplicate(address, body, date, parsed.smsHash)
+                            if (!isDuplicate) {
+                                val matchedCard = SmsParser.findMatchingCreditCard(
+                                    creditCards = creditCards,
+                                    accountReference = parsed.accountReference,
+                                    rawBody = body,
+                                    type = parsed.type,
                                 )
-                                importedBills++
-                            } else {
-                                val cardName = if (bill.cardLast4 != null) "${bill.bankName} Card (..${bill.cardLast4})" else "${bill.bankName} Card"
-                                repository.addCreditCard(
-                                    cardName = cardName,
-                                    bankName = bill.bankName,
-                                    lastFourDigits = bill.cardLast4,
-                                    creditLimit = 0.0,
-                                    currentBalance = bill.totalDue,
-                                    totalDue = bill.totalDue,
-                                    minDue = bill.minDue,
-                                    dueDate = bill.dueDate,
+                                val matchedAccount = if (matchedCard != null) {
+                                    null
+                                } else {
+                                    accounts.find { acc ->
+                                        parsed.accountReference != null && acc.name.contains(parsed.accountReference.replace("XX", ""), ignoreCase = true)
+                                    } ?: preferredDefaultAccount(accounts)
+                                }
+
+                                val matchedCategory = categories.find { cat ->
+                                    cat.name.equals(parsed.suggestedCategory, ignoreCase = true) &&
+                                    cat.type.equals(parsed.type, ignoreCase = true)
+                                } ?: categories.find { cat ->
+                                    (cat.name.equals("Other", ignoreCase = true) || cat.name.equals("Others", ignoreCase = true) || cat.name.equals("Other Income", ignoreCase = true)) &&
+                                    cat.type.equals(parsed.type, ignoreCase = true)
+                                } ?: categories.firstOrNull { it.type == parsed.type }
+
+                                val draft = SmsInbox(
+                                    sender = address,
+                                    rawBody = body,
+                                    amount = parsed.amount,
+                                    type = parsed.type,
+                                    suggestedCategory = matchedCategory?.name ?: parsed.suggestedCategory,
+                                    suggestedAccountId = matchedAccount?.id,
+                                    suggestedCreditCardId = matchedCard?.id,
+                                    suggestedTags = SmsParser.mergeCardTag(parsed.suggestedTags, matchedCard != null),
+                                    merchantOrNote = parsed.merchantOrNote,
+                                    accountReference = parsed.accountReference,
+                                    txnDate = parsed.txnDate,
+                                    status = "PENDING",
+                                    smsHash = parsed.smsHash,
+                                    createdAt = nowIso(),
                                 )
-                                importedBills++
+
+                                if (repository.addSmsInbox(draft) > 0L) {
+                                    importedTxns++
+                                }
+                            }
+                        } else {
+                            // Check if it's a Credit Card bill statement
+                            val bill = SmsParser.parseCreditCardBill(address, body, date)
+                            if (bill.isBillStatement) {
+                                val existingCards = repository.getAllCreditCards()
+                                val matchedCard = if (bill.cardLast4 != null) {
+                                    existingCards.find { it.lastFourDigits == bill.cardLast4 }
+                                } else {
+                                    existingCards.find { it.bankName.equals(bill.bankName, ignoreCase = true) }
+                                }
+
+                                if (matchedCard != null) {
+                                    repository.updateCreditCardBillStatement(
+                                        id = matchedCard.id,
+                                        totalDue = bill.totalDue,
+                                        minDue = bill.minDue,
+                                        dueDate = bill.dueDate,
+                                    )
+                                    importedBills++
+                                } else {
+                                    val cardName = if (bill.cardLast4 != null) "${bill.bankName} Card (..${bill.cardLast4})" else "${bill.bankName} Card"
+                                    repository.addCreditCard(
+                                        cardName = cardName,
+                                        bankName = bill.bankName,
+                                        lastFourDigits = bill.cardLast4,
+                                        creditLimit = 0.0,
+                                        currentBalance = bill.totalDue,
+                                        totalDue = bill.totalDue,
+                                        minDue = bill.minDue,
+                                        dueDate = bill.dueDate,
+                                    )
+                                    importedBills++
+                                }
                             }
                         }
+                    } catch (_: Exception) {
+                        // Skip single malformed or conflicting message without aborting inbox scan
                     }
                 }
             }

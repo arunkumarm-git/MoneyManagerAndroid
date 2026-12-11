@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Restore
@@ -687,11 +688,30 @@ fun SettingsSheet(
             val smsPermissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestMultiplePermissions()
             ) { permissions ->
-                val granted = permissions[android.Manifest.permission.READ_SMS] == true ||
-                              permissions[android.Manifest.permission.RECEIVE_SMS] == true
-                if (granted) {
+                val hasReceive = permissions[android.Manifest.permission.RECEIVE_SMS] == true
+                val hasRead = permissions[android.Manifest.permission.READ_SMS] == true
+                if (hasReceive || hasRead) {
                     AppSettings.setSmsTrackingEnabled(true)
                     Toast.makeText(context, context.getString(R.string.settings_sms_enabled_toast), Toast.LENGTH_SHORT).show()
+                    if (hasRead && entitlement.hasProAccess) {
+                        scope.launch {
+                            isScanningSms = true
+                            try {
+                                val stats = com.moneymanagement.app.sms.SmsSyncManager.scanHistoricalSmsDetailed(context, repository, days = 7)
+                                val total = stats.transactionsFound + stats.billsFound
+                                if (total > 0) {
+                                    Toast.makeText(
+                                        context,
+                                        context.resources.getQuantityString(R.plurals.settings_sms_found_toast, total, total),
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            } catch (_: Exception) {
+                            } finally {
+                                isScanningSms = false
+                            }
+                        }
+                    }
                 } else {
                     AppSettings.setSmsTrackingEnabled(false)
                     Toast.makeText(context, context.getString(R.string.settings_sms_permission_denied), Toast.LENGTH_SHORT).show()
@@ -733,12 +753,32 @@ fun SettingsSheet(
                                 return@Switch
                             }
                             if (checked) {
-                                val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                                val hasReceive = androidx.core.content.ContextCompat.checkSelfPermission(
                                     context, android.Manifest.permission.RECEIVE_SMS
                                 ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                val hasRead = androidx.core.content.ContextCompat.checkSelfPermission(
+                                    context, android.Manifest.permission.READ_SMS
+                                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
-                                if (hasPermission) {
+                                if (hasReceive && hasRead) {
                                     AppSettings.setSmsTrackingEnabled(true)
+                                    scope.launch {
+                                        isScanningSms = true
+                                        try {
+                                            val stats = com.moneymanagement.app.sms.SmsSyncManager.scanHistoricalSmsDetailed(context, repository, days = 7)
+                                            val total = stats.transactionsFound + stats.billsFound
+                                            if (total > 0) {
+                                                Toast.makeText(
+                                                    context,
+                                                    context.resources.getQuantityString(R.plurals.settings_sms_found_toast, total, total),
+                                                    Toast.LENGTH_LONG,
+                                                ).show()
+                                            }
+                                        } catch (_: Exception) {
+                                        } finally {
+                                            isScanningSms = false
+                                        }
+                                    }
                                 } else {
                                     smsPermissionLauncher.launch(
                                         arrayOf(
@@ -841,6 +881,48 @@ fun SettingsSheet(
                             Text(stringResource(R.string.settings_scan_past_days, scanDaysChoice), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                }
+            }
+
+            // --- Section: Payment Reminders ---
+            val paymentRemindersEnabled by AppSettings.paymentRemindersEnabled.collectAsStateWithLifecycle()
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                tonalElevation = 1.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                stringResource(R.string.settings_payment_reminders_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                stringResource(R.string.settings_payment_reminders_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = paymentRemindersEnabled,
+                        onCheckedChange = { AppSettings.setPaymentRemindersEnabled(it) },
+                    )
                 }
             }
 
@@ -1346,7 +1428,13 @@ fun SettingsSheet(
                         if (content != null) {
                             scope.launch {
                                 try {
-                                    repository.restoreBackupJson(content)
+                                    val hasSmsPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context, android.Manifest.permission.RECEIVE_SMS
+                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                                        androidx.core.content.ContextCompat.checkSelfPermission(
+                                            context, android.Manifest.permission.READ_SMS
+                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    repository.restoreBackupJson(content, hasSmsPermission = hasSmsPermission)
                                     Toast.makeText(context, context.getString(R.string.settings_db_restored), Toast.LENGTH_SHORT).show()
                                 } catch (e: Exception) {
                                     Toast.makeText(context, context.getString(R.string.settings_restore_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()

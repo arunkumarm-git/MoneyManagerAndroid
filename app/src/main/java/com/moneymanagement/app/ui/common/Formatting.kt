@@ -7,6 +7,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.moneymanagement.app.R
 import com.moneymanagement.app.data.Transaction
+import com.moneymanagement.app.data.TransactionRow
+import com.moneymanagement.app.data.hasTransactionTag
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.theme.ExpenseRed
@@ -113,4 +115,54 @@ fun formatTransactionItemDate(dateStr: String): String {
 fun localizedTransactionItemDate(dateStr: String): String {
     LocalConfiguration.current
     return formatTransactionItemDate(dateStr)
+}
+
+/**
+ * Resolves a human-readable payment source label for [row], preferring credit card name,
+ * localized account name, card-payment summary, or an orphaned card fallback.
+ */
+fun resolveTransactionSourceLabel(
+    row: TransactionRow,
+    localizedAccountName: (String) -> String,
+    cardPaymentSubtitleFormatter: (accountLabel: String, cardLabel: String) -> String,
+    fallbackAccountLabel: String,
+    fallbackCardLabel: String,
+): String? {
+    val txn = row.txn
+    val accLabel = row.accountName?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let(localizedAccountName)
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    val cardLabel = row.creditCardName?.trim()?.takeIf { it.isNotEmpty() }
+    val isOrphanCard = hasTransactionTag(txn.tags, "Credit Card") || txn.creditCardId != null
+
+    return when {
+        txn.type.equals(Transaction.TYPE_CARD_PAYMENT, ignoreCase = true) -> {
+            cardPaymentSubtitleFormatter(accLabel ?: fallbackAccountLabel, cardLabel ?: fallbackCardLabel)
+        }
+        cardLabel != null -> cardLabel
+        accLabel != null -> accLabel
+        isOrphanCard -> fallbackCardLabel
+        else -> null
+    }
+}
+
+/**
+ * Joins non-blank display fragments with [separator] so missing segments never leave a dangling dot.
+ */
+fun joinDisplayParts(vararg parts: String?, separator: String = " · "): String =
+    parts.mapNotNull { it?.trim()?.takeIf { part -> part.isNotEmpty() } }
+        .joinToString(separator)
+
+@Composable
+fun localizedTransactionSourceLabel(row: TransactionRow): String? {
+    LocalConfiguration.current
+    val context = LocalContext.current
+    return resolveTransactionSourceLabel(
+        row = row,
+        localizedAccountName = { DisplayNameMapper.accountName(context, it) },
+        cardPaymentSubtitleFormatter = { acc, card -> context.getString(R.string.txn_card_payment_subtitle, acc, card) },
+        fallbackAccountLabel = context.getString(R.string.common_account),
+        fallbackCardLabel = context.getString(R.string.common_credit_card),
+    )
 }

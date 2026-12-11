@@ -570,18 +570,22 @@ fun CreditCardsScreen(
     }
 
     payingCard?.let { card ->
+        val cardSchedules = remember(recurringTransactions, card.id) {
+            recurringTransactions.filter { it.creditCardId == card.id }
+        }
         PayBillDialog(
             card = card,
             accounts = accounts,
             transactions = transactions,
+            cardSchedules = cardSchedules,
             onDismiss = { payingCard = null },
-            onConfirmPay = { fromAccountId, amount ->
-                viewModel.markBillPaid(card.id, true, fromAccountId, amount)
+            onConfirmPay = { fromAccountId, amount, settledEmiIds ->
+                viewModel.markBillPaid(card.id, true, fromAccountId, amount, settledEmiIds)
                 payingCard = null
                 Toast.makeText(context, context.getString(R.string.cc_bill_paid_toast), Toast.LENGTH_SHORT).show()
             },
-            onMarkSettledExternal = {
-                viewModel.markBillPaid(card.id, true)
+            onMarkSettledExternal = { settledEmiIds ->
+                viewModel.markBillPaid(card.id, true, settledEmiIds = settledEmiIds)
                 payingCard = null
                 Toast.makeText(context, context.getString(R.string.cc_bill_settled_external_toast), Toast.LENGTH_SHORT).show()
             },
@@ -1356,7 +1360,7 @@ private fun CreditCardItem(
                     )
                 }
 
-                val showPayBill = !card.isPaid && (card.totalDue > 0.0 || card.currentBalance > 0.0)
+                val showPayBill = !card.isPaid && (card.totalDue > 0.0 || card.currentBalance > 0.0 || risk.blockedEmiBalance > 0.0)
                 OutlinedButton(
                     onClick = soundClick {
                         if (showPayBill) onPay() else onOpenDetail(CardDetailTab.ACTIVITY)
@@ -1393,6 +1397,7 @@ private fun CreditCardItem(
 }
 
 private enum class PayBillPreset {
+    PURCHASES_PLUS_EMI,
     STATEMENT_DUE,
     MIN_DUE,
     FULL_BALANCE,
@@ -1405,16 +1410,34 @@ private fun PayBillDialog(
     card: CreditCard,
     accounts: List<Account>,
     transactions: List<TransactionRow>,
+    cardSchedules: List<RecurringTransaction>,
     onDismiss: () -> Unit,
-    onConfirmPay: (fromAccountId: Long?, amount: Double) -> Unit,
-    onMarkSettledExternal: () -> Unit,
+    onConfirmPay: (fromAccountId: Long?, amount: Double, settledEmiIds: List<Long>) -> Unit,
+    onMarkSettledExternal: (settledEmiIds: List<Long>) -> Unit,
 ) {
     val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val breakdown = remember(card, cardSchedules) {
+        Calculations.calculateCreditCardBillBreakdown(card, cardSchedules)
+    }
+    var selectedEmiIds by remember(card.id, breakdown.activeEmis) {
+        mutableStateOf(breakdown.activeEmis.map { it.id }.toSet())
+    }
+    val selectedEmiTotal = breakdown.activeEmis
+        .filter { it.id in selectedEmiIds }
+        .sumOf { kotlin.math.abs(it.amount) }
+    val purchasesPlusEmiAmount = breakdown.regularSpendBalance + selectedEmiTotal
+
     val hasStatementDue = !card.isPaid && card.totalDue > 0.0
     val hasMinDue = !card.isPaid && card.minDue > 0.0
-    val defaultPayAmount = if (hasStatementDue) card.totalDue else card.currentBalance
+    val hasActiveEmis = breakdown.activeEmis.isNotEmpty()
+    val defaultPayAmount = when {
+        hasStatementDue -> card.totalDue
+        hasActiveEmis -> purchasesPlusEmiAmount
+        else -> card.currentBalance
+    }
     val initialPreset = when {
         hasStatementDue -> PayBillPreset.STATEMENT_DUE
+        hasActiveEmis -> PayBillPreset.PURCHASES_PLUS_EMI
         card.currentBalance > 0.0 -> PayBillPreset.FULL_BALANCE
         else -> PayBillPreset.CUSTOM
     }
@@ -1458,11 +1481,92 @@ private fun PayBillDialog(
                     )
                 }
 
+                if (hasActiveEmis) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.cc_pay_breakdown_regular,
+                                    currencySymbol,
+                                    formatMoney(breakdown.regularSpendBalance, 0),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                text = stringResource(R.string.cc_pay_breakdown_emis_header),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            breakdown.activeEmis.forEach { emi ->
+                                val checked = emi.id in selectedEmiIds
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedEmiIds = if (checked) selectedEmiIds - emi.id else selectedEmiIds + emi.id
+                                            if (selectedPreset == PayBillPreset.PURCHASES_PLUS_EMI) {
+                                                val newEmiTotal = breakdown.activeEmis
+                                                    .filter { it.id in selectedEmiIds }
+                                                    .sumOf { kotlin.math.abs(it.amount) }
+                                                payAmountText = formatEditableAmount(breakdown.regularSpendBalance + newEmiTotal)
+                                            }
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        androidx.compose.material3.Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = { isChecked ->
+                                                selectedEmiIds = if (isChecked) selectedEmiIds + emi.id else selectedEmiIds - emi.id
+                                                if (selectedPreset == PayBillPreset.PURCHASES_PLUS_EMI) {
+                                                    val newEmiTotal = breakdown.activeEmis
+                                                        .filter { it.id in selectedEmiIds }
+                                                        .sumOf { kotlin.math.abs(it.amount) }
+                                                    payAmountText = formatEditableAmount(breakdown.regularSpendBalance + newEmiTotal)
+                                                }
+                                            },
+                                        )
+                                        Text(
+                                            text = emi.note?.takeIf { it.isNotBlank() } ?: stringResource(R.string.txn_cc_mode_emi),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text(
+                                        text = "$currencySymbol${formatMoney(kotlin.math.abs(emi.amount), 0)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    if (hasActiveEmis) {
+                        FilterChip(
+                            selected = selectedPreset == PayBillPreset.PURCHASES_PLUS_EMI,
+                            onClick = soundClick {
+                                selectedPreset = PayBillPreset.PURCHASES_PLUS_EMI
+                                payAmountText = formatEditableAmount(purchasesPlusEmiAmount)
+                            },
+                            label = { Text(stringResource(R.string.cc_bill_quick_purchases_emi)) },
+                        )
+                    }
                     if (hasStatementDue) {
                         FilterChip(
                             selected = selectedPreset == PayBillPreset.STATEMENT_DUE,
@@ -1593,9 +1697,9 @@ private fun PayBillDialog(
                     }
                 }
 
-                if (hasStatementDue) {
+                if (hasStatementDue || hasActiveEmis) {
                     TextButton(
-                        onClick = soundClick(onMarkSettledExternal),
+                        onClick = soundClick { onMarkSettledExternal(selectedEmiIds.toList()) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
@@ -1616,7 +1720,7 @@ private fun PayBillDialog(
                     if (hasDeficit) {
                         showDeficitConfirmDialog = true
                     } else {
-                        onConfirmPay(selectedAccountId, amt)
+                        onConfirmPay(selectedAccountId, amt, selectedEmiIds.toList())
                     }
                 },
                 enabled = enteredAmt > 0.0,
@@ -1656,7 +1760,7 @@ private fun PayBillDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     onClick = soundClick {
                         showDeficitConfirmDialog = false
-                        onConfirmPay(selectedAccountId, enteredAmt)
+                        onConfirmPay(selectedAccountId, enteredAmt, selectedEmiIds.toList())
                     },
                 ) {
                     Text(stringResource(R.string.txn_proceed_anyway))

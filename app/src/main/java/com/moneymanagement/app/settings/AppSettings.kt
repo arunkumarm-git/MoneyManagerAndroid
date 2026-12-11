@@ -56,6 +56,8 @@ object AppSettings {
     private const val KEY_CREDIT_CARD_ALERTS_ENABLED = "credit_card_alerts_enabled"
     private const val KEY_CC_DEFICIT_ALERTS_ENABLED = "cc_deficit_alerts_enabled"
     private const val KEY_CC_UTILIZATION_THRESHOLD = "cc_utilization_threshold"
+    private const val KEY_PAYMENT_REMINDERS_ENABLED = "payment_reminders_enabled"
+    private const val KEY_LAST_DISMISSED_WRAPPED_MONTH = "last_dismissed_wrapped_month"
 
     // Budgeting Framework & Safe-to-Spend keys
     private const val KEY_ACTIVE_FRAMEWORK_ID = "active_framework_id"
@@ -139,6 +141,13 @@ object AppSettings {
     private val _ccUtilizationThreshold = MutableStateFlow(70)
     val ccUtilizationThreshold: StateFlow<Int> = _ccUtilizationThreshold
 
+    // Payment Reminders & Monthly Wrapped
+    private val _paymentRemindersEnabled = MutableStateFlow(true)
+    val paymentRemindersEnabled: StateFlow<Boolean> = _paymentRemindersEnabled
+
+    private val _lastDismissedWrappedMonth = MutableStateFlow<String?>(null)
+    val lastDismissedWrappedMonth: StateFlow<String?> = _lastDismissedWrappedMonth
+
     // Budgeting Framework & Safe-to-Spend
     private val _activeFrameworkId = MutableStateFlow("vedic")
     val activeFrameworkId: StateFlow<String> = _activeFrameworkId
@@ -220,6 +229,8 @@ object AppSettings {
         _creditCardAlertsEnabled.value = prefs.getBoolean(KEY_CREDIT_CARD_ALERTS_ENABLED, true)
         _ccDeficitAlertsEnabled.value = prefs.getBoolean(KEY_CC_DEFICIT_ALERTS_ENABLED, true)
         _ccUtilizationThreshold.value = prefs.getInt(KEY_CC_UTILIZATION_THRESHOLD, 70)
+        _paymentRemindersEnabled.value = prefs.getBoolean(KEY_PAYMENT_REMINDERS_ENABLED, true)
+        _lastDismissedWrappedMonth.value = prefs.getString(KEY_LAST_DISMISSED_WRAPPED_MONTH, null)
         _activeFrameworkId.value = prefs.getString(KEY_ACTIVE_FRAMEWORK_ID, "vedic") ?: "vedic"
         _isFrameworkConfigured.value = prefs.getBoolean(KEY_FRAMEWORK_CONFIGURED, false)
         _monthlyIncomeOverride.value = prefs.getString(KEY_MONTHLY_INCOME_OVERRIDE, null)?.toDoubleOrNull() ?: 0.0
@@ -301,12 +312,16 @@ object AppSettings {
 
     fun setSmsTrackingEnabled(enabled: Boolean) {
         _smsTrackingEnabled.value = enabled
-        prefs.edit().putBoolean(KEY_SMS_TRACKING, enabled).apply()
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_SMS_TRACKING, enabled).apply()
+        }
     }
 
     fun setAutoApproveSms(enabled: Boolean) {
         _autoApproveSms.value = enabled
-        prefs.edit().putBoolean(KEY_AUTO_APPROVE_SMS, enabled).apply()
+        if (::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_AUTO_APPROVE_SMS, enabled).apply()
+        }
     }
 
     fun setEmergencyTargetMonths(months: Int) {
@@ -337,6 +352,16 @@ object AppSettings {
     fun setCcUtilizationThreshold(threshold: Int) {
         _ccUtilizationThreshold.value = threshold
         prefs.edit().putInt(KEY_CC_UTILIZATION_THRESHOLD, threshold).apply()
+    }
+
+    fun setPaymentRemindersEnabled(enabled: Boolean) {
+        _paymentRemindersEnabled.value = enabled
+        prefs.edit().putBoolean(KEY_PAYMENT_REMINDERS_ENABLED, enabled).apply()
+    }
+
+    fun dismissWrappedForMonth(yearMonth: String) {
+        _lastDismissedWrappedMonth.value = yearMonth
+        prefs.edit().putString(KEY_LAST_DISMISSED_WRAPPED_MONTH, yearMonth).apply()
     }
 
     // --- Budgeting Framework & Safe-to-Spend Helpers ---
@@ -558,6 +583,53 @@ object AppSettings {
     fun markDay13TrialReminderSent() {
         if (::prefs.isInitialized) {
             prefs.edit().putBoolean(KEY_DAY13_TRIAL_REMINDER_SENT, true).apply()
+        }
+    }
+
+    fun exportFrameworkBackupSettings(): com.moneymanagement.app.data.backup.BackupFrameworkSettings =
+        com.moneymanagement.app.data.backup.BackupFrameworkSettings(
+            activeFrameworkId = _activeFrameworkId.value,
+            isFrameworkConfigured = _isFrameworkConfigured.value,
+            monthlyIncomeOverride = _monthlyIncomeOverride.value,
+            safeToSpendCapByLiquidity = _safeToSpendCapByLiquidity.value,
+            safeToSpendIncludeBills = _safeToSpendIncludeBills.value,
+            countUnspentAsWealthBucket = _countUnspentAsWealthBucket.value,
+        )
+
+    fun applyRestoredFrameworkSettings(
+        settings: com.moneymanagement.app.data.backup.BackupFrameworkSettings,
+        validFrameworkIds: Set<String>,
+    ) {
+        val targetFrameworkId = when {
+            settings.activeFrameworkId in validFrameworkIds -> settings.activeFrameworkId
+            "vedic" in validFrameworkIds -> "vedic"
+            validFrameworkIds.isNotEmpty() -> validFrameworkIds.first()
+            else -> "vedic"
+        }
+        setActiveFrameworkId(targetFrameworkId, markConfigured = settings.isFrameworkConfigured)
+        setFrameworkConfigured(settings.isFrameworkConfigured)
+        setMonthlyIncomeOverride(settings.monthlyIncomeOverride)
+        setSafeToSpendCapByLiquidity(settings.safeToSpendCapByLiquidity)
+        setSafeToSpendIncludeBills(settings.safeToSpendIncludeBills)
+        setCountUnspentAsWealthBucket(settings.countUnspentAsWealthBucket)
+    }
+
+    fun reconcileLastUsedCreditCard(validCardIds: Set<Long>) {
+        val currentCardId = _lastUsedCreditCardId.value
+        val cardIsValid = currentCardId != null && currentCardId in validCardIds
+        if (!cardIsValid) {
+            _lastUsedCreditCardId.value = null
+            if (_lastTransactionPaySource.value == "card") {
+                _lastTransactionPaySource.value = "account"
+            }
+            if (::prefs.isInitialized) {
+                prefs.edit().apply {
+                    remove(KEY_LAST_USED_CREDIT_CARD_ID)
+                    if (_lastTransactionPaySource.value != "card") {
+                        putString(KEY_LAST_TXN_PAY_SOURCE, "account")
+                    }
+                }.apply()
+            }
         }
     }
 

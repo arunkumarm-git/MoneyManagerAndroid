@@ -94,7 +94,7 @@ object SmsParser {
         // UPI payee extraction like "UPI/123456/MERCHANT NAME" or "VPA user@upi"
         Pattern.compile("(?i)(?:upi\\/[0-9]+\\/|vpa\\s+|upi\\/|vpa\\/)([A-Za-z0-9\\.\\-_@]+)"),
         // Broader "at STORE" / "to RECIPIENT"
-        Pattern.compile("(?i)(?:\\bat|\\bto)\\s+([A-Za-z0-9\\s\\.\\-_&@]{2,30}?)(?=\\s+for|\\s+on|\\s+by|\\s+ref|\\s+via|\\s+using|\\s+upi|\\s+avail|\\s+avbl|\\s+avl|\\s+lmt|\\s+limit|\\s+credit\\s+limit|\\s+bal|\\s+a\\/c|\\s+not\\s+you|\\s+call|\\.|\\,|$|\\n)"),
+        Pattern.compile("(?i)(?:\\bat|\\bto)\\s+([A-Za-z0-9\\s\\.\\-_&@*\\/]{2,35}?)(?=\\s+for|\\s+on|\\s+by|\\s+ref|\\s+via|\\s+using|\\s+upi|\\s+avail|\\s+avbl|\\s+avl|\\s+lmt|\\s+limit|\\s+credit\\s+limit|\\s+bal|\\s+a\\/c|\\s+not\\s+you|\\.\\s*not\\s+you|\\s+call|\\.|\\,|$|\\n)"),
     )
 
     // Security/disclaimer phrases that must NOT be treated as merchant names
@@ -120,8 +120,9 @@ object SmsParser {
             "toll", "fastag", "parking", "auto", "cab", "travel",
         ),
         "Shopping" to listOf(
-            "amazon", "flipkart", "myntra", "zara", "h&m", "ajio", "nykaa", "reliance", "croma",
-            "apple", "decathlon", "meesho", "retail", "clothing", "apparel", "mall", "store",
+            "amazon", "asspl", "amzn", "amazon pay", "flipkart", "myntra", "zara", "h&m", "ajio",
+            "nykaa", "reliance", "croma", "apple", "decathlon", "meesho", "retail", "clothing",
+            "apparel", "mall", "store",
         ),
         "Bills" to listOf(
             "electricity", "water", "broadband", "wifi", "airtel", "jio", "vi", "vodafone",
@@ -152,6 +153,24 @@ object SmsParser {
         ),
     )
 
+    private val PROMO_LINK_OR_MARKETING_PATTERN = Pattern.compile(
+        "(?i)(https?://|www\\.|\\b(?:offer|cashback|reward|discount|voucher|coupon|loan|claim|win|free|bonus|exclusive|avail|upgrade|subscribe|shop\\s+now)\\b)"
+    )
+    private val EXPLICIT_BANK_ALERT_PATTERN = Pattern.compile(
+        "(?i)(?=.*\\b(?:spent|debited|credited|withdrawn)\\b)(?=.*(?:a\\/c|acct|account|card|cc|upi))(?=.*[0-9]+)"
+    )
+    private val BODY_ISO_DATETIME_PATTERN = Pattern.compile(
+        "(?i)(?:\\bon\\s+|\\bdated?\\s+)?([0-9]{4}-[0-9]{2}-[0-9]{2})[:T\\s]([0-9]{2}:[0-9]{2}:[0-9]{2})\\b"
+    )
+
+    fun candidateSmsHashes(sender: String, body: String, timestampMillis: Long): List<String> {
+        val normalizedBody = body.trim().replace("\\s+".toRegex(), " ")
+        val bucket = timestampMillis / 60000
+        return listOf(bucket - 1, bucket, bucket + 1).map { b ->
+            generateHash("$sender:$normalizedBody:$b")
+        }
+    }
+
     /**
      * Parses an incoming or historical SMS message.
      */
@@ -162,14 +181,22 @@ object SmsParser {
         // Generate consistent unique hash
         val smsHash = generateHash("$sender:$normalizedBody:${timestampMillis / 60000}") // minute-bucketed to avoid sub-second drift
 
-        // Filter out promotional sender routes (TRAI sender headers ending with -P or PROMO)
-        if (sender.endsWith("-P", ignoreCase = true) || sender.contains("PROMO", ignoreCase = true)) {
+        if (sender.contains("PROMO", ignoreCase = true)) {
             return ParsedSmsResult(isFinancial = false, smsHash = smsHash)
         }
 
         // 1. Filter out OTP / Spam / Promotional SMS
         for (pattern in OTP_OR_SPAM_PATTERNS) {
             if (pattern.matcher(normalizedBody).find()) {
+                return ParsedSmsResult(isFinancial = false, smsHash = smsHash)
+            }
+        }
+
+        // Reject -P marketing routes unless message is an unambiguous explicit bank/card debit or credit alert
+        if (sender.endsWith("-P", ignoreCase = true)) {
+            val isExplicitBankAlert = !PROMO_LINK_OR_MARKETING_PATTERN.matcher(normalizedBody).find() &&
+                EXPLICIT_BANK_ALERT_PATTERN.matcher(normalizedBody).find()
+            if (!isExplicitBankAlert) {
                 return ParsedSmsResult(isFinancial = false, smsHash = smsHash)
             }
         }
@@ -279,8 +306,8 @@ object SmsParser {
         // 6. Infer Category from merchant/body
         val suggestedCategory = inferCategory(merchant ?: normalizedBody, type)
 
-        // 7. Format Date
-        val txnDate = try {
+        // 7. Format Date (prefer explicit inline ISO timestamp like "On 2026-12-11:09:07:14" when valid)
+        val txnDate = extractBodyTransactionDateTime(normalizedBody) ?: try {
             val ldt = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestampMillis), ZoneId.systemDefault())
             ldt.withNano(0).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
         } catch (_: Exception) {
@@ -386,7 +413,7 @@ object SmsParser {
             Regex("\\b(electricity|bescom|tneb|mahavitaran|tata\\s*power|adani\\s*electricity|water\\s*bill|broadband|airtel|jio|bsnl|act\\s*fibernet|postpaid|dth|tata\\s*play|gas\\s*bill|indane|hp\\s*gas|bharat\\s*gas|recharge|billdesk|bbps|rent)\\b").containsMatchIn(text) -> "Bills"
             Regex("\\b(apollo|medplus|pharmeasy|1mg|netmeds|hospital|clinic|pharmacy|diagnostic|thyrocare|lal\\s*path|practo|medical|dental)\\b").containsMatchIn(text) -> "Health"
             Regex("\\b(netflix|spotify|youtube|prime|hotstar|jiohotstar|disney|bookmyshow|pvr|inox|gaming|steam|playstation|xbox)\\b").containsMatchIn(text) -> "Entertainment"
-            Regex("\\b(amazon|flipkart|myntra|ajio|nykaa|meesho|tata\\s*neu|croma|reliance\\s*digital|decathlon|ikea|westside|zudio)\\b").containsMatchIn(text) -> "Shopping"
+            Regex("\\b(amazon|asspl|amzn|amazon\\s*pay|flipkart|myntra|ajio|nykaa|meesho|tata\\s*neu|croma|reliance\\s*digital|decathlon|ikea|westside|zudio)\\b").containsMatchIn(text) -> "Shopping"
             Regex("\\b(zerodha|groww|upstox|kuvera|coin|mutual\\s*fund|sip\\b|ppf|nps|lic\\b)\\b").containsMatchIn(text) -> "Investments & SIP"
             DEBT_SMS_PATTERN.matcher(text).find() -> "Debt"
             else -> null
@@ -412,6 +439,20 @@ object SmsParser {
         if (category == "Bills" || Regex("\\b(electricity|broadband|postpaid|dth|gas\\s*bill|recharge|billdesk|bbps|utility)\\b").containsMatchIn(text)) tags.add("Bills")
         if (category == "Health" || Regex("\\b(apollo|medplus|pharmeasy|1mg|netmeds|hospital|clinic|pharmacy|medical)\\b").containsMatchIn(text)) tags.add("Health")
         return com.moneymanagement.app.data.formatTransactionTags(tags.take(3))
+    }
+
+    private fun extractBodyTransactionDateTime(normalizedBody: String): String? {
+        val matcher = BODY_ISO_DATETIME_PATTERN.matcher(normalizedBody)
+        if (!matcher.find()) return null
+        val datePart = matcher.group(1) ?: return null
+        val timePart = matcher.group(2) ?: return null
+        return try {
+            LocalDateTime.parse("${datePart}T${timePart}")
+                .withNano(0)
+                .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun isValidMerchant(candidate: String?): Boolean {

@@ -22,8 +22,9 @@ import androidx.room.migration.Migration
         BudgetFramework::class,
         FrameworkBucket::class,
         CategoryBucketMapping::class,
+        PaymentReminder::class,
     ],
-    version = 15,
+    version = 17,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -39,6 +40,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun budgetFrameworkDao(): BudgetFrameworkDao
     abstract fun frameworkBucketDao(): FrameworkBucketDao
     abstract fun categoryBucketMappingDao(): CategoryBucketMappingDao
+    abstract fun paymentReminderDao(): PaymentReminderDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
@@ -415,6 +417,61 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `payment_reminders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `amount` REAL,
+                        `accountId` INTEGER,
+                        `creditCardId` INTEGER,
+                        `categoryId` INTEGER,
+                        `frequency` TEXT NOT NULL DEFAULT 'monthly',
+                        `dueDayOfMonth` INTEGER,
+                        `nextDueDate` TEXT NOT NULL,
+                        `remindDaysBefore` TEXT NOT NULL DEFAULT '3,1,0',
+                        `snoozedUntil` TEXT,
+                        `lastNotifiedDate` TEXT,
+                        `lastPaidDate` TEXT,
+                        `isActive` INTEGER NOT NULL DEFAULT 1,
+                        `note` TEXT,
+                        `createdAt` TEXT NOT NULL,
+                        FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL,
+                        FOREIGN KEY(`categoryId`) REFERENCES `categories`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL,
+                        FOREIGN KEY(`creditCardId`) REFERENCES `credit_cards`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_reminders_accountId` ON `payment_reminders` (`accountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_reminders_categoryId` ON `payment_reminders` (`categoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_reminders_creditCardId` ON `payment_reminders` (`creditCardId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_reminders_nextDueDate` ON `payment_reminders` (`nextDueDate`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_reminders_isActive` ON `payment_reminders` (`isActive`)")
+            }
+        }
+
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    UPDATE categories
+                    SET monthlyBudget = NULL
+                    WHERE type = 'expense'
+                      AND (
+                        (LOWER(TRIM(name)) = 'food' AND ABS(monthlyBudget - 6000.0) < 0.01) OR
+                        (LOWER(TRIM(name)) = 'transport' AND ABS(monthlyBudget - 2000.0) < 0.01) OR
+                        (LOWER(TRIM(name)) = 'shopping' AND ABS(monthlyBudget - 3000.0) < 0.01) OR
+                        (LOWER(TRIM(name)) = 'bills' AND ABS(monthlyBudget - 4000.0) < 0.01) OR
+                        (LOWER(TRIM(name)) = 'entertainment' AND ABS(monthlyBudget - 1500.0) < 0.01) OR
+                        (LOWER(TRIM(name)) = 'health' AND ABS(monthlyBudget - 2000.0) < 0.01)
+                      )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -437,6 +494,8 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_12_13,
                     MIGRATION_13_14,
                     MIGRATION_14_15,
+                    MIGRATION_15_16,
+                    MIGRATION_16_17,
                 )
                 .fallbackToDestructiveMigration()
                 .addCallback(object : Callback() {

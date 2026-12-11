@@ -10,8 +10,10 @@ import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.DEFAULT_TRANSACTION_TAGS
 import com.moneymanagement.app.data.EmergencyFundAnalysis
+import com.moneymanagement.app.data.FrameworkBucket
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.data.PaymentReminder
 import com.moneymanagement.app.data.RecurringTransaction
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.notifications.NotificationHelper
@@ -27,6 +29,61 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class BudgetWatchItem(
+    val key: String,
+    val isPillar: Boolean,
+    val categoryId: Long? = null,
+    val bucket: FrameworkBucket? = null,
+    val categoryName: String? = null,
+    val spent: Double,
+    val limit: Double,
+    val colorHex: String? = null,
+) {
+    val ratio: Double get() = if (limit > 0.0) spent / limit else 0.0
+}
+
+/**
+ * Combines high-utilization (>=80%) spendable framework pillars and explicit category budgets
+ * into a single prioritized list for the Dashboard Budget Watch section.
+ */
+fun buildBudgetWatchItems(
+    budgetStatus: List<BudgetStatusRow>,
+    frameworkSnapshot: FrameworkMonthlySnapshot?,
+): List<BudgetWatchItem> {
+    val pillarItems = frameworkSnapshot?.bucketStatuses.orEmpty()
+        .filter { status ->
+            !status.role.isProtected &&
+                status.targetAmount > 0.0 &&
+                (status.actualAmount / status.targetAmount) >= 0.8
+        }
+        .map { status ->
+            BudgetWatchItem(
+                key = "pillar-${status.bucket.frameworkId}-${status.bucket.id}",
+                isPillar = true,
+                bucket = status.bucket,
+                spent = status.actualAmount,
+                limit = status.targetAmount,
+                colorHex = status.bucket.colorHex,
+            )
+        }
+
+    val categoryItems = budgetStatus
+        .filter { it.budget != null && it.budget > 0.0 && it.spent / it.budget >= 0.8 }
+        .map { row ->
+            BudgetWatchItem(
+                key = "cat-${row.id}",
+                isPillar = false,
+                categoryId = row.id,
+                categoryName = row.name,
+                spent = row.spent,
+                limit = row.budget!!,
+            )
+        }
+
+    return (pillarItems + categoryItems)
+        .sortedWith(compareByDescending<BudgetWatchItem> { it.ratio }.thenByDescending { it.isPillar }.thenBy { it.key })
+}
+
 data class DashboardUiState(
     val isLoading: Boolean = true,
     val totalBalance: Double = 0.0,
@@ -34,7 +91,7 @@ data class DashboardUiState(
     val monthExpense: Double = 0.0,
     val monthNetSavings: Double = 0.0,
     val isMonthDeficit: Boolean = false,
-    val budgetAlerts: List<BudgetStatusRow> = emptyList(),
+    val budgetWatchItems: List<BudgetWatchItem> = emptyList(),
     val recentTransactions: List<TransactionRow> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val categories: List<Category> = emptyList(),
@@ -45,6 +102,8 @@ data class DashboardUiState(
     val isFrameworkConfigured: Boolean = false,
     val availableTags: List<String> = DEFAULT_TRANSACTION_TAGS,
     val recurringTransactions: List<RecurringTransaction> = emptyList(),
+    val upcomingPaymentReminders: List<PaymentReminder> = emptyList(),
+    val wrappedPromptYearMonth: Pair<Int, Int>? = null,
 )
 
 class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() {
@@ -60,6 +119,8 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         repository.observeCurrentMonthFrameworkSnapshot(),
         AppSettings.isFrameworkConfigured,
         repository.recurringTransactions,
+        repository.paymentReminders,
+        AppSettings.lastDismissedWrappedMonth,
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val accounts = args[0] as List<Account>
@@ -78,13 +139,35 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         val isFrameworkConfigured = args[9] as Boolean
         @Suppress("UNCHECKED_CAST")
         val recurringTransactions = args[10] as List<RecurringTransaction>
+        @Suppress("UNCHECKED_CAST")
+        val allReminders = args[11] as List<PaymentReminder>
+        val dismissedWrappedMonth = args[12] as String?
 
         val today = LocalDate.now()
+        val weekAhead = today.plusDays(7).toString()
+        val upcomingPaymentReminders = allReminders.filter { rem ->
+            rem.isActive && rem.nextDueDate <= weekAhead
+        }
+
+        val prevMonthDate = today.minusMonths(1)
+        val prevYmKey = "%04d-%02d".format(prevMonthDate.year, prevMonthDate.monthValue)
+        val prevMonthTxnCount = txns.count { row ->
+            row.txn.txnDate.startsWith(prevYmKey)
+        }
+        val wrappedPrompt = if (
+            today.dayOfMonth <= 7 &&
+            prevMonthTxnCount >= 3 &&
+            dismissedWrappedMonth != prevYmKey
+        ) {
+            prevMonthDate.year to prevMonthDate.monthValue
+        } else {
+            null
+        }
         val total = Calculations.totalBalance(accounts, txns)
         val (income, expense) = Calculations.monthSummary(txns, today.year, today.monthValue)
         val netSavings = income - expense
         val budgetStatus = Calculations.budgetStatus(categories, txns, today.year, today.monthValue)
-        val alerts = budgetStatus.filter { it.budget != null && it.budget > 0 && it.spent / it.budget >= 0.8 }
+        val alerts = buildBudgetWatchItems(budgetStatus, fwSnapshot)
 
         val efAnalysis = Calculations.calculateEmergencyFundMetrics(
             allocations = emergencyFunds,
@@ -101,7 +184,7 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
             monthExpense = expense,
             monthNetSavings = netSavings,
             isMonthDeficit = expense > income,
-            budgetAlerts = alerts,
+            budgetWatchItems = alerts,
             recentTransactions = txns.filter { it.txn.type != "transfer" }.take(8),
             accounts = accounts,
             categories = categories,
@@ -112,6 +195,8 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
             isFrameworkConfigured = isFrameworkConfigured,
             availableTags = Calculations.collectAvailableTags(txns),
             recurringTransactions = recurringTransactions,
+            upcomingPaymentReminders = upcomingPaymentReminders,
+            wrappedPromptYearMonth = wrappedPrompt,
         )
     }
         .flowOn(Dispatchers.Default)
@@ -189,5 +274,25 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
                 )
             }
         }
+    }
+
+    fun markPaymentReminderPaid(id: Long, amount: Double?, logTransaction: Boolean) {
+        viewModelScope.launch {
+            repository.markPaymentReminderPaid(
+                id = id,
+                paidAmount = amount,
+                logTransaction = logTransaction,
+            )
+        }
+    }
+
+    fun snoozePaymentReminder(id: Long, days: Int = 1) {
+        viewModelScope.launch {
+            repository.snoozePaymentReminder(id = id, days = days)
+        }
+    }
+
+    fun dismissWrappedPrompt(year: Int, month: Int) {
+        AppSettings.dismissWrappedForMonth("%04d-%02d".format(year, month))
     }
 }

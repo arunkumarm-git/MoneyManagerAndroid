@@ -106,10 +106,12 @@ import com.moneymanagement.app.ui.common.ListScreenSkeleton
 import com.moneymanagement.app.ui.common.TransactionTypeAvatar
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
+import com.moneymanagement.app.ui.common.joinDisplayParts
 import com.moneymanagement.app.ui.common.labelRes
 import com.moneymanagement.app.ui.common.localizedAccountName
 import com.moneymanagement.app.ui.common.localizedCategoryName
 import com.moneymanagement.app.ui.common.localizedTransactionItemDate
+import com.moneymanagement.app.ui.common.localizedTransactionSourceLabel
 import com.moneymanagement.app.ui.common.relativeDateLabel
 import com.moneymanagement.app.ui.common.signedAmountText
 import com.moneymanagement.app.ui.common.soundClick
@@ -872,16 +874,11 @@ private fun TransactionCard(
     val txn = row.txn
     var menuOpen by remember { mutableStateOf(false) }
     val catLabel = row.categoryName?.let { localizedCategoryName(it) } ?: stringResource(R.string.common_uncategorized)
-    val accLabel = row.accountName?.let { localizedAccountName(it) } ?: ""
-    val subtitle = when {
-        txn.type == Transaction.TYPE_CARD_PAYMENT && row.creditCardName != null ->
-            stringResource(
-                R.string.txn_card_payment_subtitle,
-                accLabel.ifBlank { stringResource(R.string.common_account) },
-                row.creditCardName,
-            )
-        row.creditCardName != null -> "${row.creditCardName} · $catLabel"
-        else -> "$accLabel · $catLabel"
+    val sourceLabel = localizedTransactionSourceLabel(row)
+    val subtitle = if (txn.type.equals(Transaction.TYPE_CARD_PAYMENT, ignoreCase = true)) {
+        sourceLabel ?: catLabel
+    } else {
+        joinDisplayParts(sourceLabel, catLabel)
     }
     val accentColor = when (txn.type) {
         "income" -> IncomeGreen

@@ -533,15 +533,15 @@ fun CardEmiPlanSection(
     )
 
     TypeSegmentedControl(
-        options = listOf(EmiInputMode.FROM_TOTAL_PRICE.name, EmiInputMode.KNOW_MONTHLY_EMI.name),
+        options = listOf(EmiInputMode.KNOW_MONTHLY_EMI.name, EmiInputMode.FROM_TOTAL_PRICE.name),
         selected = inputMode.name,
         onSelect = { selected ->
             val mode = EmiInputMode.valueOf(selected)
             onInputModeChange(mode)
         },
         labels = mapOf(
-            EmiInputMode.FROM_TOTAL_PRICE.name to stringResource(R.string.emi_calc_mode_total),
             EmiInputMode.KNOW_MONTHLY_EMI.name to stringResource(R.string.emi_calc_mode_monthly),
+            EmiInputMode.FROM_TOTAL_PRICE.name to stringResource(R.string.emi_calc_mode_total),
         ),
     )
 
@@ -662,6 +662,59 @@ fun CardEmiPlanSection(
                     modifier = Modifier.fillMaxWidth(),
                     imeAction = ImeAction.Next,
                 )
+            }
+
+            if (effectiveMonthly != null && effectiveMonthly > 0.0 && parsedTenure != null && parsedTenure >= 1) {
+                val totalPayable = effectiveMonthly * parsedTenure
+                val interestCost = if (parsedPrincipal != null && totalPayable > parsedPrincipal) {
+                    totalPayable - parsedPrincipal
+                } else 0.0
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = if (interestCost > 1.0) {
+                                stringResource(
+                                    R.string.cc_emi_preview_with_interest,
+                                    currencySymbol,
+                                    formatMoney(totalPayable, 0),
+                                    currencySymbol,
+                                    formatMoney(interestCost, 0),
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.cc_emi_preview_no_interest,
+                                    currencySymbol,
+                                    formatMoney(totalPayable, 0),
+                                    parsedTenure,
+                                )
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        if (showCardBlockToggle && blocksCardLimit) {
+                            val blockedAmt = parsedPrincipal ?: totalPayable
+                            Text(
+                                text = stringResource(
+                                    R.string.cc_emi_preview_limit_block,
+                                    currencySymbol,
+                                    formatMoney(blockedAmt, 0),
+                                    currencySymbol,
+                                    formatMoney(effectiveMonthly, 0),
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                            )
+                        }
+                    }
+                }
             }
 
             // Already paid EMIs stepper

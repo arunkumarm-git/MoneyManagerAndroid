@@ -209,7 +209,7 @@ fun TransactionDialog(
         )
     }
     var emiTitle by remember(draftKey) { mutableStateOf("") }
-    var emiInputMode by remember(draftKey) { mutableStateOf(EmiInputMode.FROM_TOTAL_PRICE) }
+    var emiInputMode by remember(draftKey) { mutableStateOf(EmiInputMode.KNOW_MONTHLY_EMI) }
     var emiPrincipalText by remember(draftKey) { mutableStateOf("") }
     var emiAprText by remember(draftKey) { mutableStateOf("") }
     var emiTenureText by remember(draftKey) { mutableStateOf("6") }
@@ -468,6 +468,11 @@ fun TransactionDialog(
                     CardPaymentMode.EMI.name to stringResource(R.string.txn_cc_mode_emi),
                     CardPaymentMode.MONTHLY.name to stringResource(R.string.txn_cc_mode_monthly),
                 ),
+            )
+            Text(
+                text = stringResource(R.string.cc_mode_helper_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 

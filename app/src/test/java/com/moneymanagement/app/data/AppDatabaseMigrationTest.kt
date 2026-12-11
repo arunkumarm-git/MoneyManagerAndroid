@@ -99,4 +99,30 @@ class AppDatabaseMigrationTest {
             }
         )
     }
+
+    @Test
+    fun migration16To17_clearsUnmodifiedLegacySeededCategoryPlaceholderBudgets() {
+        val executedSql = mutableListOf<String>()
+        val fakeDb = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL" && args != null && args.isNotEmpty() && args[0] is String) {
+                executedSql.add(args[0] as String)
+            }
+            null
+        } as SupportSQLiteDatabase
+
+        assertEquals(16, AppDatabase.MIGRATION_16_17.startVersion)
+        assertEquals(17, AppDatabase.MIGRATION_16_17.endVersion)
+
+        AppDatabase.MIGRATION_16_17.migrate(fakeDb)
+
+        val updateSql = executedSql.firstOrNull { it.contains("UPDATE categories") }
+            ?: error("Expected UPDATE categories SQL statement")
+        assertTrue(updateSql.contains("SET monthlyBudget = NULL"))
+        assertTrue(updateSql.contains("'shopping'") && updateSql.contains("3000.0"))
+        assertTrue(updateSql.contains("'food'") && updateSql.contains("6000.0"))
+        assertTrue(updateSql.contains("ABS(monthlyBudget"))
+    }
 }

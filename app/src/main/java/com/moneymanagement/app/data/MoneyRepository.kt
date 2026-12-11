@@ -36,6 +36,7 @@ class MoneyRepository(private val db: AppDatabase) {
     private val budgetFrameworkDao = db.budgetFrameworkDao()
     private val frameworkBucketDao = db.frameworkBucketDao()
     private val categoryBucketMappingDao = db.categoryBucketMappingDao()
+    private val paymentReminderDao = db.paymentReminderDao()
     private val frameworkInitMutex = Mutex()
 
     val accounts: Flow<List<Account>> = accountDao.observeAll()
@@ -54,6 +55,7 @@ class MoneyRepository(private val db: AppDatabase) {
     val budgetFrameworks: Flow<List<BudgetFramework>> = budgetFrameworkDao.observeAll()
     val frameworkBuckets: Flow<List<FrameworkBucket>> = frameworkBucketDao.observeAll()
     val categoryBucketMappings: Flow<List<CategoryBucketMapping>> = categoryBucketMappingDao.observeAll()
+    val paymentReminders: Flow<List<PaymentReminder>> = paymentReminderDao.observeAll()
 
 
     suspend fun seedDefaultsIfNeeded() {
@@ -65,17 +67,17 @@ class MoneyRepository(private val db: AppDatabase) {
             addCategory("Salary", "income", null)
             addCategory("Other Income", "income", null)
             val defaults = listOf(
-                "Food" to 6000.0,
-                "Transport" to 2000.0,
-                "Shopping" to 3000.0,
-                "Bills" to 4000.0,
-                "Entertainment" to 1500.0,
-                "Health" to 2000.0,
-                "Debt" to null,
-                "Other" to null,
+                "Food",
+                "Transport",
+                "Shopping",
+                "Bills",
+                "Entertainment",
+                "Health",
+                "Debt",
+                "Other",
             )
-            for ((name, budget) in defaults) {
-                addCategory(name, "expense", budget)
+            for (name in defaults) {
+                addCategory(name, "expense", null)
             }
         }
         ensureFrameworksSeededAndMapped()
@@ -229,22 +231,30 @@ class MoneyRepository(private val db: AppDatabase) {
             debts = debtDao.getAll(),
             recurringTransactions = recurringDao.getAll(),
             savingsGoals = savingsGoalDao.getAll(),
+            paymentReminders = paymentReminderDao.getAll(),
+            frameworkSettings = com.moneymanagement.app.settings.AppSettings.exportFrameworkBackupSettings(),
+            smsTrackingEnabled = com.moneymanagement.app.settings.AppSettings.smsTrackingEnabled.value,
+            autoApproveSms = com.moneymanagement.app.settings.AppSettings.autoApproveSms.value,
         )
     }
 
-    suspend fun restoreBackupJson(jsonString: String) {
-        val backup = com.moneymanagement.app.data.backup.JsonBackupHelper.parseFromJson(jsonString)
+    suspend fun restoreBackupJson(jsonString: String, hasSmsPermission: Boolean = false) {
+        val rawBackup = com.moneymanagement.app.data.backup.JsonBackupHelper.parseFromJson(jsonString)
+        val backup = com.moneymanagement.app.data.backup.BackupRestoreSanitizer.sanitize(rawBackup)
+        val restoredCardIds = backup.creditCards.mapTo(HashSet()) { it.id }
         db.withTransaction {
             // Clear all user & framework tables in FK-safe dependency order
             categoryBucketMappingDao.deleteAll()
             frameworkBucketDao.deleteAll()
             budgetFrameworkDao.deleteAll()
+            paymentReminderDao.deleteAll()
             transactionDao.deleteAll()
             recurringDao.deleteAll()
             savingsGoalDao.deleteAll()
             emergencyFundDao.deleteAll()
             debtDao.deleteAll()
             creditCardDao.deleteAll()
+            smsInboxDao.deleteAll()
             accountDao.deleteAll()
             categoryDao.deleteAll()
 
@@ -253,23 +263,29 @@ class MoneyRepository(private val db: AppDatabase) {
             if (backup.categories.isNotEmpty()) categoryDao.insertAll(backup.categories)
             if (backup.creditCards.isNotEmpty()) creditCardDao.insertAll(backup.creditCards)
             if (backup.transactions.isNotEmpty()) transactionDao.insertAll(backup.transactions)
-            val restoredCardIds = backup.creditCards.mapTo(HashSet()) { it.id }
-            val safeRecurring = backup.recurringTransactions.map { rec ->
-                if (rec.creditCardId != null && rec.creditCardId !in restoredCardIds) {
-                    rec.copy(creditCardId = null, isActive = false)
-                } else {
-                    rec
-                }
-            }
-            if (safeRecurring.isNotEmpty()) recurringDao.insertAll(safeRecurring)
+            if (backup.recurringTransactions.isNotEmpty()) recurringDao.insertAll(backup.recurringTransactions)
             if (backup.savingsGoals.isNotEmpty()) savingsGoalDao.insertAll(backup.savingsGoals)
             if (backup.emergencyFunds.isNotEmpty()) emergencyFundDao.insertAll(backup.emergencyFunds)
             if (backup.debts.isNotEmpty()) debtDao.insertAll(backup.debts)
             if (backup.budgetFrameworks.isNotEmpty()) budgetFrameworkDao.insertAllReplace(backup.budgetFrameworks)
             if (backup.frameworkBuckets.isNotEmpty()) frameworkBucketDao.insertAll(backup.frameworkBuckets)
             if (backup.categoryBucketMappings.isNotEmpty()) categoryBucketMappingDao.upsertAll(backup.categoryBucketMappings)
+            if (backup.paymentReminders.isNotEmpty()) paymentReminderDao.insertAll(backup.paymentReminders)
         }
         ensureFrameworksSeededAndMapped()
+
+        val validFrameworkIds = budgetFrameworkDao.getAll().mapTo(HashSet()) { it.id }
+        backup.frameworkSettings?.let { settings ->
+            com.moneymanagement.app.settings.AppSettings.applyRestoredFrameworkSettings(settings, validFrameworkIds)
+        }
+        backup.autoApproveSms?.let { enabled ->
+            com.moneymanagement.app.settings.AppSettings.setAutoApproveSms(enabled)
+        }
+        backup.smsTrackingEnabled?.let { enabled ->
+            com.moneymanagement.app.settings.AppSettings.setSmsTrackingEnabled(enabled && hasSmsPermission)
+        }
+        com.moneymanagement.app.settings.AppSettings.reconcileLastUsedCreditCard(restoredCardIds)
+        com.moneymanagement.app.settings.FormDraftStore.clearAllDrafts()
 
         val candidateTimestamps = buildList {
             backup.transactions.forEach { t ->
@@ -677,6 +693,17 @@ class MoneyRepository(private val db: AppDatabase) {
     suspend fun isSmsDuplicate(hash: String): Boolean =
         smsInboxDao.findByHash(hash) != null
 
+    suspend fun isSmsDuplicate(
+        sender: String,
+        body: String,
+        timestampMillis: Long,
+        primaryHash: String,
+    ): Boolean {
+        val candidates = (listOf(primaryHash) +
+            com.moneymanagement.app.sms.SmsParser.candidateSmsHashes(sender, body, timestampMillis)).distinct()
+        return smsInboxDao.findFirstByHashes(candidates) != null
+    }
+
     suspend fun approveSms(
         smsId: Long,
         accountId: Long?,
@@ -793,6 +820,7 @@ class MoneyRepository(private val db: AppDatabase) {
         isPaid: Boolean,
         payFromAccountId: Long? = null,
         amount: Double? = null,
+        settledEmiIds: List<Long> = emptyList(),
     ): Unit = db.withTransaction {
         val card = creditCardDao.getById(cardId)
         if (isPaid && payFromAccountId != null && amount != null && amount > 0 && card != null) {
@@ -830,6 +858,22 @@ class MoneyRepository(private val db: AppDatabase) {
             }
         } else {
             creditCardDao.updatePaidStatus(cardId, isPaid)
+        }
+
+        if (isPaid && settledEmiIds.isNotEmpty()) {
+            for (emiId in settledEmiIds.distinct()) {
+                val emi = recurringDao.getById(emiId) ?: continue
+                if (!emi.isActive || !emi.isEmi || emi.creditCardId != cardId) continue
+                val nextCompleted = emi.completedInstallments + 1
+                val stillActive = emi.totalInstallments?.let { nextCompleted < it } ?: emi.isActive
+                val nextDate = computeNextDueDate(emi.nextDueDate, emi.frequency)
+                recurringDao.updateProgress(
+                    id = emi.id,
+                    nextDueDate = nextDate,
+                    completedInstallments = nextCompleted,
+                    isActive = stillActive,
+                )
+            }
         }
         Unit
     }
@@ -1256,6 +1300,7 @@ class MoneyRepository(private val db: AppDatabase) {
         categoryBucketMappingDao.deleteAll()
         frameworkBucketDao.deleteAll()
         budgetFrameworkDao.deleteAll()
+        paymentReminderDao.deleteAll()
         transactionDao.deleteAll()
         recurringDao.deleteAll()
         savingsGoalDao.deleteAll()
@@ -1266,8 +1311,95 @@ class MoneyRepository(private val db: AppDatabase) {
         accountDao.deleteAll()
         categoryDao.deleteAll()
 
+        com.moneymanagement.app.settings.AppSettings.reconcileLastUsedCreditCard(emptySet())
+        com.moneymanagement.app.settings.FormDraftStore.clearAllDrafts()
+
         // Restore clean baseline defaults
         seedDefaultsIfNeeded()
+    }
+
+    // ── Payment Reminders ───────────────────────────────────────────────────
+
+    suspend fun getActivePaymentReminders(): List<PaymentReminder> =
+        paymentReminderDao.getActive()
+
+    suspend fun getPaymentReminderById(id: Long): PaymentReminder? =
+        paymentReminderDao.getById(id)
+
+    suspend fun upsertPaymentReminder(reminder: PaymentReminder): Long {
+        return if (reminder.id == 0L) {
+            paymentReminderDao.insert(reminder)
+        } else {
+            paymentReminderDao.update(reminder)
+            reminder.id
+        }
+    }
+
+    suspend fun deletePaymentReminder(id: Long) {
+        paymentReminderDao.delete(id)
+    }
+
+    suspend fun togglePaymentReminderActive(id: Long, isActive: Boolean) {
+        val existing = paymentReminderDao.getById(id) ?: return
+        paymentReminderDao.update(existing.copy(isActive = isActive))
+    }
+
+    suspend fun updatePaymentReminderNotifiedDate(id: Long, date: String) {
+        paymentReminderDao.updateLastNotifiedDate(id, date)
+    }
+
+    suspend fun snoozePaymentReminder(id: Long, days: Int) {
+        val snoozeDate = LocalDate.now().plusDays(days.toLong().coerceAtLeast(1)).toString()
+        paymentReminderDao.updateSnoozedUntil(id, snoozeDate)
+    }
+
+    suspend fun markPaymentReminderPaid(
+        id: Long,
+        paidAmount: Double? = null,
+        accountId: Long? = null,
+        creditCardId: Long? = null,
+        logTransaction: Boolean = true,
+    ): Boolean {
+        val today = LocalDate.now().toString()
+        return db.withTransaction {
+            val reminder = paymentReminderDao.getById(id) ?: return@withTransaction false
+            val effectiveAmount = paidAmount ?: reminder.amount ?: 0.0
+            val resolvedAccountId = if (creditCardId != null) null else (accountId ?: reminder.accountId)
+            val resolvedCardId = creditCardId ?: reminder.creditCardId
+
+            if (logTransaction && effectiveAmount > 0.0 && (resolvedAccountId != null || resolvedCardId != null)) {
+                addTransaction(
+                    accountId = resolvedAccountId,
+                    type = Transaction.TYPE_EXPENSE,
+                    amount = effectiveAmount,
+                    txnDate = today,
+                    categoryId = reminder.categoryId,
+                    toAccountId = null,
+                    creditCardId = resolvedCardId,
+                    note = reminder.title,
+                )
+            }
+
+            val isOnce = reminder.frequency.equals(PaymentReminder.FREQUENCY_ONCE, ignoreCase = true)
+            val nextDue = if (isOnce) {
+                reminder.nextDueDate
+            } else {
+                advancePaymentReminderDueDate(
+                    currentDueDate = reminder.nextDueDate,
+                    frequency = reminder.frequency,
+                    dueDayOfMonth = reminder.dueDayOfMonth,
+                )
+            }
+            paymentReminderDao.update(
+                reminder.copy(
+                    nextDueDate = nextDue,
+                    lastPaidDate = today,
+                    snoozedUntil = null,
+                    isActive = !isOnce,
+                )
+            )
+            true
+        }
     }
 }
 

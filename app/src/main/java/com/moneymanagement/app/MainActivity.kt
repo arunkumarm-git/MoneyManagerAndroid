@@ -39,15 +39,20 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.moneymanagement.app.billing.EntitlementManager
+import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.security.BiometricAuthManager
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.sms.SmsSyncManager
 import com.moneymanagement.app.ui.nav.AppRoot
 import com.moneymanagement.app.ui.security.AppLockScreen
 import com.moneymanagement.app.ui.theme.MoneyManagerTheme
 import com.moneymanagement.app.update.InAppUpdateManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
     private val requestNotificationPermission =
@@ -65,6 +70,7 @@ class MainActivity : AppCompatActivity() {
     private var isUnlocked by mutableStateOf(false)
     private var pendingRoute by mutableStateOf<String?>(null)
     private var pendingOpenPaywall by mutableStateOf(false)
+    private var lastForegroundSmsSyncAtMs: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -149,9 +155,30 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         LocaleHelper.syncFromSystemIfChanged(this)
-        EntitlementManager.onAppForegrounded((application as MoneyManagerApplication).repository)
+        val repository = (application as MoneyManagerApplication).repository
+        EntitlementManager.onAppForegrounded(repository)
+        runForegroundSmsCatchUpIfEligible(repository)
         if (::inAppUpdateManager.isInitialized) {
             inAppUpdateManager.checkAndResumeIfDownloaded()
+        }
+    }
+
+    private fun runForegroundSmsCatchUpIfEligible(repository: MoneyRepository) {
+        if (!AppSettings.smsTrackingEnabled.value || !EntitlementManager.hasProAccess) return
+        val hasReadSms = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.READ_SMS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!hasReadSms) return
+
+        val now = System.currentTimeMillis()
+        if (now - lastForegroundSmsSyncAtMs < 60_000L) return
+        lastForegroundSmsSyncAtMs = now
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                SmsSyncManager.scanHistoricalSmsDetailed(applicationContext, repository, days = 7)
+            }
         }
     }
 

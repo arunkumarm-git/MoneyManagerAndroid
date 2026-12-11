@@ -264,6 +264,8 @@ private fun CategoryRow(
                     }
                     val budgetText = category.monthlyBudget?.let {
                         stringResource(R.string.categories_budget_per_month, currencySymbol, formatMoney(it, 0))
+                    } ?: bucket?.let {
+                        stringResource(R.string.categories_tracked_in_pillar, localizedBucketName(it))
                     } ?: stringResource(R.string.categories_no_budget)
                     Text(budgetText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

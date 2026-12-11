@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -231,10 +232,10 @@ interface SavingsGoalDao {
 
 @Dao
 interface SmsInboxDao {
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(sms: SmsInbox): Long
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(list: List<SmsInbox>)
 
     @Query("UPDATE sms_inbox SET status=:status WHERE id=:id")
@@ -263,6 +264,9 @@ interface SmsInboxDao {
 
     @Query("SELECT * FROM sms_inbox WHERE smsHash = :hash LIMIT 1")
     suspend fun findByHash(hash: String): SmsInbox?
+
+    @Query("SELECT * FROM sms_inbox WHERE smsHash IN (:hashes) LIMIT 1")
+    suspend fun findFirstByHashes(hashes: List<String>): SmsInbox?
 
     @Query("DELETE FROM sms_inbox")
     suspend fun deleteAll()
@@ -553,6 +557,45 @@ interface CategoryBucketMappingDao {
 
     @Query("DELETE FROM category_bucket_mappings")
     suspend fun deleteAll()
+}
+
+@Dao
+interface PaymentReminderDao {
+    @Insert
+    suspend fun insert(reminder: PaymentReminder): Long
+
+    @Insert
+    suspend fun insertAll(list: List<PaymentReminder>)
+
+    @Update
+    suspend fun update(reminder: PaymentReminder)
+
+    @Query("DELETE FROM payment_reminders WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM payment_reminders")
+    suspend fun deleteAll()
+
+    @Query("SELECT * FROM payment_reminders ORDER BY isActive DESC, nextDueDate ASC, id ASC")
+    fun observeAll(): Flow<List<PaymentReminder>>
+
+    @Query("SELECT * FROM payment_reminders WHERE isActive = 1 AND nextDueDate <= :untilDate ORDER BY nextDueDate ASC")
+    fun observeUpcoming(untilDate: String): Flow<List<PaymentReminder>>
+
+    @Query("SELECT * FROM payment_reminders WHERE id = :id")
+    suspend fun getById(id: Long): PaymentReminder?
+
+    @Query("SELECT * FROM payment_reminders WHERE isActive = 1 ORDER BY nextDueDate ASC")
+    suspend fun getActive(): List<PaymentReminder>
+
+    @Query("SELECT * FROM payment_reminders ORDER BY id ASC")
+    suspend fun getAll(): List<PaymentReminder>
+
+    @Query("UPDATE payment_reminders SET lastNotifiedDate = :date WHERE id = :id")
+    suspend fun updateLastNotifiedDate(id: Long, date: String)
+
+    @Query("UPDATE payment_reminders SET snoozedUntil = :snoozedUntil WHERE id = :id")
+    suspend fun updateSnoozedUntil(id: Long, snoozedUntil: String?)
 }
 
 

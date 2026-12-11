@@ -25,11 +25,13 @@ object NotificationHelper {
     const val SMS_CHANNEL_ID = "sms_transactions"
     const val CREDIT_CARD_CHANNEL_ID = "credit_card_alerts"
     const val TRIAL_CHANNEL_ID = "trial_reminders"
+    const val PAYMENT_REMINDER_CHANNEL_ID = "payment_reminders"
     const val EXTRA_OPEN_PAYWALL = "open_paywall"
     private const val NOTIFICATION_ID = 2001
     private const val TRIAL_NOTIFICATION_ID = 2002
     private const val SMS_NOTIFICATION_BASE_ID = 3000
     private const val CC_NOTIFICATION_BASE_ID = 4000
+    private const val PAYMENT_REMINDER_NOTIFICATION_BASE_ID = 5000
 
     private fun hasNotificationPermission(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -70,11 +72,20 @@ object NotificationHelper {
                 description = context.getString(R.string.notif_channel_trial_desc)
             }
 
+            val paymentReminderChannel = NotificationChannel(
+                PAYMENT_REMINDER_CHANNEL_ID,
+                context.getString(R.string.notif_channel_payment_reminders_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.notif_channel_payment_reminders_desc)
+            }
+
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(reminderChannel)
             manager.createNotificationChannel(smsChannel)
             manager.createNotificationChannel(cardChannel)
             manager.createNotificationChannel(trialChannel)
+            manager.createNotificationChannel(paymentReminderChannel)
         }
     }
 
@@ -274,6 +285,68 @@ object NotificationHelper {
         val card = repository.getAllCreditCards().find { it.id == cardId } ?: return
         val blockedEmi = Calculations.calculateBlockedEmiPrincipal(cardId, repository.getAllRecurringTransactions())
         notifyCardUtilizationIfNeeded(context, card, blockedEmiBalance = blockedEmi)
+    }
+
+    fun showPaymentReminderNotification(
+        context: Context,
+        reminderId: Long,
+        title: String,
+        message: String,
+    ) {
+        if (!hasNotificationPermission(context)) return
+
+        val notificationId = PAYMENT_REMINDER_NOTIFICATION_BASE_ID + (reminderId % 500).toInt()
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val markPaidIntent = Intent(context, PaymentReminderActionReceiver::class.java).apply {
+            action = PaymentReminderActionReceiver.ACTION_MARK_PAID
+            putExtra(PaymentReminderActionReceiver.EXTRA_REMINDER_ID, reminderId)
+            putExtra(PaymentReminderActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val markPaidPendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId * 10 + 1,
+            markPaidIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val snoozeIntent = Intent(context, PaymentReminderActionReceiver::class.java).apply {
+            action = PaymentReminderActionReceiver.ACTION_SNOOZE_ONE_DAY
+            putExtra(PaymentReminderActionReceiver.EXTRA_REMINDER_ID, reminderId)
+            putExtra(PaymentReminderActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val snoozePendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId * 10 + 2,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val notification = NotificationCompat.Builder(context, PAYMENT_REMINDER_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(openPendingIntent)
+            .addAction(0, context.getString(R.string.payment_reminder_action_mark_paid), markPaidPendingIntent)
+            .addAction(0, context.getString(R.string.payment_reminder_action_snooze_1d), snoozePendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+
+        NotificationManagerCompat.from(context).notify(notificationId, notification)
+    }
+
+    fun cancelNotification(context: Context, notificationId: Int) {
+        NotificationManagerCompat.from(context).cancel(notificationId)
     }
 }
 

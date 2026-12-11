@@ -1024,6 +1024,30 @@ object Calculations {
         return (card.creditLimit - effectiveUsed).coerceAtLeast(0.0)
     }
 
+    fun calculateCreditCardBillBreakdown(
+        card: CreditCard,
+        recurringTransactions: List<RecurringTransaction> = emptyList(),
+    ): CreditCardBillBreakdown {
+        val regularSpend = card.currentBalance.coerceAtLeast(0.0)
+        val activeEmis = recurringTransactions.filter { rec ->
+            rec.isActive &&
+                rec.isEmi &&
+                rec.creditCardId == card.id &&
+                (rec.totalInstallments == null || rec.completedInstallments < rec.totalInstallments)
+        }
+        val monthlyEmiTotal = activeEmis.sumOf { kotlin.math.abs(it.amount) }
+        val blockedEmi = calculateBlockedEmiPrincipal(card.id, recurringTransactions)
+        val avail = getCreditCardAvailableLimit(card, recurringTransactions)
+        return CreditCardBillBreakdown(
+            regularSpendBalance = regularSpend,
+            activeEmis = activeEmis,
+            monthlyEmiTotal = monthlyEmiTotal,
+            estimatedMonthlyBillTotal = regularSpend + monthlyEmiTotal,
+            blockedEmiPrincipal = blockedEmi,
+            availableLimit = avail,
+        )
+    }
+
     fun checkDebitVersusCardLimit(
         card: CreditCard,
         debitAmount: Double,
@@ -1487,6 +1511,15 @@ data class AccountPaymentCheckResult(
     val deficit: Double,
     val warningMessage: String?,
     val warningUi: UiText? = warningMessage?.let { UiText.Plain(it) },
+)
+
+data class CreditCardBillBreakdown(
+    val regularSpendBalance: Double,
+    val activeEmis: List<RecurringTransaction>,
+    val monthlyEmiTotal: Double,
+    val estimatedMonthlyBillTotal: Double,
+    val blockedEmiPrincipal: Double,
+    val availableLimit: Double,
 )
 
 data class CreditCardRiskSummary(

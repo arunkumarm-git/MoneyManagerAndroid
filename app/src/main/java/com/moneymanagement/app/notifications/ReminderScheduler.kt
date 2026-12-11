@@ -32,6 +32,29 @@ object ReminderScheduler {
             reminderType = ReminderWorker.TYPE_EVENING,
         )
         scheduleCreditCardReminders(context)
+        schedulePaymentReminders(context)
+    }
+
+    fun schedulePaymentReminders(context: Context) {
+        val now = Calendar.getInstance()
+        val target = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 9)
+            set(Calendar.MINUTE, 30)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (before(now)) add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val initialDelayMillis = target.timeInMillis - now.timeInMillis
+
+        val request = PeriodicWorkRequestBuilder<PaymentReminderWorker>(1, TimeUnit.DAYS)
+            .setInitialDelay(initialDelayMillis, TimeUnit.MILLISECONDS)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            "payment_bill_reminders",
+            ExistingPeriodicWorkPolicy.KEEP,
+            request,
+        )
     }
 
     fun scheduleCreditCardReminders(context: Context) {

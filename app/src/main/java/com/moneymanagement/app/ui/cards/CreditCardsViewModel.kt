@@ -173,9 +173,10 @@ class CreditCardsViewModel(private val repository: MoneyRepository) : ViewModel(
         isPaid: Boolean,
         payFromAccountId: Long? = null,
         amount: Double? = null,
+        settledEmiIds: List<Long> = emptyList(),
     ) {
         viewModelScope.launch {
-            repository.markCreditCardBillPaid(cardId, isPaid, payFromAccountId, amount)
+            repository.markCreditCardBillPaid(cardId, isPaid, payFromAccountId, amount, settledEmiIds)
         }
     }
 

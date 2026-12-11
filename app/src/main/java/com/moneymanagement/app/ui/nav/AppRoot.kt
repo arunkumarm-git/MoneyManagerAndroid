@@ -63,10 +63,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.billing.EntitlementStatus
@@ -103,6 +105,7 @@ import com.moneymanagement.app.ui.sms.SmsInboxScreen
 import com.moneymanagement.app.ui.theme.AppMotion
 import com.moneymanagement.app.ui.theme.LocalReducedMotion
 import com.moneymanagement.app.ui.transactions.TransactionsScreen
+import com.moneymanagement.app.ui.wrapped.MonthlyWrappedScreen
 import kotlinx.coroutines.launch
 
 private data class BottomNavItem(val route: String, @StringRes val labelRes: Int, val icon: ImageVector)
@@ -424,6 +427,16 @@ fun AppRoot(
                                 onNavigateToTutorial = {
                                     navController.navigate("tutorial_guide")
                                 },
+                                onNavigateToRecurring = {
+                                    navController.navigate("recurring") {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onOpenWrapped = { y, m ->
+                                    navController.navigate("wrapped/$y/$m")
+                                },
                                 onCheckForUpdates = onCheckForUpdates,
                             )
                         }
@@ -463,6 +476,24 @@ fun AppRoot(
                             ReportsScreen(
                                 repository = repository,
                                 onNavigateToFramework = { navController.navigate("budget_framework") },
+                                onOpenWrapped = { y, m -> navController.navigate("wrapped/$y/$m") },
+                            )
+                        }
+                        composable(
+                            route = "wrapped/{year}/{month}",
+                            arguments = listOf(
+                                navArgument("year") { type = NavType.IntType },
+                                navArgument("month") { type = NavType.IntType },
+                            ),
+                        ) { backStackEntry ->
+                            val now = java.time.LocalDate.now()
+                            val y = backStackEntry.arguments?.getInt("year") ?: now.year
+                            val m = backStackEntry.arguments?.getInt("month") ?: now.monthValue
+                            MonthlyWrappedScreen(
+                                repository = repository,
+                                year = y,
+                                month = m,
+                                onClose = { navController.popBackStack() },
                             )
                         }
                         composable("emergency_fund") {

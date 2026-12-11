@@ -48,7 +48,7 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
 
                 val parsed = SmsParser.parse(sender, body, timestamp)
                 if (parsed.isFinancial) {
-                    val isDuplicate = repository.isSmsDuplicate(parsed.smsHash)
+                    val isDuplicate = repository.isSmsDuplicate(sender, body, timestamp, parsed.smsHash)
                     if (!isDuplicate) {
                         val accounts = repository.getAllAccounts()
                         val categories = repository.getAllCategories()
@@ -101,42 +101,42 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                                 smsHash = parsed.smsHash,
                                 createdAt = nowIso(),
                             )
-                            repository.addSmsInbox(smsInbox)
-
-                            repository.addTransaction(
-                                accountId = matchedAccount?.id,
-                                type = parsed.type,
-                                amount = parsed.amount,
-                                txnDate = parsed.txnDate,
-                                categoryId = matchedCategory?.id,
-                                toAccountId = null,
-                                creditCardId = matchedCard?.id,
-                                note = parsed.merchantOrNote ?: localizedContext.getString(R.string.sms_auto_tracked_note),
-                                tags = resolvedTags,
-                            )
-
-                            val currency = AppSettings.currencySymbol.value
-                            val typeOrMerchant = parsed.merchantOrNote
-                                ?: DisplayNameMapper.transactionTypeLabel(localizedContext, parsed.type)
-                            val targetDisplayName = matchedCard?.cardName
-                                ?: DisplayNameMapper.accountName(localizedContext, matchedAccount!!.name)
-                            NotificationHelper.showSmsNotification(
-                                localizedContext,
-                                localizedContext.getString(R.string.sms_notif_auto_title),
-                                localizedContext.getString(
-                                    R.string.sms_notif_auto_msg,
-                                    currency,
-                                    parsed.amount.toString(),
-                                    typeOrMerchant,
-                                    targetDisplayName,
-                                ),
-                            )
-                            if (matchedCard != null && parsed.type == "expense") {
-                                NotificationHelper.checkAndNotifyCardUtilization(
-                                    localizedContext,
-                                    repository,
-                                    matchedCard.id,
+                            if (repository.addSmsInbox(smsInbox) > 0L) {
+                                repository.addTransaction(
+                                    accountId = matchedAccount?.id,
+                                    type = parsed.type,
+                                    amount = parsed.amount,
+                                    txnDate = parsed.txnDate,
+                                    categoryId = matchedCategory?.id,
+                                    toAccountId = null,
+                                    creditCardId = matchedCard?.id,
+                                    note = parsed.merchantOrNote ?: localizedContext.getString(R.string.sms_auto_tracked_note),
+                                    tags = resolvedTags,
                                 )
+
+                                val currency = AppSettings.currencySymbol.value
+                                val typeOrMerchant = parsed.merchantOrNote
+                                    ?: DisplayNameMapper.transactionTypeLabel(localizedContext, parsed.type)
+                                val targetDisplayName = matchedCard?.cardName
+                                    ?: DisplayNameMapper.accountName(localizedContext, matchedAccount!!.name)
+                                NotificationHelper.showSmsNotification(
+                                    localizedContext,
+                                    localizedContext.getString(R.string.sms_notif_auto_title),
+                                    localizedContext.getString(
+                                        R.string.sms_notif_auto_msg,
+                                        currency,
+                                        parsed.amount.toString(),
+                                        typeOrMerchant,
+                                        targetDisplayName,
+                                    ),
+                                )
+                                if (matchedCard != null && parsed.type == "expense") {
+                                    NotificationHelper.checkAndNotifyCardUtilization(
+                                        localizedContext,
+                                        repository,
+                                        matchedCard.id,
+                                    )
+                                }
                             }
                         } else {
                             // Queue to Pending Review Inbox
@@ -157,28 +157,28 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
                                 smsHash = parsed.smsHash,
                                 createdAt = nowIso(),
                             )
-                            repository.addSmsInbox(smsInbox)
+                            if (repository.addSmsInbox(smsInbox) > 0L) {
+                                val currency = AppSettings.currencySymbol.value
+                                val merchantLabel = parsed.merchantOrNote
+                                    ?: localizedContext.getString(R.string.sms_notif_merchant_fallback)
 
-                            val currency = AppSettings.currencySymbol.value
-                            val merchantLabel = parsed.merchantOrNote
-                                ?: localizedContext.getString(R.string.sms_notif_merchant_fallback)
-
-                            NotificationHelper.showSmsNotification(
-                                localizedContext,
-                                localizedContext.getString(R.string.sms_notif_new_title),
-                                localizedContext.getString(
-                                    R.string.sms_notif_new_msg,
-                                    currency,
-                                    parsed.amount.toString(),
-                                    merchantLabel,
-                                ),
-                            )
-                            if (matchedCard != null && parsed.type == "expense") {
-                                NotificationHelper.notifyCardUtilizationIfNeeded(
-                                    context = localizedContext,
-                                    card = matchedCard,
-                                    pendingDelta = parsed.amount,
+                                NotificationHelper.showSmsNotification(
+                                    localizedContext,
+                                    localizedContext.getString(R.string.sms_notif_new_title),
+                                    localizedContext.getString(
+                                        R.string.sms_notif_new_msg,
+                                        currency,
+                                        parsed.amount.toString(),
+                                        merchantLabel,
+                                    ),
                                 )
+                                if (matchedCard != null && parsed.type == "expense") {
+                                    NotificationHelper.notifyCardUtilizationIfNeeded(
+                                        context = localizedContext,
+                                        card = matchedCard,
+                                        pendingDelta = parsed.amount,
+                                    )
+                                }
                             }
                         }
                     }

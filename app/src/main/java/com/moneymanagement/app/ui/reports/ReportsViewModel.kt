@@ -66,6 +66,7 @@ data class ReportsUiState(
     val accounts: List<Account> = emptyList(),
     val creditCards: List<CreditCard> = emptyList(),
     val frameworkMix: FrameworkPeriodMix? = null,
+    val frameworkSnapshot: FrameworkMonthlySnapshot? = null,
 )
 
 class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
@@ -254,6 +255,7 @@ class ReportsViewModel(private val repository: MoneyRepository) : ViewModel() {
             accounts = accounts,
             creditCards = creditCards,
             frameworkMix = frameworkMix,
+            frameworkSnapshot = if (dates.preset == TimeRangePreset.THIS_MONTH) currentMonthFwSnapshot else null,
         )
     }
         .flowOn(Dispatchers.Default)

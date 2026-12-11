@@ -460,6 +460,56 @@ class SmsParserTest {
         assertEquals("Food", parsedMerchant.suggestedCategory)
         assertEquals("XX8378", parsedMerchant.accountReference)
     }
+
+    @Test
+    fun testHdfcSpentAssplCard8348SmsWithInlineIsoTimestampAndMinusPSender() {
+        val hdfcCard = CreditCard(
+            id = 9L,
+            cardName = "HDFC Millennia",
+            bankName = "HDFC Bank",
+            lastFourDigits = "8348",
+            creditLimit = 100_000.0,
+            currentBalance = 0.0,
+            createdAt = "2026-12-01T10:00:00",
+        )
+        val smsBody =
+            "Spent Rs.1690 On HDFC Bank Card 8348 At ASSPL On 2026-12-11:09:07:14.Not You? To Block+Reissue Call 1806161/SMS BLOCK CC 8348 to 73080808"
+
+        for (sender in listOf("AD-HDFCBK", "JX-HDFCBK-S", "AX-HDFCBK-P")) {
+            val parsed = SmsParser.parse(sender, smsBody, 1_796_980_000_000L)
+            assertTrue("SMS from $sender must be detected", parsed.isFinancial)
+            assertEquals("expense", parsed.type)
+            assertEquals(1690.0, parsed.amount, 0.001)
+            assertEquals("XX8348", parsed.accountReference)
+            assertTrue(parsed.isCardLikely)
+            assertEquals("ASSPL", parsed.merchantOrNote)
+            assertEquals("Shopping", parsed.suggestedCategory)
+            assertEquals("2026-12-11T09:07:14", parsed.txnDate)
+            assertEquals(
+                hdfcCard,
+                SmsParser.findMatchingCreditCard(
+                    creditCards = listOf(hdfcCard),
+                    accountReference = parsed.accountReference,
+                    rawBody = smsBody,
+                    type = parsed.type,
+                ),
+            )
+        }
+
+        // Pure promotional -P SMS without explicit alert still remains ignored
+        val promoMinusP = SmsParser.parse(
+            "VM-HDFCBK-P",
+            "Exclusive offer! Get 10% cashback when you spend Rs.1000 on your HDFC Bank Card today. Click https://example.com",
+        )
+        assertFalse(promoMinusP.isFinancial)
+
+        // Candidate minute hashes span bucket -1, 0, +1 around minute boundary
+        val boundaryTs = 60_000L * 1000L
+        val adjacentTs = boundaryTs - 10L
+        val boundaryParsed = SmsParser.parse("AD-HDFCBK", smsBody, boundaryTs)
+        val candidatesFromAdjacent = SmsParser.candidateSmsHashes("AD-HDFCBK", smsBody, adjacentTs)
+        assertTrue(boundaryParsed.smsHash in candidatesFromAdjacent)
+    }
 }
 
 

@@ -122,6 +122,9 @@ fun CardDetailSheet(
     val risk = remember(card, accounts, transactions, cardSchedules, ccUtilThreshold) {
         Calculations.evaluateCreditCardRisk(card, accounts, transactions, ccUtilThreshold, cardSchedules)
     }
+    val billBreakdown = remember(card, cardSchedules) {
+        Calculations.calculateCreditCardBillBreakdown(card, cardSchedules)
+    }
     val interestFreeDays = remember(card.billingCycleDay) {
         Calculations.calculateInterestFreeDaysRemaining(card.billingCycleDay)
     }
@@ -138,10 +141,76 @@ fun CardDetailSheet(
         }
     }
 
-    EditSheet(
+        EditSheet(
         onDismiss = onDismiss,
         title = headerTitle,
     ) { _ ->
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.cc_breakdown_this_month),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "$currencySymbol${formatMoney(billBreakdown.estimatedMonthlyBillTotal, 0)}",
+                        style = MaterialTheme.typography.titleSmall.tabular(),
+                        fontWeight = FontWeight.Bold,
+                        color = ExpenseRed,
+                    )
+                    if (billBreakdown.monthlyEmiTotal > 0.0) {
+                        Text(
+                            text = stringResource(
+                                R.string.cc_breakdown_split_short,
+                                currencySymbol,
+                                formatMoney(billBreakdown.regularSpendBalance, 0),
+                                currencySymbol,
+                                formatMoney(billBreakdown.monthlyEmiTotal, 0),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = stringResource(R.string.cc_breakdown_locked_emi),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "$currencySymbol${formatMoney(billBreakdown.blockedEmiPrincipal, 0)}",
+                        style = MaterialTheme.typography.titleSmall.tabular(),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = stringResource(R.string.cc_breakdown_available),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "$currencySymbol${formatMoney(billBreakdown.availableLimit, 0)}",
+                        style = MaterialTheme.typography.titleSmall.tabular(),
+                        fontWeight = FontWeight.Bold,
+                        color = IncomeGreen,
+                    )
+                }
+            }
+        }
         TypeSegmentedControl(
             options = listOf(
                 CardDetailTab.ACTIVITY.name,
@@ -521,6 +590,22 @@ private fun CardActivityRow(
                 fontWeight = FontWeight.Bold,
                 color = amountColor(txn.type),
             )
+            if (onConvertToEmi != null && !txn.isCardBillSettlement && txn.type == Transaction.TYPE_EXPENSE) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    onClick = soundClick(onConvertToEmi),
+                    modifier = Modifier.padding(start = 6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.cc_to_emi_short),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
             Box {
                 IconButton(
                     onClick = soundClick { menuOpen = true },

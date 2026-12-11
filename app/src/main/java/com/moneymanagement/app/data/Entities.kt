@@ -69,6 +69,7 @@ data class Transaction(
         const val TYPE_INCOME = "income"
         const val TYPE_TRANSFER = "transfer"
         const val TYPE_CARD_PAYMENT = "card_payment"
+        const val TAG_CREDIT_CARD = "Credit Card"
     }
 }
 
@@ -326,6 +327,100 @@ data class CategoryBucketMapping(
     val categoryId: Long,
     val bucketId: Long,
 )
+
+@Entity(
+    tableName = "payment_reminders",
+    foreignKeys = [
+        ForeignKey(
+            entity = Account::class,
+            parentColumns = ["id"],
+            childColumns = ["accountId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+        ForeignKey(
+            entity = Category::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+        ForeignKey(
+            entity = CreditCard::class,
+            parentColumns = ["id"],
+            childColumns = ["creditCardId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [
+        Index("accountId"),
+        Index("categoryId"),
+        Index("creditCardId"),
+        Index("nextDueDate"),
+        Index("isActive"),
+    ],
+)
+data class PaymentReminder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val amount: Double? = null, // null when bill amount varies (e.g. electricity)
+    val accountId: Long? = null,
+    val creditCardId: Long? = null,
+    val categoryId: Long? = null,
+    val frequency: String = FREQUENCY_MONTHLY, // "once", "weekly", "monthly", "yearly"
+    val dueDayOfMonth: Int? = null, // 1..31 for monthly schedules to preserve anchor day across short months
+    val nextDueDate: String, // ISO YYYY-MM-DD
+    val remindDaysBefore: String = "3,1,0", // Comma-separated day offsets before due date
+    val snoozedUntil: String? = null, // ISO YYYY-MM-DD
+    val lastNotifiedDate: String? = null, // ISO YYYY-MM-DD
+    val lastPaidDate: String? = null, // ISO YYYY-MM-DD
+    val isActive: Boolean = true,
+    val note: String? = null,
+    val createdAt: String,
+) {
+    companion object {
+        const val FREQUENCY_ONCE = "once"
+        const val FREQUENCY_WEEKLY = "weekly"
+        const val FREQUENCY_MONTHLY = "monthly"
+        const val FREQUENCY_YEARLY = "yearly"
+    }
+}
+
+/**
+ * Parses comma-separated reminder day offsets (e.g., "3,1,0") into sorted unique non-negative ints.
+ */
+fun parseReminderOffsets(raw: String?): List<Int> {
+    if (raw.isNullOrBlank()) return listOf(0)
+    val parsed = raw.split(',')
+        .mapNotNull { it.trim().toIntOrNull() }
+        .filter { it >= 0 }
+        .distinct()
+        .sortedDescending()
+    return parsed.ifEmpty { listOf(0) }
+}
+
+/**
+ * Advances a payment reminder due date according to its frequency, clamping to month-end
+ * when [dueDayOfMonth] is 29, 30, or 31 (so e.g. Jan 31 -> Feb 28/29 -> Mar 31).
+ */
+fun advancePaymentReminderDueDate(
+    currentDueDate: String,
+    frequency: String,
+    dueDayOfMonth: Int? = null,
+): String {
+    val date = runCatching { java.time.LocalDate.parse(currentDueDate) }.getOrNull()
+        ?: java.time.LocalDate.now()
+    val next = when (frequency.lowercase()) {
+        PaymentReminder.FREQUENCY_WEEKLY -> date.plusWeeks(1)
+        PaymentReminder.FREQUENCY_YEARLY -> date.plusYears(1)
+        PaymentReminder.FREQUENCY_MONTHLY -> {
+            val nextMonth = date.plusMonths(1)
+            val anchorDay = (dueDayOfMonth ?: date.dayOfMonth).coerceIn(1, 31)
+            val clampedDay = anchorDay.coerceAtMost(nextMonth.lengthOfMonth())
+            nextMonth.withDayOfMonth(clampedDay)
+        }
+        else -> date
+    }
+    return next.toString()
+}
 
 
 

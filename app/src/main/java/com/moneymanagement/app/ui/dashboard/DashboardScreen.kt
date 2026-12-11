@@ -42,7 +42,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Settings
@@ -106,6 +108,7 @@ import com.moneymanagement.app.data.BucketHealthStatus
 import com.moneymanagement.app.data.CreditCard
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.data.PaymentReminder
 import com.moneymanagement.app.data.ProUsageSummary
 import com.moneymanagement.app.data.SafeToSpendStatus
 import com.moneymanagement.app.data.Transaction
@@ -130,12 +133,14 @@ import com.moneymanagement.app.ui.common.WalkthroughTargetRegistry
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
+import com.moneymanagement.app.ui.common.joinDisplayParts
 import com.moneymanagement.app.ui.common.labelRes
 import com.moneymanagement.app.ui.common.localizedAccountName
 import com.moneymanagement.app.ui.common.localizedBucketName
 import com.moneymanagement.app.ui.common.localizedCategoryName
 import com.moneymanagement.app.ui.common.localizedFrameworkName
 import com.moneymanagement.app.ui.common.localizedRelativeDateLabel
+import com.moneymanagement.app.ui.common.localizedTransactionSourceLabel
 import com.moneymanagement.app.ui.common.parseHexColor
 import com.moneymanagement.app.ui.common.findActivity
 import com.moneymanagement.app.ui.common.signedAmountText
@@ -145,6 +150,7 @@ import com.moneymanagement.app.ui.theme.AppMotion
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.TrialCountdownBanner
+import com.moneymanagement.app.ui.recurring.MarkPaymentReminderPaidDialog
 import com.moneymanagement.app.ui.settings.SettingsSheet
 import com.moneymanagement.app.ui.theme.AmberWarning
 import com.moneymanagement.app.ui.theme.EmergencyCyan
@@ -169,6 +175,8 @@ fun DashboardScreen(
     onNavigateToEmergencyFund: () -> Unit = {},
     onNavigateToDebtPayoff: () -> Unit = {},
     onNavigateToFramework: () -> Unit = {},
+    onNavigateToRecurring: () -> Unit = {},
+    onOpenWrapped: (year: Int, month: Int) -> Unit = { _, _ -> },
     onNavigateToTutorial: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
 ) {
@@ -185,6 +193,8 @@ fun DashboardScreen(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showReviewDialog by rememberSaveable { mutableStateOf(false) }
     var isQuickScanning by remember { mutableStateOf(false) }
+    var payingReminder by remember { mutableStateOf<PaymentReminder?>(null) }
+    val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
 
     ReportDrawnWhen { !state.isLoading }
 
@@ -281,6 +291,11 @@ fun DashboardScreen(
         onNavigateToEmergencyFund = onNavigateToEmergencyFund,
         onNavigateToDebtPayoff = onNavigateToDebtPayoff,
         onNavigateToFramework = onNavigateToFramework,
+        onNavigateToRecurring = onNavigateToRecurring,
+        onOpenWrapped = onOpenWrapped,
+        onMarkReminderPaid = { payingReminder = it },
+        onSnoozeReminder = { viewModel.snoozePaymentReminder(it.id, 1) },
+        onDismissWrappedPrompt = { y, m -> viewModel.dismissWrappedPrompt(y, m) },
     )
 
     pendingType?.let { presetType ->
@@ -359,6 +374,23 @@ fun DashboardScreen(
             onCheckForUpdates = onCheckForUpdates,
         )
     }
+
+    payingReminder?.let { reminder ->
+        MarkPaymentReminderPaidDialog(
+            reminder = reminder,
+            currencySymbol = currencySymbol,
+            onDismiss = { payingReminder = null },
+            onConfirm = { amount, logTxn ->
+                viewModel.markPaymentReminderPaid(reminder.id, amount, logTxn)
+                payingReminder = null
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.payment_reminder_paid_toast),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -383,6 +415,11 @@ private fun DashboardContent(
     onNavigateToEmergencyFund: () -> Unit,
     onNavigateToDebtPayoff: () -> Unit,
     onNavigateToFramework: () -> Unit,
+    onNavigateToRecurring: () -> Unit,
+    onOpenWrapped: (Int, Int) -> Unit,
+    onMarkReminderPaid: (PaymentReminder) -> Unit,
+    onSnoozeReminder: (PaymentReminder) -> Unit,
+    onDismissWrappedPrompt: (Int, Int) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val walkthroughRegistry = LocalWalkthroughRegistry.current
@@ -553,6 +590,30 @@ private fun DashboardContent(
                     }
                 }
 
+                state.wrappedPromptYearMonth?.let { (wYear, wMonth) ->
+                    item(key = "monthly_wrapped_prompt") {
+                        MonthlyWrappedDashboardBanner(
+                            year = wYear,
+                            month = wMonth,
+                            onOpen = { onOpenWrapped(wYear, wMonth) },
+                            onDismiss = { onDismissWrappedPrompt(wYear, wMonth) },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+
+                if (state.upcomingPaymentReminders.isNotEmpty()) {
+                    item(key = "upcoming_payment_reminders") {
+                        UpcomingPaymentRemindersCard(
+                            reminders = state.upcomingPaymentReminders,
+                            onMarkPaid = onMarkReminderPaid,
+                            onSnooze = onSnoozeReminder,
+                            onSeeAll = onNavigateToRecurring,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+
                 if (endingTrial != null) {
                     item(key = "trial_ending") {
                         TrialCountdownBanner(
@@ -594,7 +655,7 @@ private fun DashboardContent(
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
-                if (state.budgetAlerts.isEmpty()) {
+                if (state.budgetWatchItems.isEmpty()) {
                     item {
                         EmptyState(
                             icon = Icons.Filled.Savings,
@@ -604,9 +665,10 @@ private fun DashboardContent(
                         )
                     }
                 } else {
-                    items(state.budgetAlerts, key = { "budget-${it.id}" }) {
+                    items(state.budgetWatchItems, key = { it.key }) { item ->
                         BudgetAlertRow(
-                            status = it,
+                            item = item,
+                            onClick = if (item.isPillar) onNavigateToFramework else null,
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
                                 .animateItemPlacement(),
@@ -1354,47 +1416,103 @@ private fun WealthStripChip(
 // ─────────────────────────────────────────────────────────
 
 @Composable
-private fun BudgetAlertRow(status: BudgetStatusRow, modifier: Modifier = Modifier) {
-    val budget = status.budget ?: return
+private fun BudgetAlertRow(
+    item: BudgetWatchItem,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val limit = item.limit.takeIf { it > 0.0 } ?: return
     val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     val reduceMotion = LocalReducedMotion.current
-    val pct = (status.spent / budget).coerceIn(0.0, 1.0)
+    val pct = (item.spent / limit).coerceIn(0.0, 1.0)
+    val rawPct = ((item.spent / limit) * 100.0).toInt()
     val animatedPct by animateFloatAsState(
         targetValue = pct.toFloat(),
         animationSpec = if (reduceMotion) snap() else tween(600),
         label = "budget_pct",
     )
     val barColor = when {
-        pct >= 1.0 -> ExpenseRed
+        item.spent >= limit -> ExpenseRed
         pct >= 0.8 -> AmberWarning
         else -> IncomeGreen
     }
+    val titleText = when {
+        item.isPillar && item.bucket != null -> localizedBucketName(item.bucket)
+        item.categoryName != null -> localizedCategoryName(item.categoryName)
+        else -> return
+    }
+    val cardModifier = modifier
+        .fillMaxWidth()
+        .let { m -> if (onClick != null) m.clickable(onClick = soundClick(onClick)) else m }
+        .semantics(mergeDescendants = true) {}
 
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {},
+        modifier = cardModifier,
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        val catName = localizedCategoryName(status.name)
         Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            CategoryAvatar(status.id, catName)
+            if (item.isPillar) {
+                val pillarColor = parseHexColor(item.colorHex ?: "#3B82F6", MaterialTheme.colorScheme.primary)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(pillarColor.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(pillarColor),
+                    )
+                }
+            } else {
+                CategoryAvatar(item.categoryId ?: 0L, titleText)
+            }
             Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(catName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = titleText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (item.isPillar) {
+                            val badgeColor = parseHexColor(item.colorHex ?: "#3B82F6", MaterialTheme.colorScheme.primary)
+                            Surface(
+                                shape = MaterialTheme.shapes.extraSmall,
+                                color = badgeColor.copy(alpha = 0.14f),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.dashboard_budget_watch_pillar_tag),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeColor,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
                     Text(
-                        "${(pct * 100).toInt()}%",
+                        "${rawPct}%",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = barColor,
                     )
                 }
                 Text(
-                    stringResource(R.string.dashboard_budget_of, currencySymbol, formatMoney(status.spent, 0), formatMoney(budget, 0)),
+                    stringResource(R.string.dashboard_budget_of, currencySymbol, formatMoney(item.spent, 0), formatMoney(limit, 0)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1467,13 +1585,8 @@ private fun RecentTransactionRow(
                 TransactionTypeAvatar(txn.type)
                 Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    val accDisplay = row.accountName?.let { localizedAccountName(it) } ?: ""
-                    val sourceSummary = when {
-                        txn.type == Transaction.TYPE_CARD_PAYMENT && row.creditCardName != null ->
-                            "${localizedRelativeDateLabel(txn.txnDate)} · ${stringResource(R.string.txn_card_payment_subtitle, accDisplay, row.creditCardName)}"
-                        row.creditCardName != null -> "${localizedRelativeDateLabel(txn.txnDate)} · ${row.creditCardName}"
-                        else -> "${localizedRelativeDateLabel(txn.txnDate)} · $accDisplay"
-                    }
+                    val sourceLabel = localizedTransactionSourceLabel(row)
+                    val sourceSummary = joinDisplayParts(localizedRelativeDateLabel(txn.txnDate), sourceLabel)
                     Text(
                         sourceSummary,
                         style = MaterialTheme.typography.bodySmall,
@@ -1752,6 +1865,159 @@ private fun ScanSmsQuickCard(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthlyWrappedDashboardBanner(
+    year: Int,
+    month: Int,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val monthLabel = remember(year, month) {
+        java.time.Month.of(month).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+    }
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = soundClick(onOpen)),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.wrapped_banner_title, monthLabel),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    text = stringResource(R.string.wrapped_banner_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                )
+            }
+            IconButton(onClick = soundClick(onDismiss)) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.action_close),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingPaymentRemindersCard(
+    reminders: List<PaymentReminder>,
+    onMarkPaid: (PaymentReminder) -> Unit,
+    onSnooze: (PaymentReminder) -> Unit,
+    onSeeAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currency by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val today = remember { java.time.LocalDate.now() }
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(
+                        Icons.Filled.NotificationsActive,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.dashboard_upcoming_bills_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                TextButton(onClick = soundClick(onSeeAll)) {
+                    Text(stringResource(R.string.dashboard_see_all))
+                }
+            }
+            reminders.take(3).forEach { rem ->
+                val daysUntil = runCatching {
+                    java.time.temporal.ChronoUnit.DAYS.between(today, java.time.LocalDate.parse(rem.nextDueDate))
+                }.getOrNull() ?: 0L
+                val dueLabel = when {
+                    daysUntil < 0 -> stringResource(R.string.recurring_days_overdue, (-daysUntil).toInt())
+                    daysUntil == 0L -> stringResource(R.string.recurring_due_today)
+                    daysUntil == 1L -> stringResource(R.string.recurring_due_tomorrow)
+                    else -> stringResource(R.string.recurring_in_days_soon, daysUntil.toInt())
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = rem.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val amountText = rem.amount?.takeIf { it > 0.0 }?.let { " • $currency${formatMoney(it, 0)}" } ?: ""
+                        Text(
+                            text = "$dueLabel$amountText",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (daysUntil <= 1L) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = soundClick { onSnooze(rem) }) {
+                            Text(stringResource(R.string.payment_reminder_snooze_short))
+                        }
+                        FilledTonalButton(
+                            onClick = soundClick { onMarkPaid(rem) },
+                            modifier = Modifier.height(34.dp),
+                        ) {
+                            Text(stringResource(R.string.payment_reminder_paid_short), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 }
             }
         }
