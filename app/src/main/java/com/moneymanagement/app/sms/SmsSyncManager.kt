@@ -12,6 +12,13 @@ import com.moneymanagement.app.data.preferredDefaultAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+enum class SmsScanStage {
+    READING_INBOX,
+    PARSING_ALERTS,
+    MATCHING_ACCOUNTS_AND_CARDS,
+    DEDUPLICATING,
+}
+
 data class SmsScanStats(
     val messagesScanned: Int = 0,
     val transactionsFound: Int = 0,
@@ -30,11 +37,13 @@ object SmsSyncManager {
         context: Context,
         repository: MoneyRepository,
         days: Int = 30,
+        onStage: ((SmsScanStage) -> Unit)? = null,
     ): SmsScanStats = withContext(Dispatchers.IO) {
         EntitlementManager.init(context)
         if (!EntitlementManager.hasProAccess) {
             return@withContext SmsScanStats(daysScanned = days)
         }
+        onStage?.invoke(SmsScanStage.READING_INBOX)
         val uri: Uri = Telephony.Sms.Inbox.CONTENT_URI
         val projection = arrayOf(
             Telephony.Sms.Inbox.ADDRESS,
@@ -68,6 +77,9 @@ object SmsSyncManager {
                 val accounts = repository.getAllAccounts()
                 val categories = repository.getAllCategories()
                 val creditCards = repository.getAllCreditCards()
+                var emittedParsing = false
+                var emittedMatching = false
+                var emittedDedup = false
 
                 while (c.moveToNext()) {
                     try {
@@ -77,11 +89,23 @@ object SmsSyncManager {
 
                         if (body.isBlank()) continue
                         totalScanned++
+                        if (!emittedParsing) {
+                            onStage?.invoke(SmsScanStage.PARSING_ALERTS)
+                            emittedParsing = true
+                        }
 
                         val parsed = SmsParser.parse(address, body, date)
                         if (parsed.isFinancial) {
+                            if (!emittedDedup) {
+                                onStage?.invoke(SmsScanStage.DEDUPLICATING)
+                                emittedDedup = true
+                            }
                             val isDuplicate = repository.isSmsDuplicate(address, body, date, parsed.smsHash)
                             if (!isDuplicate) {
+                                if (!emittedMatching) {
+                                    onStage?.invoke(SmsScanStage.MATCHING_ACCOUNTS_AND_CARDS)
+                                    emittedMatching = true
+                                }
                                 val matchedCard = SmsParser.findMatchingCreditCard(
                                     creditCards = creditCards,
                                     accountReference = parsed.accountReference,

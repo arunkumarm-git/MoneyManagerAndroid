@@ -104,4 +104,16 @@ class ExitBehaviorAndWalkthroughSettingsTest {
         AppSettings.setThemeMode("system")
         assertEquals("system", AppSettings.themeMode.value)
     }
+
+    @Test
+    fun noSpendCheckIn_recordsAndRemovesDateCleanly() {
+        val today = java.time.LocalDate.of(2026, 12, 13)
+        val yesterday = today.minusDays(1)
+        AppSettings.recordNoSpendCheckIn(yesterday)
+        AppSettings.recordNoSpendCheckIn(today)
+        assertEquals(setOf("2026-12-12", "2026-12-13"), AppSettings.noSpendCheckInDates.value)
+
+        AppSettings.removeNoSpendCheckIn(today)
+        assertEquals(setOf("2026-12-12"), AppSettings.noSpendCheckInDates.value)
+    }
 }

@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,7 +76,11 @@ import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.MonthlyWrappedSummary
 import com.moneymanagement.app.data.WrappedPersona
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.ui.common.AuraMascot
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
+import com.moneymanagement.app.ui.common.ProgressStage
+import com.moneymanagement.app.ui.common.StageStatus
+import com.moneymanagement.app.ui.common.StagedProgressCard
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.localizedCategoryName
 import com.moneymanagement.app.ui.common.soundClick
@@ -108,16 +113,49 @@ fun MonthlyWrappedScreen(
     val currency by AppSettings.currencySymbol.collectAsStateWithLifecycle()
     val privacyDefault by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
     var hideAmounts by remember(privacyDefault) { mutableStateOf(privacyDefault) }
+    val reduceMotion = LocalReducedMotion.current
+    val monthName = remember(year, month) {
+        Month.of(month).getDisplayName(TextStyle.FULL, Locale.getDefault())
+    }
+    var revealStage by remember(year, month, reduceMotion) { mutableIntStateOf(if (reduceMotion) 3 else 0) }
+    LaunchedEffect(state.isLoading, revealStage, reduceMotion) {
+        if (!state.isLoading && state.summary != null && revealStage in 0..2) {
+            if (!reduceMotion) delay(300L)
+            revealStage++
+        }
+    }
 
     val summary = state.summary
-    if (state.isLoading || summary == null) {
+    if (state.isLoading || summary == null || revealStage < 3) {
+        val stageLabels = listOf(
+            stringResource(R.string.wrapped_analyzing_stage1),
+            stringResource(R.string.wrapped_analyzing_stage2),
+            stringResource(R.string.wrapped_analyzing_stage3),
+        )
+        val stages = stageLabels.mapIndexed { idx, label ->
+            ProgressStage(
+                label = label,
+                status = when {
+                    idx < revealStage -> StageStatus.DONE
+                    idx == revealStage -> StageStatus.ACTIVE
+                    else -> StageStatus.PENDING
+                },
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF0F172A)),
+                .background(Brush.verticalGradient(listOf(Color(0xFF1E1B4B), Color(0xFF0F172A))))
+                .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator(color = Color.White)
+            StagedProgressCard(
+                title = stringResource(R.string.wrapped_analyzing_title, monthName),
+                stages = stages,
+                containerColor = Color.White.copy(alpha = 0.12f),
+                contentColor = Color.White,
+                accentColor = Color(0xFFFDE68A),
+            )
         }
         return
     }
@@ -169,7 +207,6 @@ fun MonthlyWrappedScreen(
 
     val pagerState = rememberPagerState(pageCount = { SLIDE_COUNT })
     val scope = rememberCoroutineScope()
-    val reduceMotion = LocalReducedMotion.current
     var isPaused by remember { mutableStateOf(false) }
 
     // Auto-advance timer (paused on last slide, when user holds, or if reduced motion is enabled)
@@ -187,10 +224,6 @@ fun MonthlyWrappedScreen(
         listOf(Color(0xFF0C4A6E), Color(0xFF0369A1), Color(0xFF0F172A)),
         listOf(Color(0xFF111827), Color(0xFF1F2937), Color(0xFF0F172A)),
     )
-
-    val monthName = remember(year, month) {
-        Month.of(month).getDisplayName(TextStyle.FULL, Locale.getDefault())
-    }
 
     Box(
         modifier = Modifier
@@ -603,6 +636,13 @@ private fun ShareSummarySlide(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        AuraMascot(
+            celebrateNonce = 1,
+            isDark = true,
+            modifier = Modifier
+                .size(92.dp)
+                .padding(bottom = 8.dp),
+        )
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),

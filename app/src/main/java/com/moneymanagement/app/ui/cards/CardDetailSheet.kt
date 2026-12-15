@@ -128,6 +128,9 @@ fun CardDetailSheet(
     val interestFreeDays = remember(card.billingCycleDay) {
         Calculations.calculateInterestFreeDaysRemaining(card.billingCycleDay)
     }
+    val nextStatementDate = remember(card.billingCycleDay) {
+        Calculations.nextBillingCycleDate(card.billingCycleDay)
+    }
 
     val headerTitle = buildString {
         if (card.bankName.isNotBlank()) {
@@ -156,7 +159,7 @@ fun CardDetailSheet(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1.2f)) {
                     Text(
                         text = stringResource(R.string.cc_breakdown_this_month),
                         style = MaterialTheme.typography.labelSmall,
@@ -179,12 +182,12 @@ fun CardDetailSheet(
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(modifier = Modifier.weight(0.95f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = stringResource(R.string.cc_breakdown_locked_emi),
                         style = MaterialTheme.typography.labelSmall,
@@ -196,7 +199,7 @@ fun CardDetailSheet(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Column(modifier = Modifier.weight(0.85f), horizontalAlignment = Alignment.End) {
                     Text(
                         text = stringResource(R.string.cc_breakdown_available),
                         style = MaterialTheme.typography.labelSmall,
@@ -403,6 +406,22 @@ fun CardDetailSheet(
                                 } ?: "",
                             )
                         }
+                        if (nextStatementDate != null) {
+                            DetailStatRow(
+                                label = stringResource(R.string.cc_detail_next_statement),
+                                value = localizedTransactionItemDate(nextStatementDate.toString()),
+                            )
+                        }
+                        if (billBreakdown.monthlyEmiTotal > 0.0) {
+                            DetailStatRow(
+                                label = stringResource(R.string.cc_detail_monthly_emis),
+                                value = "+ $currencySymbol ${formatMoney(billBreakdown.monthlyEmiTotal)}",
+                            )
+                            DetailStatRow(
+                                label = stringResource(R.string.cc_detail_est_cycle_bill),
+                                value = "$currencySymbol ${formatMoney(billBreakdown.estimatedMonthlyBillTotal)}",
+                            )
+                        }
                         if (!card.lastFourDigits.isNullOrBlank()) {
                             DetailStatRow(
                                 label = stringResource(R.string.cc_detail_last4, card.lastFourDigits),
@@ -425,11 +444,19 @@ fun CardDetailSheet(
                             value = card.dueDate?.let { localizedTransactionItemDate(it) }
                                 ?: stringResource(R.string.cc_due_not_set),
                         )
+                        if (billBreakdown.monthlyEmiTotal > 0.0) {
+                            Text(
+                                text = stringResource(R.string.cc_detail_cycle_emi_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
                     }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!card.isPaid && (card.totalDue > 0.0 || card.currentBalance > 0.0)) {
+                    if (!card.isPaid && (card.totalDue > 0.0 || card.currentBalance > 0.0 || risk.blockedEmiBalance > 0.0 || billBreakdown.monthlyEmiTotal > 0.0)) {
                         Button(
                             onClick = soundClick {
                                 onDismiss()

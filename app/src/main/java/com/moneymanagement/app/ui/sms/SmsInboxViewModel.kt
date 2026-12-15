@@ -17,9 +17,11 @@ import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.sms.SmsParser
+import com.moneymanagement.app.sms.SmsScanStage
 import com.moneymanagement.app.sms.SmsSyncManager
 import com.moneymanagement.app.ui.common.UiText
 import com.moneymanagement.app.ui.recurring.RecurringScheduleDraft
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +43,12 @@ class SmsInboxViewModel(private val repository: MoneyRepository) : ViewModel() {
 
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+    private val _scanStage = MutableStateFlow<SmsScanStage?>(null)
+    val scanStage: StateFlow<SmsScanStage?> = _scanStage.asStateFlow()
+
+    private val _approvedSessionCount = MutableStateFlow(0)
+    val approvedSessionCount: StateFlow<Int> = _approvedSessionCount.asStateFlow()
 
     private val _selectedScanDays = MutableStateFlow(30)
     val selectedScanDays: StateFlow<Int> = _selectedScanDays.asStateFlow()
@@ -106,6 +114,7 @@ class SmsInboxViewModel(private val repository: MoneyRepository) : ViewModel() {
             if (notifyContext != null && resolvedType == "expense" && creditCardId != null) {
                 NotificationHelper.checkAndNotifyCardUtilization(notifyContext.applicationContext, repository, creditCardId)
             }
+            _approvedSessionCount.value += 1
         }
     }
 
@@ -156,6 +165,7 @@ class SmsInboxViewModel(private val repository: MoneyRepository) : ViewModel() {
                     NotificationHelper.checkAndNotifyCardUtilization(appContext, repository, cardId)
                 }
             }
+            _approvedSessionCount.value += list.size
         }
     }
 
@@ -173,9 +183,20 @@ class SmsInboxViewModel(private val repository: MoneyRepository) : ViewModel() {
     fun scanPastSms(context: Context, days: Int = _selectedScanDays.value) {
         viewModelScope.launch {
             _isScanning.value = true
+            _scanStage.value = SmsScanStage.READING_INBOX
             _scanMessage.value = null
             try {
-                val stats = SmsSyncManager.scanHistoricalSmsDetailed(context, repository, days)
+                var highestStageOrdinal = 0
+                val stats = SmsSyncManager.scanHistoricalSmsDetailed(context, repository, days) { stage ->
+                    if (stage.ordinal > highestStageOrdinal) {
+                        highestStageOrdinal = stage.ordinal
+                    }
+                }
+                // Labor Illusion: walk through remaining stages briskly so users see verification steps clearly
+                for (stage in SmsScanStage.entries) {
+                    _scanStage.value = stage
+                    delay(260L)
+                }
                 val totalFound = stats.transactionsFound + stats.billsFound
                 _scanMessage.value = if (totalFound > 0) {
                     UiText.Plural(
@@ -194,6 +215,7 @@ class SmsInboxViewModel(private val repository: MoneyRepository) : ViewModel() {
                 _scanMessage.value = UiText.Res(R.string.sms_scan_error, e.localizedMessage ?: "")
             } finally {
                 _isScanning.value = false
+                _scanStage.value = null
             }
         }
     }

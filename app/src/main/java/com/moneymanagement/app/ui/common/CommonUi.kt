@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -274,9 +275,10 @@ fun EmptyState(
     subtitle: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    illustration: (@Composable () -> Unit)? = null,
 ) {
     val reduceMotion = LocalReducedMotion.current
-    val scale = if (reduceMotion) {
+    val scale = if (reduceMotion || illustration != null) {
         1f
     } else {
         val infiniteTransition = rememberInfiniteTransition(label = "empty_pulse")
@@ -296,19 +298,23 @@ fun EmptyState(
         modifier = modifier.fillMaxWidth().padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .size(68.dp)
-                .scale(scale)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                modifier = Modifier.size(30.dp),
-            )
+        if (illustration != null) {
+            illustration()
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(68.dp)
+                    .scale(scale)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                    modifier = Modifier.size(30.dp),
+                )
+            }
         }
         Column(
             modifier = Modifier.padding(top = 14.dp),
@@ -545,6 +551,7 @@ fun EditSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
                         .padding(horizontal = 20.dp)
                         .padding(top = if (title != null) 14.dp else 4.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),

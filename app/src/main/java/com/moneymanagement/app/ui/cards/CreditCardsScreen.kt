@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -121,7 +122,7 @@ import com.moneymanagement.app.ui.common.localizedTransactionItemDate
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
-import com.moneymanagement.app.ui.pro.ProPausedBanner
+import com.moneymanagement.app.ui.pro.ProFeatureLockedScreen
 import com.moneymanagement.app.ui.recurring.RecurringOrEmiEditorSheet
 import com.moneymanagement.app.ui.theme.AmberWarning
 import com.moneymanagement.app.ui.theme.ExpenseRed
@@ -196,8 +197,10 @@ fun CreditCardsScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = soundClick(onNavigateToDebtPayoff)) {
-                        Icon(Icons.Filled.AutoAwesome, contentDescription = stringResource(R.string.cc_debt_planner_cd))
+                    if (entitlement.hasProAccess) {
+                        IconButton(onClick = soundClick(onNavigateToDebtPayoff)) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = stringResource(R.string.cc_debt_planner_cd))
+                        }
                     }
                     InfoHelpIconButton(
                         contentDescription = stringResource(R.string.cc_how_alerts_cd),
@@ -207,13 +210,34 @@ fun CreditCardsScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = soundClick { gateCardEdit { showAddDialog = true } },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.cc_add_cta)) },
-            )
+            if (entitlement.hasProAccess) {
+                ExtendedFloatingActionButton(
+                    onClick = soundClick { gateCardEdit { showAddDialog = true } },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.cc_add_cta)) },
+                )
+            }
         },
     ) { innerPadding ->
+        if (!entitlement.hasProAccess) {
+            ProFeatureLockedScreen(
+                feature = ProFeatureHighlight.CREDIT_CARDS,
+                icon = Icons.Filled.CreditCard,
+                bullets = listOf(
+                    stringResource(R.string.cc_locked_b1),
+                    stringResource(R.string.cc_locked_b2),
+                    stringResource(R.string.cc_locked_b3),
+                ),
+                savedDataNote = if (cards.isNotEmpty()) {
+                    pluralStringResource(R.plurals.cc_locked_saved_note, cards.size, cards.size)
+                } else {
+                    null
+                },
+                onUnlockClick = { launchPaywall(ProFeatureHighlight.CREDIT_CARDS) },
+                modifier = Modifier.padding(innerPadding),
+            )
+            return@Scaffold
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -228,13 +252,6 @@ fun CreditCardsScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (!entitlement.hasProAccess) {
-                        ProPausedBanner(
-                            title = stringResource(R.string.cc_pro_banner_title),
-                            subtitle = stringResource(R.string.cc_pro_banner_sub),
-                            onUnlockClick = { launchPaywall(ProFeatureHighlight.CREDIT_CARDS) },
-                        )
-                    }
                     EmptyState(
                         icon = Icons.Filled.CreditCard,
                         title = stringResource(R.string.cc_empty_title),
@@ -249,16 +266,6 @@ fun CreditCardsScreen(
                     contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 92.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (!entitlement.hasProAccess) {
-                        item(key = "pro-paused") {
-                            ProPausedBanner(
-                                title = stringResource(R.string.cc_paused_banner_title),
-                                subtitle = stringResource(R.string.cc_paused_banner_sub),
-                                onUnlockClick = { launchPaywall(ProFeatureHighlight.CREDIT_CARDS) },
-                            )
-                        }
-                    }
-
                     item(key = "portfolio-summary") {
                         PortfolioSummaryCard(
                             cards = cards,
@@ -433,7 +440,7 @@ fun CreditCardsScreen(
             onDeleteCard = { deletingCard = card },
             onEditTransaction = { row -> editingCardTxn = row },
             onDeleteTransaction = { row -> deletingCardTxn = row },
-            onConvertTransactionToEmi = { row -> convertingToEmiTxn = row },
+            onConvertTransactionToEmi = { row -> gateCardEdit { convertingToEmiTxn = row } },
             onAddSchedule = { defaultKind ->
                 gateCardEdit {
                     addingScheduleKind = defaultKind

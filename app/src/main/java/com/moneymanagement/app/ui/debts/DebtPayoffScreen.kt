@@ -57,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,9 +86,10 @@ import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.common.DisplayNameMapper
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
-import com.moneymanagement.app.ui.pro.ProPausedBanner
+import com.moneymanagement.app.ui.pro.ProFeatureLockedScreen
 import com.moneymanagement.app.ui.common.AmountField
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
+import com.moneymanagement.app.ui.common.DebtHorizonIllustration
 import com.moneymanagement.app.ui.common.DropdownField
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
@@ -105,6 +107,8 @@ import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import com.moneymanagement.app.ui.theme.IncomeGreenContainer
 import com.moneymanagement.app.ui.theme.LocalAppColors
+import com.moneymanagement.app.ui.theme.LocalReducedMotion
+import kotlinx.coroutines.delay
 
 private val DEBT_TYPES = listOf(
     "credit_card" to "Credit Card",
@@ -146,6 +150,17 @@ fun DebtPayoffScreen(
     var editingDebt by remember { mutableStateOf<Debt?>(null) }
     var deletingDebt by remember { mutableStateOf<Debt?>(null) }
     var showStrategyHelpDialog by remember { mutableStateOf(false) }
+    val reduceMotion = LocalReducedMotion.current
+    var isRecalculating by remember { mutableStateOf(false) }
+    var budgetRevision by remember { mutableStateOf(0) }
+
+    LaunchedEffect(strategy, budgetRevision) {
+        if (debts.isNotEmpty() && budgetRevision > 0 && !reduceMotion) {
+            isRecalculating = true
+            delay(360L)
+            isRecalculating = false
+        }
+    }
 
     val gateDebtAction: (() -> Unit) -> Unit = { action ->
         if (entitlement.hasProAccess) action() else launchPaywall(ProFeatureHighlight.DEBT_PAYOFF)
@@ -165,33 +180,56 @@ fun DebtPayoffScreen(
                         contentDescription = stringResource(R.string.help_debt_strategy_cd),
                         onClick = { showStrategyHelpDialog = true },
                     )
-                    IconButton(
-                        onClick = soundClick {
-                            gateDebtAction {
-                                viewModel.syncFromCreditCards { count ->
-                                    val msg = if (count > 0) {
-                                        context.resources.getQuantityString(R.plurals.debt_synced_count, count, count)
-                                    } else {
-                                        context.getString(R.string.debt_already_in_sync)
+                    if (entitlement.hasProAccess) {
+                        IconButton(
+                            onClick = soundClick {
+                                gateDebtAction {
+                                    viewModel.syncFromCreditCards { count ->
+                                        val msg = if (count > 0) {
+                                            context.resources.getQuantityString(R.plurals.debt_synced_count, count, count)
+                                        } else {
+                                            context.getString(R.string.debt_already_in_sync)
+                                        }
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                     }
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
                             }
+                        ) {
+                            Icon(Icons.Filled.Sync, contentDescription = stringResource(R.string.debt_sync_cards_cd))
                         }
-                    ) {
-                        Icon(Icons.Filled.Sync, contentDescription = stringResource(R.string.debt_sync_cards_cd))
                     }
                 },
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = soundClick { gateDebtAction { showAddDialog = true } },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.debt_add_loan_cta)) },
-            )
+            if (entitlement.hasProAccess) {
+                ExtendedFloatingActionButton(
+                    onClick = soundClick { gateDebtAction { showAddDialog = true } },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.debt_add_loan_cta)) },
+                )
+            }
         },
     ) { innerPadding ->
+        if (!entitlement.hasProAccess) {
+            ProFeatureLockedScreen(
+                feature = ProFeatureHighlight.DEBT_PAYOFF,
+                icon = Icons.Filled.MoneyOff,
+                bullets = listOf(
+                    stringResource(R.string.debt_locked_b1),
+                    stringResource(R.string.debt_locked_b2),
+                    stringResource(R.string.debt_locked_b3),
+                ),
+                savedDataNote = if (debts.isNotEmpty()) {
+                    pluralStringResource(R.plurals.debt_locked_saved_note, debts.size, debts.size)
+                } else {
+                    null
+                },
+                onUnlockClick = { launchPaywall(ProFeatureHighlight.DEBT_PAYOFF) },
+                modifier = Modifier.padding(innerPadding),
+            )
+            return@Scaffold
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -211,17 +249,11 @@ fun DebtPayoffScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (!entitlement.hasProAccess) {
-                        ProPausedBanner(
-                            title = stringResource(R.string.debt_pro_banner_title),
-                            subtitle = stringResource(R.string.debt_pro_banner_sub),
-                            onUnlockClick = { launchPaywall(ProFeatureHighlight.DEBT_PAYOFF) },
-                        )
-                    }
                     EmptyState(
                         icon = Icons.Filled.MoneyOff,
                         title = stringResource(R.string.debt_empty_title),
                         subtitle = stringResource(R.string.debt_empty_sub),
+                        illustration = { DebtHorizonIllustration() },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(
@@ -253,15 +285,6 @@ fun DebtPayoffScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (!entitlement.hasProAccess) {
-                    item {
-                        ProPausedBanner(
-                            title = stringResource(R.string.debt_paused_title),
-                            subtitle = stringResource(R.string.debt_paused_sub),
-                            onUnlockClick = { launchPaywall(ProFeatureHighlight.DEBT_PAYOFF) },
-                        )
-                    }
-                }
                 // Strategy Selector
                 item {
                     TypeSegmentedControl(
@@ -270,6 +293,7 @@ fun DebtPayoffScreen(
                         onSelect = {
                             gateDebtAction {
                                 viewModel.setStrategy(if (it == "avalanche") DebtPayoffStrategy.AVALANCHE else DebtPayoffStrategy.SNOWBALL)
+                                budgetRevision++
                             }
                         },
                         labels = mapOf(
@@ -286,6 +310,7 @@ fun DebtPayoffScreen(
                             comparison = comp,
                             currentStrategy = strategy,
                             currencySymbol = currencySymbol,
+                            isRecalculating = isRecalculating,
                         )
                     }
 
@@ -296,7 +321,10 @@ fun DebtPayoffScreen(
                             currentBudget = comp.monthlyBudget,
                             currencySymbol = currencySymbol,
                             onBudgetChange = { newBudget ->
-                                gateDebtAction { viewModel.setMonthlyBudget(newBudget) }
+                                gateDebtAction {
+                                    viewModel.setMonthlyBudget(newBudget)
+                                    budgetRevision++
+                                }
                             },
                         )
                     }
@@ -442,6 +470,7 @@ private fun StrategyHeroCard(
     comparison: StrategyComparison,
     currentStrategy: DebtPayoffStrategy,
     currencySymbol: String,
+    isRecalculating: Boolean = false,
 ) {
     val appColors = LocalAppColors.current
     val activeResult = if (currentStrategy == DebtPayoffStrategy.AVALANCHE) comparison.avalanche else comparison.snowball
@@ -507,6 +536,29 @@ private fun StrategyHeroCard(
                             )
                         }
                     }
+                    if (isAvalanche) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = Color.White.copy(alpha = 0.25f),
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.debt_optimal_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+                if (isRecalculating) {
+                    Text(
+                        text = stringResource(R.string.debt_recalculating_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
                 }
             }
 

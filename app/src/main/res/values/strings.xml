@@ -285,8 +285,8 @@
     <string name="settings_trial_subtitle_base">All Pro features are unlocked during your 14-day reverse trial.</string>
     <string name="settings_trial_subtitle_with_price">All Pro features are unlocked during your 14-day reverse trial. Plans start %1$s.</string>
     <string name="settings_free_title">Aura Free Plan</string>
-    <string name="settings_free_subtitle_with_price">Unlock auto SMS tracking, wealth planners &amp; 6-month trends %1$s.</string>
-    <string name="settings_free_subtitle_default">Unlock auto SMS tracking, wealth planners &amp; 6-month trends with Annual or Lifetime Pro.</string>
+    <string name="settings_free_subtitle_with_price">Unlock auto SMS, credit cards, recurring EMIs &amp; reminders, budget frameworks &amp; 6-month trends %1$s.</string>
+    <string name="settings_free_subtitle_default">Unlock auto SMS, credit cards, recurring EMIs &amp; reminders, budget frameworks &amp; 6-month trends with Pro.</string>
     <string name="settings_upgrade_price">Upgrade · %1$s</string>
     <string name="settings_upgrade_lifetime">Upgrade to Lifetime</string>
     <string name="settings_manage_plan">Manage Plan</string>
@@ -1077,20 +1077,33 @@
     <string name="paywall_perk_sms">Automatic local Bank &amp; UPI SMS tracking</string>
     <string name="paywall_perk_ef">Emergency Safety Net &amp; 3-bucket runway planner</string>
     <string name="paywall_perk_debt">Debt Payoff (Snowball &amp; Avalanche) simulator</string>
-    <string name="paywall_perk_cc">Credit card bill due &amp; low-balance alerts</string>
-    <string name="paywall_perk_unlimited">Unlimited accounts, goals &amp; recurring auto-log</string>
+    <string name="paywall_perk_cc">Credit card manager, bill due &amp; low-balance alerts</string>
+    <string name="paywall_perk_unlimited">Unlimited accounts, goals, recurring EMIs &amp; payment reminders</string>
+    <string name="paywall_perk_frameworks">50/30/20, Vedic &amp; Custom budget frameworks</string>
     <string name="paywall_perk_reports">6-month trends, custom dates &amp; JSON/CSV restore</string>
     <plurals name="paywall_usage_sms">
         <item quantity="one">%1$d bank &amp; UPI alert auto-detected</item>
         <item quantity="other">%1$d bank &amp; UPI alerts auto-detected</item>
     </plurals>
     <plurals name="paywall_usage_cards">
-        <item quantity="one">%1$d credit card watched for bills &amp; limits</item>
-        <item quantity="other">%1$d credit cards watched for bills &amp; limits</item>
+        <item quantity="one">%1$d credit card tracked for bills &amp; limits</item>
+        <item quantity="other">%1$d credit cards tracked for bills &amp; limits</item>
     </plurals>
     <plurals name="paywall_usage_recurring">
         <item quantity="one">%1$d recurring bill scheduled</item>
         <item quantity="other">%1$d recurring bills scheduled</item>
+    </plurals>
+    <plurals name="paywall_usage_reminders">
+        <item quantity="one">%1$d payment reminder configured</item>
+        <item quantity="other">%1$d payment reminders configured</item>
+    </plurals>
+    <plurals name="paywall_usage_debts">
+        <item quantity="one">%1$d debt in payoff planner</item>
+        <item quantity="other">%1$d debts in payoff planner</item>
+    </plurals>
+    <plurals name="paywall_usage_ef">
+        <item quantity="one">%1$d emergency reserve location saved</item>
+        <item quantity="other">%1$d emergency reserve locations saved</item>
     </plurals>
     <string name="paywall_usage_accounts">%1$d accounts tracked (Free plan caps at 2)</string>
     <string name="paywall_usage_goals">%1$d savings goals active (Free plan caps at 1)</string>
@@ -1144,13 +1157,13 @@
     <string name="paywall_trial_ended_tampered">Pro Trial Ended</string>
     <string name="paywall_trial_ended_14d">Your 14-Day Pro Trial Ended</string>
     <string name="paywall_data_safe">All your data is completely safe (%1$d transactions, %2$d accounts, %3$d goals).</string>
-    <string name="paywall_free_plan_summary">Aura has switched to the Free Plan: unlimited daily expense/income logging, budgets, biometric lock, and CSV export remain free forever.</string>
+    <string name="paywall_free_plan_summary">Aura has switched to the Free Plan: manual daily expense/income logging, categories, up to 2 accounts, 1 savings goal, biometric lock, and CSV export remain free forever.</string>
     <string name="paywall_during_trial">During your trial: %1$s.</string>
     <string name="paywall_option_both">Annual Pro (%1$s/yr) or a one-time Lifetime unlock (%2$s)</string>
     <string name="paywall_option_lifetime">a one-time Lifetime unlock (%1$s) or Annual Pro</string>
     <string name="paywall_option_annual">Annual Pro (%1$s/yr) or a one-time Lifetime unlock</string>
     <string name="paywall_option_default">Annual Pro or a one-time Lifetime unlock</string>
-    <string name="paywall_keep_pro_body">Keep SMS auto-tracking, Emergency Safety Net editing, Debt Payoff, Credit Card alerts, and 6-month trends with %1$s — pays for itself the first time you avoid a card late fee or forgotten subscription.</string>
+    <string name="paywall_keep_pro_body">Unlock auto SMS detection, Credit Cards, Recurring EMIs &amp; Reminders, Budget Frameworks, Emergency Safety Net, Debt Payoff, and 6-month trends with %1$s — pays for itself the first time you avoid a card late fee or forgotten subscription.</string>
     <string name="paywall_choose_plan_cta">Choose Your Plan</string>
     <string name="paywall_trial_last_day">Last day of your Aura Pro trial</string>
     <plurals name="paywall_trial_days_left">
@@ -1170,23 +1183,73 @@
     <string name="paywall_feat_general_title">Unlock Aura Pro</string>
     <string name="paywall_feat_general_desc" formatted="false">Choose flexible Annual access or pay once for Lifetime ownership — zero ads, 100% offline &amp; private.</string>
     <string name="paywall_feat_sms_title">Auto Bank &amp; UPI SMS Tracking</string>
-    <string name="paywall_feat_sms_desc">Automatically detect debit/credit SMS alerts locally without data ever leaving your phone.</string>
+    <string name="paywall_feat_sms_desc">Automatically detect debit/credit SMS alerts, scan up to 90 days, and review drafts locally without data ever leaving your phone.</string>
     <string name="paywall_feat_accounts_title">Unlimited Accounts</string>
     <string name="paywall_feat_accounts_desc">Free tier supports up to 2 accounts. Upgrade to track unlimited banks, cards, and wallets.</string>
     <string name="paywall_feat_goals_title">Unlimited Savings Goals</string>
     <string name="paywall_feat_goals_desc">Free tier supports 1 savings goal. Upgrade to create unlimited goal buckets.</string>
-    <string name="paywall_feat_recurring_title">Automated Recurring Bills</string>
-    <string name="paywall_feat_recurring_desc">Auto-log rent, salary, and subscriptions on schedule without manual entry.</string>
+    <string name="paywall_feat_recurring_title">Recurring Bills, EMIs &amp; Reminders</string>
+    <string name="paywall_feat_recurring_desc">Auto-log rent, salary, card EMIs, and subscriptions on schedule plus receive timely payment reminders.</string>
+    <string name="paywall_feat_framework_title">Budget Frameworks &amp; Safe-to-Spend</string>
+    <string name="paywall_feat_framework_desc">Customize 50/30/20, Vedic 5-Pillar, or custom budget pillars, income baselines, and daily Safe-to-Spend guardrails.</string>
     <string name="paywall_feat_ef_title">Emergency Safety Net Planner</string>
-    <string name="paywall_feat_ef_desc">Edit multi-location reserves, set target runway months, and balance your 3-bucket tiers.</string>
+    <string name="paywall_feat_ef_desc">Track multi-location reserves, set target runway months, and balance your 3-bucket liquidity tiers.</string>
     <string name="paywall_feat_debt_title">Debt Payoff Strategist</string>
     <string name="paywall_feat_debt_desc">Simulate Snowball vs. Avalanche strategies, sync credit cards, and track debt-free dates.</string>
-    <string name="paywall_feat_cc_title">Smart Credit Card Alerts</string>
-    <string name="paywall_feat_cc_desc">Add unlimited cards and receive 7d/3d/1d bill reminders, utilization alerts, and deficit warnings.</string>
+    <string name="paywall_feat_cc_title">Smart Credit Card Manager</string>
+    <string name="paywall_feat_cc_desc">Track unlimited credit cards, log EMIs, and get 7d/3d/1d bill reminders, utilization alerts, and deficit warnings.</string>
     <string name="paywall_feat_reports_title">6-Month Trends &amp; Custom Analytics</string>
     <string name="paywall_feat_reports_desc">Explore multi-month cash flow trends, historical months, and custom date range filters.</string>
     <string name="paywall_feat_backup_title">Full JSON Restore &amp; CSV Import</string>
     <string name="paywall_feat_backup_desc">Import bank CSV statements and restore full database JSON snapshots anytime.</string>
+
+    <!-- Pro Hard-Gate Locked Screens -->
+    <string name="pro_badge_short">PRO</string>
+    <string name="pro_locked_badge">AURA PRO FEATURE</string>
+    <string name="pro_locked_cta_from_yr">Unlock Aura Pro — From %1$s/yr</string>
+    <string name="pro_locked_cta_once">Unlock Aura Pro — %1$s once</string>
+    <string name="pro_locked_cta_default">Unlock Aura Pro</string>
+    <string name="pro_locked_reassurance">All existing data remains stored safely offline and unlocks instantly when you upgrade.</string>
+    <string name="dashboard_fw_customize_pro">Customize Frameworks · Pro →</string>
+    <string name="categories_pillar_pro_hint">Customizing framework pillar mappings is included with Aura Pro.</string>
+    <string name="txn_cc_mode_emi_pro">EMI · Pro</string>
+    <string name="txn_cc_mode_monthly_pro">Monthly · Pro</string>
+    <plurals name="sms_locked_pending_note">
+        <item quantity="one">%1$d detected SMS draft is waiting in your inbox</item>
+        <item quantity="other">%1$d detected SMS drafts are waiting in your inbox</item>
+    </plurals>
+    <string name="sms_locked_b1">Automatic on-device detection for bank, UPI &amp; card bill SMS</string>
+    <string name="sms_locked_b2">Scan up to 90 days of SMS history with smart deduplication</string>
+    <string name="sms_locked_b3">1-tap approve, edit, or turn instant auto-add back on</string>
+    <plurals name="cc_locked_saved_note">
+        <item quantity="one">%1$d credit card saved safely offline</item>
+        <item quantity="other">%1$d credit cards saved safely offline</item>
+    </plurals>
+    <string name="cc_locked_b1">Manage unlimited credit cards, statement cycles &amp; card spends</string>
+    <string name="cc_locked_b2">7d / 3d / 1d bill due reminders &amp; utilization limit warnings</string>
+    <string name="cc_locked_b3">Linked bank low-balance deficit alerts before bills come due</string>
+    <plurals name="debt_locked_saved_note">
+        <item quantity="one">%1$d tracked debt saved safely offline</item>
+        <item quantity="other">%1$d tracked debts saved safely offline</item>
+    </plurals>
+    <string name="debt_locked_b1">Simulate Avalanche (lowest interest) vs. Snowball payoff dates</string>
+    <string name="debt_locked_b2">Tune extra monthly accelerator payments and see interest saved</string>
+    <string name="debt_locked_b3">Sync credit card balances into your monthly payoff action plan</string>
+    <plurals name="ef_locked_saved_note">
+        <item quantity="one">%1$d emergency reserve location saved safely offline</item>
+        <item quantity="other">%1$d emergency reserve locations saved safely offline</item>
+    </plurals>
+    <string name="ef_locked_b1">Calculate months of living-expense runway from real spending</string>
+    <string name="ef_locked_b2">Track high-yield savings, liquid funds, FDs &amp; emergency cash</string>
+    <string name="ef_locked_b3">Optimize instant liquidity vs. yield with the 3-bucket strategy</string>
+    <string name="recurring_locked_saved_note">%1$d recurring rule(s) &amp; %2$d payment reminder(s) saved safely offline</string>
+    <string name="recurring_locked_b1">Auto-log rent, salary, subscriptions &amp; credit card EMIs</string>
+    <string name="recurring_locked_b2">Schedule bill due reminders with 1-tap Mark Paid &amp; Snooze</string>
+    <string name="recurring_locked_b3">Track remaining EMI installments and monthly recurring obligations</string>
+    <string name="fw_locked_saved_note">Your chosen framework &amp; category pillar mappings stay saved offline</string>
+    <string name="fw_locked_b1">Switch between Vedic 5-Pillar, 50/30/20 &amp; Custom budget rules</string>
+    <string name="fw_locked_b2">Adjust monthly income baseline, liquidity cap &amp; bill deductions</string>
+    <string name="fw_locked_b3">Inspect Safe-to-Spend waterfall &amp; reassign category pillars</string>
 
     <!-- App Update, Review & Biometric Defaults -->
     <string name="update_downloaded_toast">Update downloaded! Restart to apply.</string>
@@ -1677,4 +1740,127 @@
     <string name="cc_pay_breakdown_regular">Regular Purchases: %1$s%2$s</string>
     <string name="cc_pay_breakdown_emis_header">Include EMI Installments:</string>
     <string name="cc_bill_quick_purchases_emi">Purchases + EMI</string>
+
+    <!-- Aura Mascot Companion -->
+    <string name="mascot_cd">Aura Money squirrel mascot</string>
+    <string name="mascot_card_title">Aura Companion</string>
+    <string name="mascot_help_cd">How Aura Companion and streaks work</string>
+    <string name="mascot_help_title">How Aura Companion Works</string>
+    <string name="mascot_help_body">• Daily Streak &amp; 7-Day Dots: Any day you log an income or expense (transfers excluded), or mark \"No spend today\", counts as an active green day. The outlined dot is today.\n\n• No spend today: Marks today as a zero-spending day without adding fake 0 entries. Tap the checked chip again anytime today to undo if tapped by mistake (or tap Undo on the banner). Logging an expense today replaces it automatically.\n\n• Interactive Mascot: Tap Aura for a lucky coin-flip cheer and quick tip, or drag across Aura to make it look around. Aura automatically starts writing when bank SMS alerts are waiting for review.</string>
+    <string name="mascot_help_note">Tip: Nothing here changes your balances — streaks only track your daily money check-in consistency.</string>
+    <string name="mascot_hint_tap">Log an entry or mark a zero-spend day to build your streak. Tap Aura to interact!</string>
+    <string name="mascot_hint_sms">Reviewing %1$d bank SMS on-device for your ledger.</string>
+    <string name="mascot_hint_checked_in">Zero-spend day checked in! Tap the chip again anytime today to undo.</string>
+    <string name="mascot_hint_saving">Nice discipline! Keep building your monthly cushion.</string>
+    <string name="mascot_hint_today_logged">Today\'s activity is tracked. Tap Aura for a quick cheer!</string>
+    <string name="mascot_tap_tip_1">Small daily check-ins keep big money goals effortless!</string>
+    <string name="mascot_tap_tip_2">Zero-spend days protect your Safe-to-Spend cushion.</string>
+    <string name="mascot_tap_tip_3">Every tracked entry brings clearer financial calm.</string>
+    <string name="mascot_action_review_sms">Review SMS (%1$d)</string>
+    <string name="mascot_action_log_entry">Log Entry</string>
+
+    <!-- Subtract Credit Card Debt on Dashboard -->
+    <string name="dashboard_subtract_cc_chip_on">Net after CC (-%1$s%2$s)</string>
+    <string name="dashboard_subtract_cc_chip_on_masked">Net after CC</string>
+    <string name="dashboard_subtract_cc_chip_off">Subtract CC (-%1$s%2$s)</string>
+    <string name="dashboard_subtract_cc_chip_off_masked">Subtract CC</string>
+    <string name="dashboard_subtract_cc_breakdown">Accounts %1$s%2$s − Cards %1$s%3$s</string>
+    <string name="dashboard_subtract_cc_breakdown_masked">Accounts •••• − Cards ••••</string>
+    <string name="settings_subtract_cc_title">Subtract Credit Card Debt</string>
+    <string name="settings_subtract_cc_sub">Deduct outstanding credit card balances from your Dashboard balance to prevent overspending</string>
+
+    <!-- UX Psychology Enhancements (Goal Gradient, Peak-End, Labor Illusion, Von Restorff, Choice Overload) -->
+    <string name="momentum_streak_days">%1$dd streak</string>
+    <string name="momentum_streak_start">Start your streak</string>
+    <string name="momentum_week_summary">%1$d/7 days this week</string>
+    <string name="momentum_no_spend_cta">No spend today</string>
+    <string name="momentum_no_spend_checked_undo">No spend today ✓</string>
+    <string name="momentum_no_spend_undo_cd">Undo no-spend check-in for today</string>
+    <string name="momentum_expense_logged_today">Expense logged today</string>
+    <string name="momentum_no_spend_peak_title">Zero-spend day locked!</string>
+    <string name="momentum_no_spend_peak_sub">Streak extended to %1$d day(s). Keep your momentum going!</string>
+    <string name="momentum_no_spend_undone_title">No-spend check-in removed</string>
+    <string name="momentum_no_spend_undone_sub">Today\'s zero-spend mark was cleared.</string>
+    <string name="dashboard_show_more_updates">Show %1$d more updates</string>
+    <string name="dashboard_hide_extra_updates">Hide extra updates</string>
+    <string name="dashboard_focus_today_badge">TODAY\'S FOCUS</string>
+    <string name="peak_txn_saved_title">Entry saved!</string>
+    <string name="peak_txn_saved_safe_sub">Safe-to-Spend left today: %1$s%2$s</string>
+    <string name="peak_txn_saved_streak_sub">Day %1$d tracking momentum active</string>
+    <string name="peak_reminder_paid_title">Bill marked paid!</string>
+
+    <!-- Step 3: Category Picker, Filters & Goal Milestones -->
+    <string name="txn_category_quick_picks">Quick Categories</string>
+    <string name="txn_category_more_btn">All (%1$d)</string>
+    <string name="txn_category_picker_title">Choose Category</string>
+    <string name="txn_category_search_hint">Search categories…</string>
+    <string name="txn_category_other_group">Other Categories</string>
+    <string name="txn_category_no_matches">No matching categories</string>
+    <string name="txns_quick_this_month">This Month</string>
+    <string name="txns_quick_cards">Cards</string>
+    <string name="txns_filter_tags">Tags</string>
+    <string name="txns_filter_all_tags">All Tags</string>
+    <string name="goals_milestone_almost_there">Almost there! Only %1$s%2$s left to finish</string>
+    <string name="goals_milestone_next_step">%1$s%2$s away from %3$d%% milestone</string>
+    <string name="goals_milestone_completed_banner">Goal fully funded — great discipline!</string>
+    <string name="goals_quick_next_milestone">Reach %1$d%%</string>
+    <string name="goals_quick_finish_goal">Finish Goal</string>
+    <string name="goals_celebration_title">%1$s Goal Achieved!</string>
+    <string name="goals_celebration_sub">You stayed consistent and reached 100%% of your savings target.</string>
+    <string name="goals_celebration_metric">%1$s%2$s Saved</string>
+    <string name="goals_milestone_toast_title">%1$d%% Milestone Reached!</string>
+    <string name="goals_deposit_banner_title">Added to %1$s</string>
+    <string name="goals_deposit_banner_sub">%1$d%% funded • %2$s%3$s to go</string>
+    <string name="ef_next_milestone_nudge">%1$s%2$s to reach %3$d-month safety milestone</string>
+    <string name="ef_all_milestones_funded">Full target safety net secured!</string>
+
+    <!-- Step 4: Onboarding, Wrapped, SMS & Debt UX -->
+    <string name="onboarding_step_progress">Step %1$d of %2$d</string>
+    <string name="onboarding_recommended_badge">Recommended</string>
+    <string name="onboarding_setup_title">Personalizing Aura Money</string>
+    <string name="onboarding_setup_stage1">Applying currency &amp; framework guardrails</string>
+    <string name="onboarding_setup_stage2">Preparing starter categories</string>
+    <string name="onboarding_setup_stage3">Initializing Safe-to-Spend engine</string>
+    <string name="onboarding_peak_title">Your financial command center is ready!</string>
+    <string name="onboarding_peak_sub">Everything stays 100%% offline on your device. Ready for a quick 30-second tour?</string>
+    <string name="wrapped_analyzing_title">Crafting your %1$s Wrapped</string>
+    <string name="wrapped_analyzing_stage1">Crunching monthly cash flow</string>
+    <string name="wrapped_analyzing_stage2">Measuring category habits &amp; streaks</string>
+    <string name="wrapped_analyzing_stage3">Discovering your monthly persona</string>
+    <string name="sms_scan_progress_title">Scanning Bank &amp; UPI Alerts</string>
+    <string name="sms_scan_stage_reading">Reading recent SMS inbox (%1$dd)</string>
+    <string name="sms_scan_stage_parsing">Parsing debit, credit &amp; UPI alerts</string>
+    <string name="sms_scan_stage_matching">Matching accounts &amp; credit card digits</string>
+    <string name="sms_scan_stage_dedup">Checking duplicates &amp; linking card bills</string>
+    <string name="sms_inbox_zero_title">Inbox Zero! All caught up</string>
+    <string name="sms_inbox_zero_sub">Synced %1$d transaction(s) cleanly into your ledger.</string>
+    <string name="debt_recalculating_label">Simulating payoff schedule…</string>
+    <string name="debt_optimal_badge">Lowest Interest</string>
+
+    <!-- Step 5: Categories, Settings & Framework UX -->
+    <string name="categories_search_placeholder">Search categories…</string>
+    <string name="categories_filter_all">All</string>
+    <string name="categories_filter_unassigned">Unassigned</string>
+    <string name="categories_search_empty">No matching categories</string>
+    <string name="settings_search_hint">Search settings, backup, SMS, currency…</string>
+    <string name="settings_tab_all">All</string>
+    <string name="settings_tab_general">General</string>
+    <string name="settings_tab_automation">SMS &amp; Cards</string>
+    <string name="settings_tab_data">Data &amp; Lock</string>
+    <string name="settings_tab_about">Help &amp; App</string>
+    <string name="settings_search_empty">No settings match \"%1$s\"</string>
+    <string name="settings_restore_progress_title">Verifying &amp; Restoring Backup</string>
+    <string name="settings_restore_stage1">Checking backup schema &amp; integrity</string>
+    <string name="settings_restore_stage2">Validating accounts, cards &amp; categories</string>
+    <string name="settings_restore_stage3">Restoring database safely</string>
+    <string name="settings_restore_peak_title">Backup Restored Safely</string>
+    <string name="settings_restore_peak_sub">All your accounts, cards, budgets, and transactions are ready.</string>
+    <string name="settings_csv_peak_title">CSV Imported!</string>
+    <string name="settings_csv_peak_sub">Added %1$d transaction(s) cleanly into your ledger.</string>
+    <string name="fw_advanced_rules_toggle">Calculation &amp; Engine Rules</string>
+    <string name="fw_recommended_badge">Starter Pick</string>
+    <string name="cc_detail_next_statement">Next statement</string>
+    <string name="cc_detail_monthly_emis">Active Monthly EMIs</string>
+    <string name="cc_detail_est_cycle_bill">Est. next cycle bill</string>
+    <string name="cc_detail_cycle_emi_note">Total Bill Due shows your billed statement (from SMS or Edit). Active EMIs are included in the current cycle estimate and post to Activity on each EMI due date.</string>
 </resources>

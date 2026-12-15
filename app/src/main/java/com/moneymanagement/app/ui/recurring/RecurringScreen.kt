@@ -86,7 +86,7 @@ import com.moneymanagement.app.ui.common.localizedTransactionType
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
-import com.moneymanagement.app.ui.pro.ProPausedBanner
+import com.moneymanagement.app.ui.pro.ProFeatureLockedScreen
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import kotlinx.coroutines.launch
@@ -174,25 +174,48 @@ fun RecurringScreen(
                     )
                 },
                 actions = {
-                    IconButton(onClick = soundClick { showAddReminderSheet = true }) {
-                        Icon(
-                            Icons.Filled.NotificationsActive,
-                            contentDescription = stringResource(R.string.payment_reminder_add_cta),
-                        )
+                    if (entitlement.hasProAccess) {
+                        IconButton(onClick = soundClick { showAddReminderSheet = true }) {
+                            Icon(
+                                Icons.Filled.NotificationsActive,
+                                contentDescription = stringResource(R.string.payment_reminder_add_cta),
+                            )
+                        }
                     }
                 },
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = soundClick { gateRecurringEdit { showAddDialog = true } },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.recurring_add_cta), fontWeight = FontWeight.SemiBold) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
+            if (entitlement.hasProAccess) {
+                ExtendedFloatingActionButton(
+                    onClick = soundClick { gateRecurringEdit { showAddDialog = true } },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.recurring_add_cta), fontWeight = FontWeight.SemiBold) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
         },
     ) { innerPadding ->
+        if (!entitlement.hasProAccess) {
+            ProFeatureLockedScreen(
+                feature = ProFeatureHighlight.RECURRING,
+                icon = Icons.Filled.Autorenew,
+                bullets = listOf(
+                    stringResource(R.string.recurring_locked_b1),
+                    stringResource(R.string.recurring_locked_b2),
+                    stringResource(R.string.recurring_locked_b3),
+                ),
+                savedDataNote = if (items.isNotEmpty() || reminders.isNotEmpty()) {
+                    stringResource(R.string.recurring_locked_saved_note, items.size, reminders.size)
+                } else {
+                    null
+                },
+                onUnlockClick = { launchPaywall(ProFeatureHighlight.RECURRING) },
+                modifier = Modifier.padding(innerPadding),
+            )
+            return@Scaffold
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -207,13 +230,6 @@ fun RecurringScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (!entitlement.hasProAccess) {
-                        ProPausedBanner(
-                            title = stringResource(R.string.recurring_free_banner_title),
-                            subtitle = stringResource(R.string.recurring_free_banner_sub),
-                            onUnlockClick = { launchPaywall(ProFeatureHighlight.RECURRING) },
-                        )
-                    }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         EmptyState(
                             icon = Icons.Filled.Autorenew,
@@ -232,15 +248,6 @@ fun RecurringScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (!entitlement.hasProAccess) {
-                        item(key = "pro-paused-banner") {
-                            ProPausedBanner(
-                                title = stringResource(R.string.recurring_paused_banner_title),
-                                subtitle = stringResource(R.string.recurring_paused_banner_sub),
-                                onUnlockClick = { launchPaywall(ProFeatureHighlight.RECURRING) },
-                            )
-                        }
-                    }
                     if (reminders.isNotEmpty() || items.any { it.creditCardId != null || it.isEmi }) {
                         item(key = "recurring-filters") {
                             FlowRow(
@@ -312,7 +319,7 @@ fun RecurringScreen(
                                 },
                                 onEdit = { editingReminder = reminder },
                                 onDelete = { deletingReminder = reminder },
-                                modifier = Modifier.animateItemPlacement(),
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
@@ -360,7 +367,7 @@ fun RecurringScreen(
                                 onEdit = { gateRecurringEdit { editingItem = item } },
                                 onDelete = { deletingItem = item },
                                 onViewCard = if (card != null && onNavigateToCards != null) onNavigateToCards else null,
-                                modifier = Modifier.animateItemPlacement(),
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }

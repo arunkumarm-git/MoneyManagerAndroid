@@ -588,6 +588,9 @@ interface PaymentReminderDao {
     @Query("SELECT * FROM payment_reminders WHERE isActive = 1 ORDER BY nextDueDate ASC")
     suspend fun getActive(): List<PaymentReminder>
 
+    @Query("SELECT COUNT(*) FROM payment_reminders WHERE isActive = 1")
+    suspend fun countActive(): Int
+
     @Query("SELECT * FROM payment_reminders ORDER BY id ASC")
     suspend fun getAll(): List<PaymentReminder>
 

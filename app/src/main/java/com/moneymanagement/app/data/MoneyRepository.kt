@@ -19,6 +19,9 @@ data class ProUsageSummary(
     val activeRecurringCount: Int = 0,
     val creditCardsCount: Int = 0,
     val transactionCount: Int = 0,
+    val activeReminderCount: Int = 0,
+    val debtsCount: Int = 0,
+    val emergencyLocationsCount: Int = 0,
 )
 
 fun nowIso(): String = LocalDateTime.now().withNano(0).toString()
@@ -753,6 +756,9 @@ class MoneyRepository(private val db: AppDatabase) {
         activeRecurringCount = recurringDao.countActive(),
         creditCardsCount = creditCardDao.count(),
         transactionCount = transactionDao.count(),
+        activeReminderCount = paymentReminderDao.countActive(),
+        debtsCount = debtDao.count(),
+        emergencyLocationsCount = emergencyFundDao.count(),
     )
 
     suspend fun getPendingCreditCardBills(): List<CreditCard> = creditCardDao.getPendingBills()

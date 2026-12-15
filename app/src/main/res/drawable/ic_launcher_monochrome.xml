@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Peeking Note -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M37.43,39.30 Q36.03,39.30 35.71,37.94 L35.51,37.14 Q35.00,35.00 37.14,34.49 L63.98,28.04 Q68.06,27.06 69.04,31.15 L70.67,37.94 Q71.00,39.30 69.60,39.30 Z" />
+
+    <!-- Wallet Body -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M36.5,43 L71.5,43 C75.642,43 79,46.358 79,50.5 L79,51.5 C79,52.328 78.328,53 77.5,53 L66.5,53 C62.634,53 59.5,56.134 59.5,60 C59.5,63.866 62.634,67 66.5,67 L77.5,67 C78.328,67 79,67.672 79,68.5 L79,69.5 C79,73.642 75.642,77 71.5,77 L36.5,77 C32.358,77 29,73.642 29,69.5 L29,50.5 C29,46.358 32.358,43 36.5,43 Z" />
+
+    <!-- Clasp Dot -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M66.8,55.9 A4.1,4.1 0 1,0 66.8,64.1 A4.1,4.1 0 1,0 66.8,55.9 Z" />
+
+</vector>

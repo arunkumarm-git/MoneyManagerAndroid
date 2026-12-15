@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.moneymanagement.app.MoneyManagerApplication
+import com.moneymanagement.app.billing.EntitlementManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +21,8 @@ class PaymentReminderActionReceiver : BroadcastReceiver() {
         }
 
         val app = context.applicationContext as? MoneyManagerApplication ?: return
+        EntitlementManager.init(context)
+        if (!EntitlementManager.hasProAccess) return
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {

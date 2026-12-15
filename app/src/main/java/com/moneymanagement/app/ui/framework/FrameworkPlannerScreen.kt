@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
@@ -107,7 +108,11 @@ import com.moneymanagement.app.ui.common.InfoHelpDialog
 import com.moneymanagement.app.ui.common.InfoHelpIconButton
 import com.moneymanagement.app.ui.common.SectionHeader
 import com.moneymanagement.app.R
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
+import com.moneymanagement.app.ui.pro.ProFeatureLockedScreen
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.formatMoneyWithSymbol
 import com.moneymanagement.app.ui.common.labelRes
@@ -152,6 +157,8 @@ fun FrameworkPlannerScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
     val currencySymbol by AppSettings.currencySymbol.collectAsStateWithLifecycle()
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
+    val launchPaywall = LocalPaywallLauncher.current
 
     ReportDrawnWhen { state.frameworks.isNotEmpty() || state.activeSnapshot != null }
 
@@ -159,6 +166,8 @@ fun FrameworkPlannerScreen(
         state = state,
         privacyMode = privacyMode,
         currencySymbol = currencySymbol,
+        isProUnlocked = entitlement.hasProAccess,
+        onUnlockClick = { launchPaywall(ProFeatureHighlight.FRAMEWORK) },
         onBack = onBack,
         onChangeMonth = viewModel::changeMonth,
         onSelectFramework = viewModel::selectFramework,
@@ -180,6 +189,8 @@ private fun FrameworkPlannerContent(
     state: FrameworkPlannerUiState,
     privacyMode: Boolean,
     currencySymbol: String,
+    isProUnlocked: Boolean,
+    onUnlockClick: () -> Unit,
     onBack: () -> Unit,
     onChangeMonth: (Int) -> Unit,
     onSelectFramework: (String) -> Unit,
@@ -223,13 +234,38 @@ private fun FrameworkPlannerContent(
                         contentDescription = stringResource(R.string.help_framework_cd),
                         onClick = { showHelpDialog = true },
                     )
-                    IconButton(onClick = soundClick { showSettingsSheet = true }) {
-                        Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.fw_income_settings_cd))
+                    if (isProUnlocked) {
+                        IconButton(onClick = soundClick { showSettingsSheet = true }) {
+                            Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.fw_income_settings_cd))
+                        }
                     }
                 },
             )
         },
     ) { innerPadding ->
+        if (!isProUnlocked) {
+            ProFeatureLockedScreen(
+                feature = ProFeatureHighlight.FRAMEWORK,
+                icon = Icons.Filled.PieChart,
+                bullets = listOf(
+                    stringResource(R.string.fw_locked_b1),
+                    stringResource(R.string.fw_locked_b2),
+                    stringResource(R.string.fw_locked_b3),
+                ),
+                savedDataNote = stringResource(R.string.fw_locked_saved_note),
+                onUnlockClick = onUnlockClick,
+                modifier = Modifier.padding(innerPadding),
+            )
+            if (showHelpDialog) {
+                InfoHelpDialog(
+                    title = stringResource(R.string.tip_framework_title),
+                    message = stringResource(R.string.fw_desc_banner),
+                    secondaryNote = stringResource(R.string.tip_framework_body),
+                    onDismiss = { showHelpDialog = false },
+                )
+            }
+            return@Scaffold
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -309,7 +345,7 @@ private fun FrameworkPlannerContent(
                                 onDelete = if (!fw.isBuiltIn) {
                                     { deletingCustomFramework = fw }
                                 } else null,
-                                modifier = Modifier.animateItemPlacement(),
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
@@ -358,7 +394,7 @@ private fun FrameworkPlannerContent(
                             currencySymbol = currencySymbol,
                             privacyMode = privacyMode,
                             onCategoryClick = { cat -> reassigningCategory = cat },
-                            modifier = Modifier.animateItemPlacement(),
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -780,14 +816,35 @@ private fun FrameworkOptionCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = localizedFrameworkName(framework),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
                     modifier = Modifier.weight(1f),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = localizedFrameworkName(framework),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (framework.id == FrameworkEngine.FRAMEWORK_VEDIC_ID) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.fw_recommended_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
                 if (isSelected) {
                     Icon(
                         Icons.Filled.CheckCircle,
@@ -1131,6 +1188,7 @@ private fun SafeToSpendSettingsSheet(
     var incomeText by remember {
         mutableStateOf(if (currentOverride > 0.0) currentOverride.toLong().toString() else "")
     }
+    var showAdvancedRules by remember { mutableStateOf(false) }
 
     EditSheet(onDismiss = onDismiss, title = stringResource(R.string.fw_settings_sheet_title)) { dismiss ->
         Text(
@@ -1146,40 +1204,70 @@ private fun SafeToSpendSettingsSheet(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Row(
+        Surface(
+            onClick = soundClick { showAdvancedRules = !showAdvancedRules },
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.fw_cap_liquidity_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.fw_cap_liquidity_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.fw_advanced_rules_toggle),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Icon(
+                    imageVector = if (showAdvancedRules) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Switch(checked = capByLiquidity, onCheckedChange = onToggleCapByLiquidity)
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.fw_reserve_bills_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.fw_reserve_bills_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked = includeUpcomingBills, onCheckedChange = onToggleIncludeBills)
-        }
+        AnimatedVisibility(visible = showAdvancedRules) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.fw_cap_liquidity_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.fw_cap_liquidity_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = capByLiquidity, onCheckedChange = onToggleCapByLiquidity)
+                }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.fw_count_wealth_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.fw_count_wealth_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.fw_reserve_bills_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.fw_reserve_bills_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = includeUpcomingBills, onCheckedChange = onToggleIncludeBills)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.fw_count_wealth_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.fw_count_wealth_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = countUnspentAsWealth, onCheckedChange = onToggleCountUnspent)
+                }
             }
-            Switch(checked = countUnspentAsWealth, onCheckedChange = onToggleCountUnspent)
         }
 
         Row(

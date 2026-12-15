@@ -2,6 +2,7 @@ package com.moneymanagement.app.ui.transactions
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,13 +11,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -25,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
@@ -48,8 +56,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneymanagement.app.R
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Account
 import com.moneymanagement.app.data.Calculations
 import com.moneymanagement.app.data.Category
@@ -63,6 +73,8 @@ import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.settings.FormDraftStore
 import com.moneymanagement.app.settings.TransactionFormDraft
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.cards.CardEmiPlanSection
 import com.moneymanagement.app.ui.cards.CardPaymentMode
 import com.moneymanagement.app.ui.cards.CardRecurringMonthlySection
@@ -73,6 +85,7 @@ import com.moneymanagement.app.ui.cards.validateEmiFields
 import com.moneymanagement.app.ui.recurring.RecurringScheduleDraft
 import com.moneymanagement.app.ui.common.AmountField
 import com.moneymanagement.app.ui.common.AppDatePickerField
+import com.moneymanagement.app.ui.common.CategoryAvatar
 import com.moneymanagement.app.ui.common.DropdownField
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.FormDiscardDraftDialog
@@ -122,8 +135,12 @@ fun TransactionDialog(
     recurringTransactions: List<RecurringTransaction> = emptyList(),
     initialCardPaymentMode: CardPaymentMode = CardPaymentMode.SINGLE,
     onSaveRecurring: ((RecurringScheduleDraft) -> Unit)? = null,
+    recentCategoryIds: List<Long> = emptyList(),
 ) {
     val context = LocalContext.current
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
+    val launchPaywall = LocalPaywallLauncher.current
+    val canUseProCards = entitlement.hasProAccess || initial != null
     // SmsInbox passes temporary rows with id == 0L; skip draft store for those one-off SMS approvals
     val draftKey = remember(initial?.txn?.id, initialType, initialCreditCardId) {
         when {
@@ -191,11 +208,10 @@ fun TransactionDialog(
             restoredDraft?.categoryId?.takeIf { id -> categories.any { it.id == id } } ?: baseCategoryId
         )
     }
-    var paySource by remember(draftKey) {
-        mutableStateOf(
-            restoredDraft?.paySource?.takeIf { it == "account" || (it == "card" && creditCards.isNotEmpty()) }
-                ?: basePaySource
-        )
+    var paySource by remember(draftKey, canUseProCards) {
+        val candidate = restoredDraft?.paySource?.takeIf { it == "account" || (it == "card" && creditCards.isNotEmpty()) }
+            ?: basePaySource
+        mutableStateOf(if (canUseProCards) candidate else "account")
     }
     var creditCardId by remember(draftKey) {
         mutableStateOf(
@@ -203,9 +219,9 @@ fun TransactionDialog(
         )
     }
 
-    var cardPaymentMode by remember(draftKey, initial?.txn?.id, initialCardPaymentMode) {
+    var cardPaymentMode by remember(draftKey, initial?.txn?.id, initialCardPaymentMode, entitlement.hasProAccess) {
         mutableStateOf(
-            if (initial == null && onSaveRecurring != null) initialCardPaymentMode else CardPaymentMode.SINGLE
+            if (initial == null && onSaveRecurring != null && entitlement.hasProAccess) initialCardPaymentMode else CardPaymentMode.SINGLE
         )
     }
     var emiTitle by remember(draftKey) { mutableStateOf("") }
@@ -273,6 +289,7 @@ fun TransactionDialog(
 
     var errorText by remember { mutableStateOf<String?>(null) }
     var showOverLimitConfirmDialog by remember { mutableStateOf(false) }
+    var showCategoryPickerDialog by remember { mutableStateOf(false) }
 
     val amountFocusRequester = remember { FocusRequester() }
     LaunchedEffect(initial == null) {
@@ -291,8 +308,8 @@ fun TransactionDialog(
             }
         }
     }
-    val isCardExpenseFlow = type == "expense" && paySource == "card" && creditCards.isNotEmpty()
-    val effectiveCardMode = if (initial == null && isCardExpenseFlow && onSaveRecurring != null) {
+    val isCardExpenseFlow = type == "expense" && paySource == "card" && creditCards.isNotEmpty() && canUseProCards
+    val effectiveCardMode = if (initial == null && isCardExpenseFlow && onSaveRecurring != null && entitlement.hasProAccess) {
         cardPaymentMode
     } else {
         CardPaymentMode.SINGLE
@@ -406,8 +423,12 @@ fun TransactionDialog(
                 if (initial == null && paySource == "account" && AppSettings.lastTransactionPaySource.value == "card" && lastCard != null) {
                     SuggestionChip(
                         onClick = soundClick {
-                            paySource = "card"
-                            creditCardId = lastCard.id
+                            if (canUseProCards) {
+                                paySource = "card"
+                                creditCardId = lastCard.id
+                            } else {
+                                launchPaywall(ProFeatureHighlight.CREDIT_CARDS)
+                            }
                         },
                         label = { Text(stringResource(R.string.txn_cc_use_last_chip, lastCard.cardName)) },
                     )
@@ -417,13 +438,21 @@ fun TransactionDialog(
                 options = listOf("account", "card"),
                 selected = paySource,
                 onSelect = {
-                    paySource = it
-                    errorText = null
-                    showEmiErrors = false
+                    if (it == "card" && !canUseProCards) {
+                        launchPaywall(ProFeatureHighlight.CREDIT_CARDS)
+                    } else {
+                        paySource = it
+                        errorText = null
+                        showEmiErrors = false
+                    }
                 },
                 labels = mapOf(
                     "account" to stringResource(R.string.txn_pay_source_account),
-                    "card" to stringResource(R.string.common_credit_card),
+                    "card" to if (canUseProCards) {
+                        stringResource(R.string.common_credit_card)
+                    } else {
+                        "${stringResource(R.string.common_credit_card)} · ${stringResource(R.string.pro_badge_short)}"
+                    },
                 ),
             )
         }
@@ -443,6 +472,10 @@ fun TransactionDialog(
                 selected = effectiveCardMode.name,
                 onSelect = { chosen ->
                     val nextMode = CardPaymentMode.valueOf(chosen)
+                    if (nextMode != CardPaymentMode.SINGLE && !entitlement.hasProAccess) {
+                        launchPaywall(ProFeatureHighlight.RECURRING)
+                        return@TypeSegmentedControl
+                    }
                     if (nextMode == CardPaymentMode.EMI) {
                         if (emiPrincipalText.isBlank() && amountText.isNotBlank()) {
                             emiPrincipalText = amountText
@@ -465,8 +498,12 @@ fun TransactionDialog(
                 },
                 labels = mapOf(
                     CardPaymentMode.SINGLE.name to stringResource(R.string.txn_cc_mode_single),
-                    CardPaymentMode.EMI.name to stringResource(R.string.txn_cc_mode_emi),
-                    CardPaymentMode.MONTHLY.name to stringResource(R.string.txn_cc_mode_monthly),
+                    CardPaymentMode.EMI.name to stringResource(
+                        if (entitlement.hasProAccess) R.string.txn_cc_mode_emi else R.string.txn_cc_mode_emi_pro
+                    ),
+                    CardPaymentMode.MONTHLY.name to stringResource(
+                        if (entitlement.hasProAccess) R.string.txn_cc_mode_monthly else R.string.txn_cc_mode_monthly_pro
+                    ),
                 ),
             )
             Text(
@@ -629,47 +666,84 @@ fun TransactionDialog(
             }
         }
 
-        // 1-tap category chips with pillar color dot (falls back to Dropdown when > 12 categories)
-        if (categoryOptions.size <= 12) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Two-tier smart category picker (Choice Overload: quick picks + searchable pillar-grouped sheet)
+        val quickCategories = remember(categoryOptions, recentCategoryIds, categoryId) {
+            if (categoryOptions.size <= 6) {
+                categoryOptions
+            } else {
+                val ordered = buildList {
+                    categoryOptions.find { it.id == categoryId }?.let { add(it) }
+                    recentCategoryIds.forEach { recId ->
+                        categoryOptions.find { it.id == recId }?.let { cat ->
+                            if (none { it.id == cat.id }) add(cat)
+                        }
+                    }
+                    categoryOptions.forEach { cat ->
+                        if (size < 6 && none { it.id == cat.id }) add(cat)
+                    }
+                }
+                ordered.take(6)
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    stringResource(R.string.txns_filter_category),
+                    stringResource(
+                        if (categoryOptions.size > 6) R.string.txn_category_quick_picks else R.string.txns_filter_category
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    categoryOptions.forEach { cat ->
-                        val bucketStatus = if (type == "expense") bucketByCategoryId[cat.id] else null
-                        FilterChip(
-                            selected = categoryId == cat.id,
-                            onClick = soundClick { categoryId = cat.id },
-                            leadingIcon = if (bucketStatus != null) {
-                                {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(parseHexColor(bucketStatus.bucket.colorHex, MaterialTheme.colorScheme.primary)),
-                                    )
-                                }
-                            } else null,
-                            label = { Text(localizedCategoryName(cat.name)) },
-                        )
+                if (categoryOptions.size > 6) {
+                    TextButton(
+                        onClick = soundClick { showCategoryPickerDialog = true },
+                    ) {
+                        Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.txn_category_more_btn, categoryOptions.size))
                     }
                 }
             }
-        } else {
-            val categoryLabels = categoryOptions.associate { it.id to localizedCategoryName(it.name) }
-            DropdownField(
-                label = stringResource(R.string.txns_filter_category),
-                options = categoryOptions,
-                selected = categoryOptions.find { it.id == categoryId },
-                labelOf = { categoryLabels[it.id] ?: it.name },
-                onSelect = { categoryId = it.id },
-                modifier = Modifier.fillMaxWidth(),
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                quickCategories.forEach { cat ->
+                    val bucketStatus = if (type == "expense") bucketByCategoryId[cat.id] else null
+                    FilterChip(
+                        selected = categoryId == cat.id,
+                        onClick = soundClick { categoryId = cat.id },
+                        leadingIcon = if (bucketStatus != null) {
+                            {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(parseHexColor(bucketStatus.bucket.colorHex, MaterialTheme.colorScheme.primary)),
+                                )
+                            }
+                        } else null,
+                        label = { Text(localizedCategoryName(cat.name)) },
+                    )
+                }
+            }
+        }
+
+        if (showCategoryPickerDialog) {
+            SearchableCategoryPickerDialog(
+                categories = categoryOptions,
+                selectedCategoryId = categoryId,
+                bucketByCategoryId = if (type == "expense") bucketByCategoryId else emptyMap(),
+                onSelect = { selected ->
+                    categoryId = selected.id
+                    showCategoryPickerDialog = false
+                },
+                onDismiss = { showCategoryPickerDialog = false },
             )
         }
 
@@ -972,7 +1046,7 @@ fun TransactionDialog(
             }
 
             val amount = amountText.toDoubleOrNull()
-            val usingCard = type == "expense" && paySource == "card" && creditCards.isNotEmpty()
+            val usingCard = type == "expense" && paySource == "card" && creditCards.isNotEmpty() && canUseProCards
             val accId = if (usingCard) null else accountId
             val ccId = if (usingCard) creditCardId else null
 
@@ -1079,3 +1153,151 @@ fun TransactionDialog(
 
 private fun categoryOptionFor(categories: List<Category>, type: String, categoryId: Long?): Category? =
     categories.firstOrNull { it.type == type && it.id == categoryId }
+
+@Composable
+private fun SearchableCategoryPickerDialog(
+    categories: List<Category>,
+    selectedCategoryId: Long?,
+    bucketByCategoryId: Map<Long, com.moneymanagement.app.data.BucketStatus>,
+    onSelect: (Category) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(categories, query, context) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            categories
+        } else {
+            categories.filter { cat ->
+                cat.name.contains(q, ignoreCase = true) ||
+                    com.moneymanagement.app.ui.common.DisplayNameMapper.categoryName(context, cat.name).contains(q, ignoreCase = true)
+            }
+        }
+    }
+    val grouped = remember(filtered, bucketByCategoryId) {
+        val withBuckets = filtered.groupBy { bucketByCategoryId[it.id]?.bucket }
+        withBuckets.entries
+            .sortedBy { it.key?.sortOrder ?: Int.MAX_VALUE }
+            .toList()
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.txn_category_picker_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.txn_category_search_hint)) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = soundClick { query = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.common_clear_search))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (filtered.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.txn_category_no_matches),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        grouped.forEach { (bucket, cats) ->
+                            item(key = "header-${bucket?.id ?: -1L}") {
+                                val headerTitle = bucket?.let { localizedBucketName(it) }
+                                    ?: stringResource(R.string.txn_category_other_group)
+                                Text(
+                                    text = headerTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = bucket?.let { parseHexColor(it.colorHex, MaterialTheme.colorScheme.primary) }
+                                        ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                                )
+                            }
+                            items(cats, key = { it.id }) { cat ->
+                                val isSelected = cat.id == selectedCategoryId
+                                val display = localizedCategoryName(cat.name)
+                                Surface(
+                                    onClick = soundClick { onSelect(cat) },
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainer
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        CategoryAvatar(
+                                            id = cat.id,
+                                            name = display,
+                                            canonicalName = cat.name,
+                                            size = 34.dp,
+                                        )
+                                        Text(
+                                            text = display,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = soundClick(onDismiss)) {
+                        Text(stringResource(R.string.action_close))
+                    }
+                }
+            }
+        }
+    }
+}

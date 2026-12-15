@@ -13,8 +13,10 @@ import com.moneymanagement.app.data.EmergencyFundAnalysis
 import com.moneymanagement.app.data.FrameworkBucket
 import com.moneymanagement.app.data.FrameworkMonthlySnapshot
 import com.moneymanagement.app.data.MoneyRepository
+import com.moneymanagement.app.data.MomentumSummary
 import com.moneymanagement.app.data.PaymentReminder
 import com.moneymanagement.app.data.RecurringTransaction
+import com.moneymanagement.app.data.StreakCalculator
 import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.notifications.NotificationHelper
 import com.moneymanagement.app.settings.AppSettings
@@ -87,6 +89,9 @@ fun buildBudgetWatchItems(
 data class DashboardUiState(
     val isLoading: Boolean = true,
     val totalBalance: Double = 0.0,
+    val grossBalance: Double = 0.0,
+    val creditCardDebt: Double = 0.0,
+    val subtractCreditCardBalance: Boolean = false,
     val monthIncome: Double = 0.0,
     val monthExpense: Double = 0.0,
     val monthNetSavings: Double = 0.0,
@@ -104,6 +109,8 @@ data class DashboardUiState(
     val recurringTransactions: List<RecurringTransaction> = emptyList(),
     val upcomingPaymentReminders: List<PaymentReminder> = emptyList(),
     val wrappedPromptYearMonth: Pair<Int, Int>? = null,
+    val momentumSummary: MomentumSummary = StreakCalculator.computeMomentum(emptyList(), emptySet()),
+    val recentCategoryIds: List<Long> = emptyList(),
 )
 
 class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() {
@@ -121,6 +128,8 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         repository.recurringTransactions,
         repository.paymentReminders,
         AppSettings.lastDismissedWrappedMonth,
+        AppSettings.subtractCreditCardOnDashboard,
+        AppSettings.noSpendCheckInDates,
     ) { args: Array<Any?> ->
         @Suppress("UNCHECKED_CAST")
         val accounts = args[0] as List<Account>
@@ -142,6 +151,9 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         @Suppress("UNCHECKED_CAST")
         val allReminders = args[11] as List<PaymentReminder>
         val dismissedWrappedMonth = args[12] as String?
+        val subtractCc = args[13] as Boolean
+        @Suppress("UNCHECKED_CAST")
+        val noSpendCheckIns = args[14] as Set<String>
 
         val today = LocalDate.now()
         val weekAhead = today.plusDays(7).toString()
@@ -163,7 +175,9 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
         } else {
             null
         }
-        val total = Calculations.totalBalance(accounts, txns)
+        val gross = Calculations.totalBalance(accounts, txns)
+        val ccDebt = cards.sumOf { it.currentBalance.coerceAtLeast(0.0) }
+        val total = if (subtractCc) gross - ccDebt else gross
         val (income, expense) = Calculations.monthSummary(txns, today.year, today.monthValue)
         val netSavings = income - expense
         val budgetStatus = Calculations.budgetStatus(categories, txns, today.year, today.monthValue)
@@ -176,10 +190,25 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
             customTarget = customTarget,
             expenseOverride = expenseOverride,
         )
+        val momentum = StreakCalculator.computeMomentum(
+            transactions = txns,
+            noSpendCheckInDates = noSpendCheckIns,
+            today = today,
+        )
+        val recentCategoryIds = txns
+            .asSequence()
+            .filter { it.txn.type != "transfer" && it.txn.categoryId != null }
+            .mapNotNull { it.txn.categoryId }
+            .distinct()
+            .take(6)
+            .toList()
 
         DashboardUiState(
             isLoading = false,
             totalBalance = total,
+            grossBalance = gross,
+            creditCardDebt = ccDebt,
+            subtractCreditCardBalance = subtractCc,
             monthIncome = income,
             monthExpense = expense,
             monthNetSavings = netSavings,
@@ -197,6 +226,8 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
             recurringTransactions = recurringTransactions,
             upcomingPaymentReminders = upcomingPaymentReminders,
             wrappedPromptYearMonth = wrappedPrompt,
+            momentumSummary = momentum,
+            recentCategoryIds = recentCategoryIds,
         )
     }
         .flowOn(Dispatchers.Default)
@@ -294,5 +325,13 @@ class DashboardViewModel(private val repository: MoneyRepository) : ViewModel() 
 
     fun dismissWrappedPrompt(year: Int, month: Int) {
         AppSettings.dismissWrappedForMonth("%04d-%02d".format(year, month))
+    }
+
+    fun checkInNoSpendToday() {
+        AppSettings.recordNoSpendCheckIn()
+    }
+
+    fun undoNoSpendCheckInToday() {
+        AppSettings.removeNoSpendCheckIn()
     }
 }

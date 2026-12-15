@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,9 +44,12 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +69,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -76,16 +82,22 @@ import com.moneymanagement.app.R
 import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.SavingsGoal
+import com.moneymanagement.app.data.StreakCalculator
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.common.AppDatePickerField
+import com.moneymanagement.app.ui.common.CelebrationPayload
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.EmptyState
+import com.moneymanagement.app.ui.common.GoalTargetIllustration
 import com.moneymanagement.app.ui.common.InfoHelpDialog
 import com.moneymanagement.app.ui.common.InfoHelpIconButton
+import com.moneymanagement.app.ui.common.MilestoneCelebrationSheet
+import com.moneymanagement.app.ui.common.PeakConfirmationBanner
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.localizedTransactionItemDate
 import com.moneymanagement.app.ui.common.soundClick
+import kotlin.math.ceil
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.ProPausedBanner
@@ -133,12 +145,15 @@ fun SavingsGoalsScreen(
     val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val launchPaywall = LocalPaywallLauncher.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var deletingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var depositingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var showGoalsHelpDialog by remember { mutableStateOf(false) }
+    var celebrationPayload by remember { mutableStateOf<CelebrationPayload?>(null) }
+    var peakBanner by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
     val onAddGoalClick: () -> Unit = {
         if (entitlement.hasProAccess || goals.size < 1) {
@@ -212,6 +227,7 @@ fun SavingsGoalsScreen(
                             subtitle = stringResource(R.string.goals_empty_sub),
                             actionLabel = stringResource(R.string.goals_create_first_cta),
                             onAction = onAddGoalClick,
+                            illustration = { GoalTargetIllustration() },
                             modifier = Modifier.padding(16.dp),
                         )
                     }
@@ -223,12 +239,21 @@ fun SavingsGoalsScreen(
                             onDepositClick = { depositingGoal = goal },
                             onEdit = { editingGoal = goal },
                             onDelete = { deletingGoal = goal },
-                            modifier = Modifier.animateItemPlacement(),
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
                 item(key = "fab_spacer") { Spacer(modifier = Modifier.height(72.dp)) }
             }
+            PeakConfirmationBanner(
+                visible = peakBanner != null,
+                title = peakBanner?.first.orEmpty(),
+                detail = peakBanner?.second,
+                onDismiss = { peakBanner = null },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
     }
 
@@ -269,8 +294,43 @@ fun SavingsGoalsScreen(
                 onDismiss = dismiss,
                 onConfirm = { amount ->
                     scope.launch {
+                        val pre = StreakCalculator.computeGoalMilestones(goal.currentAmount, goal.targetAmount)
+                        val post = StreakCalculator.computeGoalMilestones(goal.currentAmount + amount, goal.targetAmount)
                         repository.depositToSavingsGoal(goal.id, amount)
                         dismiss()
+                        when {
+                            !pre.isComplete && post.isComplete -> {
+                                celebrationPayload = CelebrationPayload(
+                                    title = context.getString(R.string.goals_celebration_title, goal.name),
+                                    subtitle = context.getString(R.string.goals_celebration_sub),
+                                    metricLabel = context.getString(
+                                        R.string.goals_celebration_metric,
+                                        currencySymbol,
+                                        formatMoney(goal.targetAmount, 0),
+                                    ),
+                                    primaryCtaLabel = context.getString(R.string.action_done),
+                                )
+                            }
+                            (post.percentage / 25) > (pre.percentage / 25) && post.percentage < 100 -> {
+                                val milestone = (post.percentage / 25) * 25
+                                peakBanner = context.getString(R.string.goals_milestone_toast_title, milestone) to
+                                    context.getString(
+                                        R.string.goals_deposit_banner_sub,
+                                        post.percentage,
+                                        currencySymbol,
+                                        formatMoney(post.amountToFinish, 0),
+                                    )
+                            }
+                            else -> {
+                                peakBanner = context.getString(R.string.goals_deposit_banner_title, goal.name) to
+                                    context.getString(
+                                        R.string.goals_deposit_banner_sub,
+                                        post.percentage,
+                                        currencySymbol,
+                                        formatMoney(post.amountToFinish, 0),
+                                    )
+                            }
+                        }
                     }
                 },
             )
@@ -299,6 +359,13 @@ fun SavingsGoalsScreen(
             onDismiss = { showGoalsHelpDialog = false },
         )
     }
+
+    celebrationPayload?.let { payload ->
+        MilestoneCelebrationSheet(
+            payload = payload,
+            onDismiss = { celebrationPayload = null },
+        )
+    }
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -316,8 +383,11 @@ private fun SavingsGoalCard(
 ) {
     val rawProgress = (if (goal.targetAmount > 0) goal.currentAmount / goal.targetAmount else 0.0)
         .coerceIn(0.0, 1.0)
-    val percentage = (rawProgress * 100).toInt()
-    val isComplete = rawProgress >= 1.0
+    val milestone = remember(goal.currentAmount, goal.targetAmount) {
+        StreakCalculator.computeGoalMilestones(goal.currentAmount, goal.targetAmount)
+    }
+    val percentage = milestone.percentage
+    val isComplete = milestone.isComplete
 
     var showMenu by remember { mutableStateOf(false) }
 
@@ -438,6 +508,65 @@ private fun SavingsGoalCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (isComplete) IncomeGreen else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Goal Gradient milestone checkpoint bar & proximity nudge
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(25, 50, 75, 100).forEach { step ->
+                        val prevStep = step - 25
+                        val segFill = ((percentage - prevStep) / 25f).coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(arcColor.copy(alpha = 0.14f)),
+                        ) {
+                            if (segFill > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(segFill)
+                                        .height(6.dp)
+                                        .clip(CircleShape)
+                                        .background(arcColor),
+                                )
+                            }
+                        }
+                    }
+                }
+                val nudgeText = when {
+                    milestone.isComplete -> stringResource(R.string.goals_milestone_completed_banner)
+                    milestone.isNearFinish -> stringResource(
+                        R.string.goals_milestone_almost_there,
+                        currencySymbol,
+                        formatMoney(milestone.amountToFinish, 0),
+                    )
+                    milestone.nextMilestonePct != null -> stringResource(
+                        R.string.goals_milestone_next_step,
+                        currencySymbol,
+                        formatMoney(milestone.amountToNextMilestone, 0),
+                        milestone.nextMilestonePct,
+                    )
+                    else -> ""
+                }
+                if (nudgeText.isNotEmpty()) {
+                    Text(
+                        text = nudgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (milestone.isNearFinish || milestone.isComplete) FontWeight.Bold else FontWeight.Medium,
+                        color = when {
+                            milestone.isComplete -> IncomeGreen
+                            milestone.isNearFinish -> SavingsGold
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
             }
@@ -627,6 +756,7 @@ private fun GoalSheetContent(
 // Deposit Sheet Content
 // ──────────────────────────────────────────────────────────────
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DepositSheetContent(
     goal: SavingsGoal,
@@ -635,12 +765,42 @@ private fun DepositSheetContent(
     onConfirm: (Double) -> Unit,
 ) {
     var amountText by remember { mutableStateOf("") }
+    val milestone = remember(goal.currentAmount, goal.targetAmount) {
+        StreakCalculator.computeGoalMilestones(goal.currentAmount, goal.targetAmount)
+    }
 
     Text(
         stringResource(R.string.goals_deposit_prompt, goal.name),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        listOf(500, 1000).forEach { preset ->
+            SuggestionChip(
+                onClick = soundClick { amountText = preset.toString() },
+                label = { Text("+$currencySymbol$preset") },
+            )
+        }
+        val nextPct = milestone.nextMilestonePct
+        if (nextPct != null && nextPct < 100 && milestone.amountToNextMilestone > 0.0) {
+            val roundedNext = ceil(milestone.amountToNextMilestone).toLong()
+            SuggestionChip(
+                onClick = soundClick { amountText = roundedNext.toString() },
+                label = { Text(stringResource(R.string.goals_quick_next_milestone, nextPct)) },
+            )
+        }
+        if (milestone.amountToFinish > 0.0) {
+            val roundedFinish = ceil(milestone.amountToFinish).toLong()
+            SuggestionChip(
+                onClick = soundClick { amountText = roundedFinish.toString() },
+                label = { Text(stringResource(R.string.goals_quick_finish_goal)) },
+            )
+        }
+    }
     OutlinedTextField(
         value = amountText,
         onValueChange = { amountText = it },

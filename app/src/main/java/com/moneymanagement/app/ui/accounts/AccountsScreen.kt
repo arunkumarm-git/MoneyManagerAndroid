@@ -188,7 +188,7 @@ fun AccountsScreen(
                             balance = balance,
                             onEdit = { editingAccount = acc },
                             onDelete = { deletingAccount = acc },
-                            modifier = Modifier.animateItemPlacement(),
+                            modifier = Modifier.animateItem(),
                         )
                     }
                     item { Spacer(modifier = Modifier.height(72.dp)) }

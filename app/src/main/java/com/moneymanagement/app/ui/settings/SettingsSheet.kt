@@ -10,8 +10,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
@@ -54,6 +58,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Sms
@@ -71,14 +76,18 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,6 +96,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -112,24 +122,39 @@ import com.moneymanagement.app.settings.AppLinks
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.settings.ExitBehavior
 import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.ui.common.CelebrationPayload
 import com.moneymanagement.app.ui.common.ClickSound
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.FeedbackSurveyDialog
+import com.moneymanagement.app.ui.common.MilestoneCelebrationSheet
+import com.moneymanagement.app.ui.common.ProgressStage
 import com.moneymanagement.app.ui.common.ShareAppDialog
+import com.moneymanagement.app.ui.common.StageStatus
+import com.moneymanagement.app.ui.common.StagedProgressDialog
 import com.moneymanagement.app.ui.common.WhatsNewDialog
 import com.moneymanagement.app.ui.common.findActivity
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProChipBadge
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.buildPlanPriceSummary
 import com.moneymanagement.app.ui.theme.AmberWarning
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import com.moneymanagement.app.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private enum class SettingsCategoryFilter(val labelRes: Int) {
+    ALL(R.string.settings_tab_all),
+    GENERAL(R.string.settings_tab_general),
+    AUTOMATION(R.string.settings_tab_automation),
+    DATA_SECURITY(R.string.settings_tab_data),
+    ABOUT(R.string.settings_tab_about),
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -152,6 +177,7 @@ fun SettingsSheet(
     val appLanguage by AppSettings.appLanguage.collectAsStateWithLifecycle()
     val biometricEnabled by AppSettings.biometricLockEnabled.collectAsStateWithLifecycle()
     val privacyMode by AppSettings.privacyModeEnabled.collectAsStateWithLifecycle()
+    val subtractCreditCard by AppSettings.subtractCreditCardOnDashboard.collectAsStateWithLifecycle()
     val exitBehavior by AppSettings.exitBehavior.collectAsStateWithLifecycle()
     val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
     val annualOffer by EntitlementManager.annualOffer.collectAsStateWithLifecycle()
@@ -172,6 +198,11 @@ fun SettingsSheet(
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showPrivacySheet by remember { mutableStateOf(false) }
     var showWhatsNewDialog by remember { mutableStateOf(false) }
+    var settingsSearchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf(SettingsCategoryFilter.ALL) }
+    var restoreStageIndex by remember { mutableIntStateOf(-1) }
+    var celebrationPayload by remember { mutableStateOf<CelebrationPayload?>(null) }
+    val reduceMotion = LocalReducedMotion.current
 
 
     // Export CSV Launcher
@@ -295,11 +326,13 @@ fun SettingsSheet(
         Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 
             // --- Aura Pro & Trial Status Card ---
-            ElevatedCard(
+            val proCardBg = MaterialTheme.colorScheme.primaryContainer
+                .copy(alpha = 0.55f)
+                .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
+            Surface(
                 shape = MaterialTheme.shapes.medium,
-                colors = androidx.compose.material3.CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                ),
+                color = proCardBg,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -410,6 +443,124 @@ fun SettingsSheet(
             }
 
             // --- Section: Preferences ---
+            // Choice Overload: quick search & category filter tabs for 18+ settings
+            OutlinedTextField(
+                value = settingsSearchQuery,
+                onValueChange = { settingsSearchQuery = it },
+                placeholder = { Text(stringResource(R.string.settings_search_hint)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (settingsSearchQuery.isNotEmpty()) {
+                        IconButton(onClick = soundClick { settingsSearchQuery = "" }) {
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.common_clear_search))
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SettingsCategoryFilter.entries.forEach { tab ->
+                    FilterChip(
+                        selected = selectedCategory == tab,
+                        onClick = soundClick { selectedCategory = tab },
+                        label = { Text(stringResource(tab.labelRes)) },
+                    )
+                }
+            }
+
+            val q = settingsSearchQuery.trim().lowercase()
+            val matchesQuery: (List<String>) -> Boolean = { keywords ->
+                q.isEmpty() || keywords.any { it.lowercase().contains(q) }
+            }
+            val showPreferencesSection = (selectedCategory == SettingsCategoryFilter.ALL || selectedCategory == SettingsCategoryFilter.GENERAL) &&
+                matchesQuery(
+                    listOf(
+                        "sound", "click", "currency", "symbol", "language", "theme", "dark", "light", "exit", "back",
+                        stringResource(R.string.settings_section_preferences),
+                        stringResource(R.string.settings_sound_title),
+                        stringResource(R.string.settings_currency_symbol),
+                        stringResource(R.string.settings_app_language),
+                        stringResource(R.string.settings_theme_mode),
+                        stringResource(R.string.settings_exit_behavior_title),
+                    )
+                )
+            val showSecuritySection = (selectedCategory == SettingsCategoryFilter.ALL || selectedCategory == SettingsCategoryFilter.DATA_SECURITY) &&
+                matchesQuery(
+                    listOf(
+                        "biometric", "fingerprint", "lock", "privacy", "mask", "credit card", "debt", "offline", "security",
+                        stringResource(R.string.settings_section_security),
+                        stringResource(R.string.settings_biometric_title),
+                        stringResource(R.string.settings_privacy_title),
+                        stringResource(R.string.settings_subtract_cc_title),
+                        stringResource(R.string.settings_privacy_promise_title),
+                    )
+                )
+            val showAutomationSection = (selectedCategory == SettingsCategoryFilter.ALL || selectedCategory == SettingsCategoryFilter.AUTOMATION) &&
+                matchesQuery(
+                    listOf(
+                        "sms", "upi", "bank", "auto", "scan", "reminder", "payment", "credit", "card", "alert", "utilization", "threshold",
+                        stringResource(R.string.settings_sms_title),
+                        stringResource(R.string.settings_payment_reminders_title),
+                        stringResource(R.string.settings_cc_alerts_card_title),
+                    )
+                )
+            val showManageSection = (selectedCategory == SettingsCategoryFilter.ALL || selectedCategory == SettingsCategoryFilter.GENERAL) &&
+                matchesQuery(
+                    listOf(
+                        "manage", "account", "card", "category", "categories", "framework", "budget", "safe",
+                        stringResource(R.string.settings_section_manage),
+                        stringResource(R.string.settings_manage_accounts),
+                        stringResource(R.string.settings_manage_cards),
+                        stringResource(R.string.settings_manage_categories),
+                        stringResource(R.string.settings_manage_framework),
+                    )
+                )
+            val showBackupSection = (selectedCategory == SettingsCategoryFilter.ALL || selectedCategory == SettingsCategoryFilter.DATA_SECURITY) &&
+                matchesQuery(
+                    listOf(
+                        "backup", "restore", "json", "csv", "export", "import", "reset", "danger", "erase", "data",
+                        stringResource(R.string.settings_backup_card_title),
+                        stringResource(R.string.settings_danger_title),
+                    )
+                )
+            val showHelpSection = (selectedCategory == SettingsCategoryFilter.ALL || selectedCategory == SettingsCategoryFilter.ABOUT) &&
+                matchesQuery(
+                    listOf(
+                        "help", "tour", "tutorial", "walkthrough", "feedback", "community", "reddit",
+                        stringResource(R.string.settings_section_help),
+                        stringResource(R.string.settings_tour_title),
+                    )
+                )
+            val showAboutSection = (selectedCategory == SettingsCategoryFilter.ALL || selectedCategory == SettingsCategoryFilter.ABOUT) &&
+                matchesQuery(
+                    listOf(
+                        "about", "version", "share", "rate", "update", "what's new", "changelog",
+                        stringResource(R.string.settings_section_about),
+                        stringResource(R.string.settings_share_app_btn),
+                        stringResource(R.string.settings_whats_new_btn),
+                    )
+                )
+
+            if (q.isNotEmpty() && !showPreferencesSection && !showSecuritySection && !showAutomationSection &&
+                !showManageSection && !showBackupSection && !showHelpSection && !showAboutSection
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_search_empty, settingsSearchQuery),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+
+            if (showPreferencesSection) {
             Text(
                 stringResource(R.string.settings_section_preferences),
                 style = MaterialTheme.typography.titleSmall,
@@ -552,8 +703,10 @@ fun SettingsSheet(
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
 
             // --- Section: Security & Privacy ---
+            if (showSecuritySection) {
             Text(
                 stringResource(R.string.settings_section_security),
                 style = MaterialTheme.typography.titleSmall,
@@ -605,14 +758,36 @@ fun SettingsSheet(
                 )
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.CreditCard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp))
+                    Column {
+                        Text(stringResource(R.string.settings_subtract_cc_title), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.settings_subtract_cc_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Switch(
+                    checked = subtractCreditCard,
+                    onCheckedChange = { checked -> AppSettings.setSubtractCreditCardOnDashboard(checked) },
+                )
+            }
+
             // Offline Privacy & Data Security Guarantee Card
-            ElevatedCard(
+            val privacyCardBg = IncomeGreen
+                .copy(alpha = 0.12f)
+                .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
+            Surface(
                 onClick = soundClick { showPrivacySheet = true },
                 shape = MaterialTheme.shapes.medium,
-                colors = androidx.compose.material3.CardDefaults.elevatedCardColors(
-                    containerColor = IncomeGreen.copy(alpha = 0.12f),
-                ),
-                modifier = Modifier.fillMaxWidth(),
+                color = privacyCardBg,
+                border = BorderStroke(1.dp, IncomeGreen.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium),
             ) {
                 Row(
                     modifier = Modifier
@@ -649,8 +824,10 @@ fun SettingsSheet(
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
 
             // --- Section: SMS Auto-Tracking ---
+            if (showAutomationSection) {
             val smsTrackingEnabled by AppSettings.smsTrackingEnabled.collectAsStateWithLifecycle()
             val autoApproveSms by AppSettings.autoApproveSms.collectAsStateWithLifecycle()
             var scanDaysChoice by remember { mutableStateOf(30) }
@@ -729,8 +906,16 @@ fun SettingsSheet(
                 title = stringResource(R.string.settings_sms_title),
                 summary = smsSummary,
                 icon = Icons.Filled.Sms,
-                expanded = expandSmsSection,
-                onToggle = { expandSmsSection = !expandSmsSection },
+                expanded = expandSmsSection && entitlement.hasProAccess,
+                showProBadge = !entitlement.hasProAccess,
+                onToggle = {
+                    if (!entitlement.hasProAccess) {
+                        onDismiss()
+                        launchPaywall(ProFeatureHighlight.SMS_TRACKING)
+                    } else {
+                        expandSmsSection = !expandSmsSection
+                    }
+                },
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -794,7 +979,7 @@ fun SettingsSheet(
                     )
                 }
 
-                if (smsTrackingEnabled) {
+                if (smsTrackingEnabled && entitlement.hasProAccess) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -887,6 +1072,13 @@ fun SettingsSheet(
             // --- Section: Payment Reminders ---
             val paymentRemindersEnabled by AppSettings.paymentRemindersEnabled.collectAsStateWithLifecycle()
             Surface(
+                onClick = soundClick {
+                    if (!entitlement.hasProAccess) {
+                        onDismiss()
+                        launchPaywall(ProFeatureHighlight.RECURRING)
+                    }
+                },
+                enabled = !entitlement.hasProAccess,
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 tonalElevation = 1.dp,
@@ -907,21 +1099,42 @@ fun SettingsSheet(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.settings_payment_reminders_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                if (!entitlement.hasProAccess) {
+                                    ProChipBadge()
+                                }
+                            }
                             Text(
-                                stringResource(R.string.settings_payment_reminders_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                stringResource(R.string.settings_payment_reminders_subtitle),
+                                stringResource(
+                                    if (entitlement.hasProAccess) {
+                                        R.string.settings_payment_reminders_subtitle
+                                    } else {
+                                        R.string.settings_pro_feature_summary
+                                    }
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                     Switch(
-                        checked = paymentRemindersEnabled,
-                        onCheckedChange = { AppSettings.setPaymentRemindersEnabled(it) },
+                        checked = paymentRemindersEnabled && entitlement.hasProAccess,
+                        onCheckedChange = { checked ->
+                            if (checked && !entitlement.hasProAccess) {
+                                onDismiss()
+                                launchPaywall(ProFeatureHighlight.RECURRING)
+                            } else {
+                                AppSettings.setPaymentRemindersEnabled(checked)
+                            }
+                        },
                     )
                 }
             }
@@ -941,8 +1154,16 @@ fun SettingsSheet(
                 title = stringResource(R.string.settings_cc_alerts_card_title),
                 summary = ccSummary,
                 icon = Icons.Filled.CreditCard,
-                expanded = expandCardAlertsSection,
-                onToggle = { expandCardAlertsSection = !expandCardAlertsSection },
+                expanded = expandCardAlertsSection && entitlement.hasProAccess,
+                showProBadge = !entitlement.hasProAccess,
+                onToggle = {
+                    if (!entitlement.hasProAccess) {
+                        onDismiss()
+                        launchPaywall(ProFeatureHighlight.CREDIT_CARDS)
+                    } else {
+                        expandCardAlertsSection = !expandCardAlertsSection
+                    }
+                },
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -970,7 +1191,7 @@ fun SettingsSheet(
                     )
                 }
 
-                if (ccAlertsEnabled) {
+                if (ccAlertsEnabled && entitlement.hasProAccess) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 36.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1007,8 +1228,10 @@ fun SettingsSheet(
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
 
             // --- Section: Manage ---
+            if (showManageSection) {
             Text(
                 stringResource(R.string.settings_section_manage),
                 style = MaterialTheme.typography.titleSmall,
@@ -1047,6 +1270,10 @@ fun SettingsSheet(
                         modifier = Modifier.padding(end = 8.dp),
                     )
                     Text(stringResource(R.string.settings_manage_cards))
+                    if (!entitlement.hasProAccess) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        ProChipBadge()
+                    }
                 }
             }
 
@@ -1079,12 +1306,18 @@ fun SettingsSheet(
                         modifier = Modifier.padding(end = 8.dp),
                     )
                     Text(stringResource(R.string.settings_manage_framework))
+                    if (!entitlement.hasProAccess) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        ProChipBadge()
+                    }
                 }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
 
             // --- Section: Data Backup & Portability ---
+            if (showBackupSection) {
             SettingsExpandableCard(
                 title = stringResource(R.string.settings_backup_card_title),
                 summary = stringResource(R.string.settings_backup_card_summary),
@@ -1199,8 +1432,10 @@ fun SettingsSheet(
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
 
             // --- Section: Help & Tutorials ---
+            if (showHelpSection) {
             Text(
                 stringResource(R.string.settings_section_help),
                 style = MaterialTheme.typography.titleSmall,
@@ -1309,8 +1544,10 @@ fun SettingsSheet(
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
 
             // --- Section: App Info & Updates ---
+            if (showAboutSection) {
             Text(
                 stringResource(R.string.settings_section_about),
                 style = MaterialTheme.typography.titleSmall,
@@ -1412,6 +1649,30 @@ fun SettingsSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+            }
+    }
+
+    // Staged integrity verification dialog while restoring JSON backup (Labor Illusion)
+    if (restoreStageIndex >= 0) {
+        val stageLabels = listOf(
+            stringResource(R.string.settings_restore_stage1),
+            stringResource(R.string.settings_restore_stage2),
+            stringResource(R.string.settings_restore_stage3),
+        )
+        val stages = stageLabels.mapIndexed { idx, label ->
+            ProgressStage(
+                label = label,
+                status = when {
+                    idx < restoreStageIndex -> StageStatus.DONE
+                    idx == restoreStageIndex -> StageStatus.ACTIVE
+                    else -> StageStatus.PENDING
+                },
+            )
+        }
+        StagedProgressDialog(
+            title = stringResource(R.string.settings_restore_progress_title),
+            stages = stages,
+        )
     }
 
     // Confirmation dialog before restoring backup
@@ -1428,6 +1689,11 @@ fun SettingsSheet(
                         if (content != null) {
                             scope.launch {
                                 try {
+                                    restoreStageIndex = 0
+                                    if (!reduceMotion) delay(320L)
+                                    restoreStageIndex = 1
+                                    if (!reduceMotion) delay(320L)
+                                    restoreStageIndex = 2
                                     val hasSmsPermission = androidx.core.content.ContextCompat.checkSelfPermission(
                                         context, android.Manifest.permission.RECEIVE_SMS
                                     ) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
@@ -1435,8 +1701,15 @@ fun SettingsSheet(
                                             context, android.Manifest.permission.READ_SMS
                                         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                                     repository.restoreBackupJson(content, hasSmsPermission = hasSmsPermission)
-                                    Toast.makeText(context, context.getString(R.string.settings_db_restored), Toast.LENGTH_SHORT).show()
+                                    if (!reduceMotion) delay(240L)
+                                    restoreStageIndex = -1
+                                    celebrationPayload = CelebrationPayload(
+                                        title = context.getString(R.string.settings_restore_peak_title),
+                                        subtitle = context.getString(R.string.settings_restore_peak_sub),
+                                        primaryCtaLabel = context.getString(R.string.action_done),
+                                    )
                                 } catch (e: Exception) {
+                                    restoreStageIndex = -1
                                     Toast.makeText(context, context.getString(R.string.settings_restore_failed, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                                 }
                             }
@@ -1626,7 +1899,11 @@ fun SettingsSheet(
                         scope.launch {
                             try {
                                 val count = repository.importParsedTransactions(rowsToImport)
-                                Toast.makeText(context, context.getString(R.string.settings_csv_imported_toast, count), Toast.LENGTH_SHORT).show()
+                                celebrationPayload = CelebrationPayload(
+                                    title = context.getString(R.string.settings_csv_peak_title),
+                                    subtitle = context.getString(R.string.settings_csv_peak_sub, count),
+                                    primaryCtaLabel = context.getString(R.string.action_done),
+                                )
                             } catch (e: Exception) {
                                 Toast.makeText(context, context.getString(R.string.settings_csv_import_error, e.localizedMessage ?: ""), Toast.LENGTH_LONG).show()
                             }
@@ -1748,6 +2025,13 @@ fun SettingsSheet(
             onDismiss = { showWhatsNewDialog = false },
         )
     }
+
+    celebrationPayload?.let { payload ->
+        MilestoneCelebrationSheet(
+            payload = payload,
+            onDismiss = { celebrationPayload = null },
+        )
+    }
 }
 
 @Composable
@@ -1757,6 +2041,7 @@ private fun SettingsExpandableCard(
     icon: ImageVector,
     expanded: Boolean,
     onToggle: () -> Unit,
+    showProBadge: Boolean = false,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     content: @Composable ColumnScope.() -> Unit,
@@ -1787,16 +2072,25 @@ private fun SettingsExpandableCard(
                     modifier = Modifier.size(22.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (accentColor == MaterialTheme.colorScheme.error) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (accentColor == MaterialTheme.colorScheme.error) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (showProBadge) {
+                            ProChipBadge()
+                        }
+                    }
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.bodySmall,

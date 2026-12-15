@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -95,11 +96,13 @@ import com.moneymanagement.app.data.EmergencyFundAllocation
 import com.moneymanagement.app.data.EmergencyHealthStatus
 import com.moneymanagement.app.data.MoneyRepository
 import com.moneymanagement.app.data.StorageTypeBreakdown
+import com.moneymanagement.app.data.StreakCalculator
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.ui.common.DisplayNameMapper
+import com.moneymanagement.app.ui.common.LayeredEmptyIllustration
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
-import com.moneymanagement.app.ui.pro.ProPausedBanner
+import com.moneymanagement.app.ui.pro.ProFeatureLockedScreen
 import com.moneymanagement.app.ui.common.ConfirmDeleteDialog
 import com.moneymanagement.app.ui.common.DropdownField
 import com.moneymanagement.app.ui.common.UiText
@@ -200,8 +203,10 @@ fun EmergencyFundScreen(
                         contentDescription = stringResource(R.string.help_ef_rule_cd),
                         onClick = { showRuleHelpDialog = true },
                     )
-                    IconButton(onClick = soundClick { gateEmergencyEdit { showTargetConfigDialog = true } }) {
-                        Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.ef_configure_cd))
+                    if (entitlement.hasProAccess) {
+                        IconButton(onClick = soundClick { gateEmergencyEdit { showTargetConfigDialog = true } }) {
+                            Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.ef_configure_cd))
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -210,15 +215,37 @@ fun EmergencyFundScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = soundClick { gateEmergencyEdit { showAddDialog = true } },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.ef_add_location_cta)) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
+            if (entitlement.hasProAccess) {
+                ExtendedFloatingActionButton(
+                    onClick = soundClick { gateEmergencyEdit { showAddDialog = true } },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.ef_add_location_cta)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
         },
     ) { innerPadding ->
+        if (!entitlement.hasProAccess) {
+            ProFeatureLockedScreen(
+                feature = ProFeatureHighlight.EMERGENCY_FUND,
+                icon = Icons.Filled.Shield,
+                accentColor = EmergencyCyan,
+                bullets = listOf(
+                    stringResource(R.string.ef_locked_b1),
+                    stringResource(R.string.ef_locked_b2),
+                    stringResource(R.string.ef_locked_b3),
+                ),
+                savedDataNote = if (state.allocations.isNotEmpty()) {
+                    pluralStringResource(R.plurals.ef_locked_saved_note, state.allocations.size, state.allocations.size)
+                } else {
+                    null
+                },
+                onUnlockClick = { launchPaywall(ProFeatureHighlight.EMERGENCY_FUND) },
+                modifier = Modifier.padding(innerPadding),
+            )
+            return@Scaffold
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -232,16 +259,6 @@ fun EmergencyFundScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-            if (!entitlement.hasProAccess) {
-                item {
-                    ProPausedBanner(
-                        title = stringResource(R.string.ef_paused_title),
-                        subtitle = stringResource(R.string.ef_paused_sub),
-                        onUnlockClick = { launchPaywall(ProFeatureHighlight.EMERGENCY_FUND) },
-                    )
-                }
-            }
-
             // ─────────────────────────────────────────────────────
             // 1. Hero Emergency Fund Status Card
             // ─────────────────────────────────────────────────────
@@ -296,6 +313,13 @@ fun EmergencyFundScreen(
                         icon = Icons.Filled.Security,
                         title = stringResource(R.string.ef_empty_title),
                         subtitle = stringResource(R.string.ef_empty_sub),
+                        illustration = {
+                            LayeredEmptyIllustration(
+                                primaryIcon = Icons.Filled.Shield,
+                                badgeIcon = Icons.Filled.Security,
+                                accentColor = EmergencyCyan,
+                            )
+                        },
                         modifier = Modifier.padding(16.dp),
                     )
                 }
@@ -546,6 +570,38 @@ private fun EmergencyHeroCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.72f),
                         )
+                    }
+                    val efMilestones = remember(analysis.totalSaved, analysis.monthlyExpense, analysis.targetMonths) {
+                        StreakCalculator.computeEmergencyMilestones(
+                            totalSaved = analysis.totalSaved,
+                            monthlyBaseline = analysis.monthlyExpense,
+                            targetMonths = analysis.targetMonths,
+                        )
+                    }
+                    val milestoneText = when {
+                        analysis.progressPercent >= 100f -> stringResource(R.string.ef_all_milestones_funded)
+                        efMilestones.nextMonthMilestone != null && efMilestones.amountToNextMonth > 0.0 ->
+                            stringResource(
+                                R.string.ef_next_milestone_nudge,
+                                if (privacyMode) "" else currencySymbol,
+                                if (privacyMode) "••••" else formatMoney(efMilestones.amountToNextMonth, 0),
+                                efMilestones.nextMonthMilestone,
+                            )
+                        else -> null
+                    }
+                    if (milestoneText != null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = milestoneText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = appColors.safetyNetAccent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                 }
 

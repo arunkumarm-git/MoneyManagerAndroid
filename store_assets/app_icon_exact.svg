@@ -1,63 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0B132B"/>
-      <stop offset="100%" stop-color="#0F172A"/>
+      <stop offset="0%" stop-color="#4338CA"/>
+      <stop offset="45%" stop-color="#312E81"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
     </linearGradient>
-    <linearGradient id="walletGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1E3A8A"/>
-      <stop offset="100%" stop-color="#0F172A"/>
+    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
     </linearGradient>
-    <linearGradient id="tealGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#2DD4BF"/>
-      <stop offset="100%" stop-color="#0D9488"/>
-    </linearGradient>
-    <linearGradient id="blueGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#0284C7"/>
-    </linearGradient>
-    <linearGradient id="greenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#4ADE80"/>
-      <stop offset="100%" stop-color="#16A34A"/>
-    </linearGradient>
-    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FDE047"/>
-      <stop offset="50%" stop-color="#F59E0B"/>
-      <stop offset="100%" stop-color="#D97706"/>
-    </linearGradient>
-    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity="0.4"/>
-    </filter>
   </defs>
 
-  <!-- Full Background with subtle rounded corners as per Play Store guidelines -->
+  <!-- Full-bleed Play Store canvas (Google Play applies the rounded-square mask) -->
   <rect width="512" height="512" fill="url(#bgGrad)"/>
 
-  <!-- Centered container for exact in-app launcher logo -->
-  <g transform="translate(43, 43) scale(3.94444)" filter="url(#shadow)">
-    <!-- Base Disc -->
-    <circle cx="54" cy="54" r="32" fill="#151E38" />
+  <!-- Centered foreground scaled from 108dp adaptive safe zone (62.5% optical width) -->
+  <g transform="translate(-89.6, -89.6) scale(6.4)">
+    <!-- Peeking Emerald Note -->
+    <path fill="url(#emeraldGrad)" d="M37.43,39.30 Q36.03,39.30 35.71,37.94 L35.51,37.14 Q35.00,35.00 37.14,34.49 L63.98,28.04 Q68.06,27.06 69.04,31.15 L70.67,37.94 Q71.00,39.30 69.60,39.30 Z" />
 
-    <!-- Modern Wallet / Vault Base Shape -->
-    <rect x="30" y="30" width="48" height="48" rx="6" fill="url(#walletGrad)" stroke="#1E293B" stroke-width="0.75" />
+    <!-- Sculpted Wallet Body -->
+    <path fill="#FFFFFF" d="M36.5,43 L71.5,43 C75.642,43 79,46.358 79,50.5 L79,51.5 C79,52.328 78.328,53 77.5,53 L66.5,53 C62.634,53 59.5,56.134 59.5,60 C59.5,63.866 62.634,67 66.5,67 L77.5,67 C78.328,67 79,67.672 79,68.5 L79,69.5 C79,73.642 75.642,77 71.5,77 L36.5,77 C32.358,77 29,73.642 29,69.5 L29,50.5 C29,46.358 32.358,43 36.5,43 Z" />
 
-    <!-- Left Bar (Teal) -->
-    <rect x="36" y="52" width="8" height="18" rx="2" fill="url(#tealGrad)" />
-
-    <!-- Center Bar (Electric Blue) -->
-    <rect x="46" y="44" width="8" height="26" rx="2" fill="url(#blueGrad)" />
-
-    <!-- Right Bar (Vibrant Emerald) -->
-    <rect x="56" y="38" width="8" height="34" rx="2" fill="url(#greenGrad)" />
-
-    <!-- Dynamic Growth Arrow -->
-    <path d="M66,35 L74,35 C74.552,35 75,35.448 75,36 L75,44 C75,44.552 74.33,44.83 73.94,44.44 L71.5,42.0 L62.7,50.8 C62.31,51.19 61.68,51.19 61.29,50.8 L56.7,46.2 L41.7,61.2 C41.31,61.59 40.68,61.59 40.29,61.2 L38.3,59.2 C37.91,58.81 37.91,58.18 38.3,57.79 L55.3,40.79 C55.69,40.4 56.32,40.4 56.71,40.79 L61.3,45.38 L68.5,38.18 L66.06,35.74 C65.67,35.35 65.95,34.68 66.5,34.68 Z" fill="#10B981" />
-
-    <!-- Radiant Gold Coin Badge -->
-    <circle cx="68" cy="70" r="10" fill="url(#goldGrad)" />
-    <circle cx="68" cy="70" r="7.5" fill="none" stroke="#FEF08A" stroke-width="0.8" />
-
-    <!-- Coin Emblem Symbol -->
-    <path d="M68,65 L69.5,68.5 L73,70 L69.5,71.5 L68,75 L66.5,71.5 L63,70 L66.5,68.5 Z" fill="#FFFFFF" />
+    <!-- Aura Emerald Clasp Dot -->
+    <path fill="url(#emeraldGrad)" d="M66.8,55.9 A4.1,4.1 0 1,0 66.8,64.1 A4.1,4.1 0 1,0 66.8,55.9 Z" />
   </g>
 </svg>

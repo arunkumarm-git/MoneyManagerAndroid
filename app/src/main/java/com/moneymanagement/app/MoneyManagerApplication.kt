@@ -44,5 +44,11 @@ class MoneyManagerApplication : Application() {
         EntitlementManager.syncTrialReminderSchedule()
 
         ClickSound.init(this)
+
+        runCatching {
+            app.rive.runtime.kotlin.core.Rive.init(this)
+        }.onFailure { e ->
+            android.util.Log.w("MoneyManagerApp", "Rive runtime initialization unavailable", e)
+        }
     }
 }

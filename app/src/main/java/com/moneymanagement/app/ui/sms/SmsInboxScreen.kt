@@ -96,12 +96,18 @@ import com.moneymanagement.app.data.RecurringTransaction
 import com.moneymanagement.app.data.SmsInbox
 import com.moneymanagement.app.data.preferredDefaultAccount
 import com.moneymanagement.app.settings.AppSettings
+import com.moneymanagement.app.sms.SmsScanStage
 import com.moneymanagement.app.ui.recurring.RecurringOrEmiEditorSheet
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
-import com.moneymanagement.app.ui.pro.ProPausedBanner
+import com.moneymanagement.app.ui.pro.ProFeatureLockedScreen
+import com.moneymanagement.app.ui.common.AuraMascot
 import com.moneymanagement.app.ui.common.EmptyState
 import com.moneymanagement.app.ui.common.GenericViewModelFactory
+import com.moneymanagement.app.ui.common.ProgressStage
+import com.moneymanagement.app.ui.common.SmsVaultIllustration
+import com.moneymanagement.app.ui.common.StageStatus
+import com.moneymanagement.app.ui.common.StagedProgressCard
 import com.moneymanagement.app.ui.common.amountColor
 import com.moneymanagement.app.ui.common.formatMoney
 import com.moneymanagement.app.ui.common.localizedAccountName
@@ -132,6 +138,8 @@ fun SmsInboxScreen(
     val recurringTransactions by viewModel.recurringTransactions.collectAsStateWithLifecycle()
     val frameworkSnapshot by viewModel.frameworkSnapshot.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
+    val scanStage by viewModel.scanStage.collectAsStateWithLifecycle()
+    val approvedSessionCount by viewModel.approvedSessionCount.collectAsStateWithLifecycle()
     val scanDays by viewModel.selectedScanDays.collectAsStateWithLifecycle()
     val scanMessage by viewModel.scanMessage.collectAsStateWithLifecycle()
     val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
@@ -212,24 +220,26 @@ fun SmsInboxScreen(
                     }
                 },
                 actions = {
-                    if (isScanning) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(end = 16.dp).size(24.dp),
-                            strokeWidth = 2.5.dp,
-                        )
-                    } else {
-                        IconButton(onClick = soundClick { triggerSmsScan() }) {
-                            Icon(Icons.Filled.Sync, contentDescription = stringResource(R.string.sms_scan_cd))
-                        }
-                    }
-
-                    if (pendingList.size > 1 && accounts.isNotEmpty()) {
-                        IconButton(
-                            onClick = soundClick {
-                                showApproveAllConfirmDialog = true
+                    if (entitlement.hasProAccess) {
+                        if (isScanning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.padding(end = 16.dp).size(24.dp),
+                                strokeWidth = 2.5.dp,
+                            )
+                        } else {
+                            IconButton(onClick = soundClick { triggerSmsScan() }) {
+                                Icon(Icons.Filled.Sync, contentDescription = stringResource(R.string.sms_scan_cd))
                             }
-                        ) {
-                            Icon(Icons.Filled.DoneAll, contentDescription = stringResource(R.string.sms_approve_all_cd))
+                        }
+
+                        if (pendingList.size > 1 && accounts.isNotEmpty()) {
+                            IconButton(
+                                onClick = soundClick {
+                                    showApproveAllConfirmDialog = true
+                                }
+                            ) {
+                                Icon(Icons.Filled.DoneAll, contentDescription = stringResource(R.string.sms_approve_all_cd))
+                            }
                         }
                     }
                 },
@@ -239,6 +249,25 @@ fun SmsInboxScreen(
             )
         },
     ) { innerPadding ->
+        if (!entitlement.hasProAccess) {
+            ProFeatureLockedScreen(
+                feature = ProFeatureHighlight.SMS_TRACKING,
+                icon = Icons.Filled.Sms,
+                bullets = listOf(
+                    stringResource(R.string.sms_locked_b1),
+                    stringResource(R.string.sms_locked_b2),
+                    stringResource(R.string.sms_locked_b3),
+                ),
+                savedDataNote = if (pendingList.isNotEmpty()) {
+                    pluralStringResource(R.plurals.sms_locked_pending_note, pendingList.size, pendingList.size)
+                } else {
+                    null
+                },
+                onUnlockClick = { launchPaywall(ProFeatureHighlight.SMS_TRACKING) },
+                modifier = Modifier.padding(innerPadding),
+            )
+            return@Scaffold
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -250,15 +279,6 @@ fun SmsInboxScreen(
                 .widthIn(max = 840.dp)
                 .fillMaxSize(),
         ) {
-            if (!entitlement.hasProAccess) {
-                ProPausedBanner(
-                    title = stringResource(R.string.sms_paused_banner_title),
-                    subtitle = stringResource(R.string.sms_paused_banner_sub),
-                    onUnlockClick = { launchPaywall(ProFeatureHighlight.SMS_TRACKING) },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-
             // Duration selector bar
             FlowRow(
                 modifier = Modifier
@@ -286,7 +306,36 @@ fun SmsInboxScreen(
                 }
             }
 
-            if (pendingList.isEmpty()) {
+            if (isScanning) {
+                val activeOrdinal = scanStage?.ordinal ?: 0
+                val stageLabels = listOf(
+                    stringResource(R.string.sms_scan_stage_reading, scanDays),
+                    stringResource(R.string.sms_scan_stage_parsing),
+                    stringResource(R.string.sms_scan_stage_matching),
+                    stringResource(R.string.sms_scan_stage_dedup),
+                )
+                val stages = stageLabels.mapIndexed { idx, label ->
+                    ProgressStage(
+                        label = label,
+                        status = when {
+                            idx < activeOrdinal -> StageStatus.DONE
+                            idx == activeOrdinal -> StageStatus.ACTIVE
+                            else -> StageStatus.PENDING
+                        },
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    StagedProgressCard(
+                        title = stringResource(R.string.sms_scan_progress_title),
+                        stages = stages,
+                    )
+                }
+            } else if (pendingList.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -297,36 +346,35 @@ fun SmsInboxScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Filled.Sms,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(36.dp),
+                        if (approvedSessionCount > 0) {
+                            AuraMascot(
+                                celebrateNonce = approvedSessionCount,
+                                modifier = Modifier.size(132.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.sms_inbox_zero_title),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            Text(
+                                text = stringResource(R.string.sms_inbox_zero_sub, approvedSessionCount),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        } else {
+                            EmptyState(
+                                icon = Icons.Filled.Sms,
+                                title = stringResource(R.string.sms_empty_title),
+                                subtitle = stringResource(R.string.sms_empty_sub, scanDays),
+                                illustration = { SmsVaultIllustration() },
                             )
                         }
-                        Text(
-                            stringResource(R.string.sms_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            stringResource(R.string.sms_empty_sub, scanDays),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
 
                         Button(
                             onClick = soundClick { triggerSmsScan() },
                             enabled = !isScanning,
-                            modifier = Modifier.padding(top = 8.dp),
+                            modifier = Modifier.padding(top = 4.dp),
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
@@ -421,7 +469,11 @@ fun SmsInboxScreen(
                                 ).show()
                             },
                             onSetupSchedule = { cardId ->
-                                scheduleSetupSms = sms to cardId
+                                if (entitlement.hasProAccess) {
+                                    scheduleSetupSms = sms to cardId
+                                } else {
+                                    launchPaywall(ProFeatureHighlight.RECURRING)
+                                }
                             },
                         )
                     }

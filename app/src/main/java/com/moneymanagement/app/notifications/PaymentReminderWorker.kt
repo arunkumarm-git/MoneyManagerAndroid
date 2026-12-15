@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.moneymanagement.app.MoneyManagerApplication
 import com.moneymanagement.app.R
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.PaymentReminder
 import com.moneymanagement.app.data.parseReminderOffsets
 import com.moneymanagement.app.settings.AppSettings
@@ -40,8 +41,9 @@ class PaymentReminderWorker(
 
     override suspend fun doWork(): Result {
         val app = context.applicationContext as? MoneyManagerApplication ?: return Result.success()
+        EntitlementManager.init(context)
         AppSettings.init(context)
-        if (!AppSettings.paymentRemindersEnabled.value) {
+        if (!AppSettings.paymentRemindersEnabled.value || !EntitlementManager.hasProAccess) {
             return Result.success()
         }
 

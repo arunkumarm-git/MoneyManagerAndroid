@@ -286,8 +286,8 @@
     <string name="settings_trial_subtitle_base">14-दिन के ट्रायल के दौरान सभी Pro सुविधाएँ अनलॉक हैं।</string>
     <string name="settings_trial_subtitle_with_price">14-दिन के ट्रायल के दौरान सभी Pro सुविधाएँ अनलॉक हैं। प्लान %1$s से शुरू।</string>
     <string name="settings_free_title">Aura मुफ़्त प्लान</string>
-    <string name="settings_free_subtitle_with_price">%1$s में ऑटो SMS ट्रैकिंग, वेल्थ प्लानर व 6-माह के ट्रेंड अनलॉक करें।</string>
-    <string name="settings_free_subtitle_default">वार्षिक या आजीवन Pro के साथ ऑटो SMS ट्रैकिंग, वेल्थ प्लानर व 6-माह के ट्रेंड अनलॉक करें।</string>
+    <string name="settings_free_subtitle_with_price">%1$s में ऑटो SMS, क्रेडिट कार्ड, आवर्ती EMI व रिमाइंडर, बजट ढांचे और 6-माह रुझान अनलॉक करें।</string>
+    <string name="settings_free_subtitle_default">वार्षिक या आजीवन Pro के साथ ऑटो SMS, क्रेडिट कार्ड, आवर्ती EMI व रिमाइंडर, बजट ढांचे और 6-माह रुझान अनलॉक करें।</string>
     <string name="settings_upgrade_price">अपग्रेड · %1$s</string>
     <string name="settings_upgrade_lifetime">आजीवन प्लान में अपग्रेड करें</string>
     <string name="settings_manage_plan">प्लान प्रबंधित करें</string>
@@ -1079,8 +1079,9 @@
     <string name="paywall_perk_sms">स्वतः स्थानीय बैंक और UPI SMS ट्रैकिंग</string>
     <string name="paywall_perk_ef">आपातकालीन सुरक्षा कोष और 3-स्तरीय अवधि योजनाकार</string>
     <string name="paywall_perk_debt">ऋण भुगतान (स्नोबॉल और एवलॉन्च) सिम्युलेटर</string>
-    <string name="paywall_perk_cc">क्रेडिट कार्ड बिल देय और कम बैलेंस अलर्ट</string>
-    <string name="paywall_perk_unlimited">असीमित खाते, लक्ष्य और आवर्ती ऑटो-दर्ज</string>
+    <string name="paywall_perk_cc">क्रेडिट कार्ड प्रबंधक, बिल देय और कम बैलेंस अलर्ट</string>
+    <string name="paywall_perk_unlimited">असीमित खाते, लक्ष्य, आवर्ती EMI और भुगतान रिमाइंडर</string>
+    <string name="paywall_perk_frameworks">50/30/20, वैदिक और कस्टम बजट ढांचे</string>
     <string name="paywall_perk_reports">6-माह रुझान, कस्टम तिथियाँ और JSON/CSV पुनर्स्थापना</string>
     <plurals name="paywall_usage_sms">
         <item quantity="one">%1$d बैंक व UPI अलर्ट स्वतः पहचाना गया</item>
@@ -1093,6 +1094,18 @@
     <plurals name="paywall_usage_recurring">
         <item quantity="one">%1$d आवर्ती बिल निर्धारित</item>
         <item quantity="other">%1$d आवर्ती बिल निर्धारित</item>
+    </plurals>
+    <plurals name="paywall_usage_reminders">
+        <item quantity="one">%1$d भुगतान रिमाइंडर सेट</item>
+        <item quantity="other">%1$d भुगतान रिमाइंडर सेट</item>
+    </plurals>
+    <plurals name="paywall_usage_debts">
+        <item quantity="one">ऋण योजना में %1$d ऋण ट्रैक किया गया</item>
+        <item quantity="other">ऋण योजना में %1$d ऋण ट्रैक किए गए</item>
+    </plurals>
+    <plurals name="paywall_usage_ef">
+        <item quantity="one">%1$d आपातकालीन निधि स्थान सहेजा गया</item>
+        <item quantity="other">%1$d आपातकालीन निधि स्थान सहेजे गए</item>
     </plurals>
     <string name="paywall_usage_accounts">%1$d खाते ट्रैक किए गए (निःशुल्क प्लान की सीमा 2)</string>
     <string name="paywall_usage_goals">%1$d बचत लक्ष्य सक्रिय (निःशुल्क प्लान की सीमा 1)</string>
@@ -1146,13 +1159,13 @@
     <string name="paywall_trial_ended_tampered">Pro ट्रायल समाप्त</string>
     <string name="paywall_trial_ended_14d">आपका 14-दिन का Pro ट्रायल समाप्त हो गया</string>
     <string name="paywall_data_safe">आपका सारा डेटा पूरी तरह सुरक्षित है (%1$d लेन-देन, %2$d खाते, %3$d लक्ष्य)।</string>
-    <string name="paywall_free_plan_summary">Aura अब निःशुल्क प्लान में आ गया है: असीमित दैनिक आय/खर्च प्रविष्टि, बजट, बायोमेट्रिक लॉक और CSV निर्यात हमेशा निःशुल्क रहेंगे।</string>
+    <string name="paywall_free_plan_summary">Aura अब निःशुल्क प्लान में आ गया है: मैन्युअल दैनिक आय/खर्च प्रविष्टि, श्रेणियाँ, अधिकतम 2 खाते, 1 बचत लक्ष्य, बायोमेट्रिक लॉक और CSV निर्यात हमेशा निःशुल्क रहेंगे।</string>
     <string name="paywall_during_trial">ट्रायल के दौरान: %1$s।</string>
     <string name="paywall_option_both">वार्षिक Pro (%1$s/वर्ष) या एक-बार आजीवन अनलॉक (%2$s)</string>
     <string name="paywall_option_lifetime">एक-बार आजीवन अनलॉक (%1$s) या वार्षिक Pro</string>
     <string name="paywall_option_annual">वार्षिक Pro (%1$s/वर्ष) या एक-बार आजीवन अनलॉक</string>
     <string name="paywall_option_default">वार्षिक Pro या एक-बार आजीवन अनलॉक</string>
-    <string name="paywall_keep_pro_body">%1$s के साथ SMS ऑटो-ट्रैकिंग, आपातकालीन सुरक्षा कोष संपादन, ऋण भुगतान, क्रेडिट कार्ड अलर्ट और 6-माह रुझान जारी रखें — पहली बार कार्ड विलंब शुल्क या भूली हुई सदस्यता से बचते ही कीमत वसूल हो जाती है।</string>
+    <string name="paywall_keep_pro_body">%1$s के साथ ऑटो SMS पहचान, क्रेडिट कार्ड, आवर्ती EMI और रिमाइंडर, बजट ढांचे, आपातकालीन कोष, ऋण भुगतान और 6-माह रुझान अनलॉक करें — पहली बार विलंब शुल्क से बचते ही कीमत वसूल हो जाती है।</string>
     <string name="paywall_choose_plan_cta">अपना प्लान चुनें</string>
     <string name="paywall_trial_last_day">आपके Aura Pro ट्रायल का अंतिम दिन</string>
     <plurals name="paywall_trial_days_left">
@@ -1172,23 +1185,73 @@
     <string name="paywall_feat_general_title">Aura Pro अनलॉक करें</string>
     <string name="paywall_feat_general_desc" formatted="false">लचीला वार्षिक एक्सेस चुनें या आजीवन स्वामित्व के लिए एक बार भुगतान करें — बिना विज्ञापन, 100% ऑफ़लाइन और निजी।</string>
     <string name="paywall_feat_sms_title">ऑटो बैंक और UPI SMS ट्रैकिंग</string>
-    <string name="paywall_feat_sms_desc">फ़ोन से कोई डेटा बाहर भेजे बिना स्थानीय रूप से डेबिट/क्रेडिट SMS अलर्ट स्वतः पहचानें।</string>
+    <string name="paywall_feat_sms_desc">फ़ोन से डेटा बाहर भेजे बिना स्थानीय रूप से डेबिट/क्रेडिट SMS पहचानें, 90 दिनों तक स्कैन करें और ड्राफ्ट की समीक्षा करें।</string>
     <string name="paywall_feat_accounts_title">असीमित खाते</string>
     <string name="paywall_feat_accounts_desc">निःशुल्क प्लान में अधिकतम 2 खाते समर्थित हैं। असीमित बैंक, कार्ड और वॉलेट ट्रैक करने के लिए अपग्रेड करें।</string>
     <string name="paywall_feat_goals_title">असीमित बचत लक्ष्य</string>
     <string name="paywall_feat_goals_desc">निःशुल्क प्लान में 1 बचत लक्ष्य समर्थित है। असीमित लक्ष्य श्रेणियाँ बनाने के लिए अपग्रेड करें।</string>
-    <string name="paywall_feat_recurring_title">ऑटोमैटिक आवर्ती बिल</string>
-    <string name="paywall_feat_recurring_desc">मैन्युअल प्रविष्टि के बिना समय पर किराया, वेतन और सदस्यताएँ स्वतः दर्ज करें।</string>
+    <string name="paywall_feat_recurring_title">आवर्ती बिल, EMI और रिमाइंडर</string>
+    <string name="paywall_feat_recurring_desc">समय पर किराया, वेतन, कार्ड EMI व सदस्यताएँ स्वतः दर्ज करें और समय पर भुगतान रिमाइंडर पाएँ।</string>
+    <string name="paywall_feat_framework_title">बजट ढांचे और Safe-to-Spend</string>
+    <string name="paywall_feat_framework_desc">50/30/20, वैदिक 5-स्तंभ या कस्टम बजट पिलर, आय आधार और दैनिक Safe-to-Spend नियम अनुकूलित करें।</string>
     <string name="paywall_feat_ef_title">आपातकालीन सुरक्षा कोष योजनाकार</string>
-    <string name="paywall_feat_ef_desc">बहु-स्थान निधि संपादित करें, लक्ष्य अवधि माह तय करें और अपने 3-स्तरीय फंड संतुलित करें।</string>
+    <string name="paywall_feat_ef_desc">बहु-स्थान निधि ट्रैक करें, लक्ष्य अवधि माह तय करें और अपने 3-स्तरीय फंड संतुलित करें।</string>
     <string name="paywall_feat_debt_title">ऋण भुगतान रणनीतिकार</string>
     <string name="paywall_feat_debt_desc">स्नोबॉल बनाम एवलॉन्च रणनीतियों का तुलनात्मक अनुकरण करें, क्रेडिट कार्ड सिंक करें और ऋण-मुक्त तिथियाँ ट्रैक करें।</string>
-    <string name="paywall_feat_cc_title">स्मार्ट क्रेडिट कार्ड अलर्ट</string>
-    <string name="paywall_feat_cc_desc">असीमित कार्ड जोड़ें और 7दि/3दि/1दि बिल रिमाइंडर, उपयोग अलर्ट व बैलेंस कमी की चेतावनी पाएँ।</string>
+    <string name="paywall_feat_cc_title">स्मार्ट क्रेडिट कार्ड प्रबंधक</string>
+    <string name="paywall_feat_cc_desc">असीमित कार्ड जोड़ें, EMI ट्रैक करें और 7दि/3दि/1दि बिल रिमाइंडर, उपयोग अलर्ट व बैलेंस कमी की चेतावनी पाएँ।</string>
     <string name="paywall_feat_reports_title">6-माह रुझान और कस्टम विश्लेषण</string>
     <string name="paywall_feat_reports_desc">बहु-मासिक नकदी प्रवाह रुझान, पिछले महीने और कस्टम तिथि सीमा फ़िल्टर देखें।</string>
     <string name="paywall_feat_backup_title">पूर्ण JSON पुनर्स्थापना और CSV आयात</string>
     <string name="paywall_feat_backup_desc">कभी भी बैंक CSV विवरण आयात करें और पूर्ण डेटाबेस JSON स्नैपशॉट पुनर्स्थापित करें।</string>
+
+    <!-- Pro Hard-Gate Locked Screens -->
+    <string name="pro_badge_short">PRO</string>
+    <string name="pro_locked_badge">AURA PRO सुविधा</string>
+    <string name="pro_locked_cta_from_yr">Aura Pro अनलॉक करें — %1$s/वर्ष से</string>
+    <string name="pro_locked_cta_once">Aura Pro अनलॉक करें — एक बार %1$s</string>
+    <string name="pro_locked_cta_default">Aura Pro प्लान देखें</string>
+    <string name="pro_locked_reassurance">आपका सारा डेटा ऑफ़लाइन सुरक्षित रहता है और अपग्रेड करते ही तुरंत अनलॉक हो जाता है।</string>
+    <string name="dashboard_fw_customize_pro">बजट ढांचा अनुकूलित करें · Pro →</string>
+    <string name="categories_pillar_pro_hint">बजट स्तंभ मैपिंग बदलना Aura Pro में शामिल है।</string>
+    <string name="txn_cc_mode_emi_pro">EMI · Pro</string>
+    <string name="txn_cc_mode_monthly_pro">मासिक · Pro</string>
+    <plurals name="sms_locked_pending_note">
+        <item quantity="one">आपके इनबॉक्स में %1$d पहचाना गया SMS ड्राफ्ट प्रतीक्षा में है</item>
+        <item quantity="other">आपके इनबॉक्स में %1$d पहचाने गए SMS ड्राफ्ट प्रतीक्षा में हैं</item>
+    </plurals>
+    <string name="sms_locked_b1">बैंक, UPI और कार्ड बिल SMS की स्थानीय स्वतः पहचान</string>
+    <string name="sms_locked_b2">डुप्लिकेट हटाकर पिछले 90 दिनों तक के SMS स्कैन करें</string>
+    <string name="sms_locked_b3">1-टैप में स्वीकृत/संपादित करें या इंस्टेंट ऑटो-ऐड चालू करें</string>
+    <plurals name="cc_locked_saved_note">
+        <item quantity="one">%1$d क्रेडिट कार्ड ऑफ़लाइन सुरक्षित सहेजा गया है</item>
+        <item quantity="other">%1$d क्रेडिट कार्ड ऑफ़लाइन सुरक्षित सहेजे गए हैं</item>
+    </plurals>
+    <string name="cc_locked_b1">असीमित क्रेडिट कार्ड, स्टेटमेंट चक्र और कार्ड खर्च प्रबंधित करें</string>
+    <string name="cc_locked_b2">7दि / 3दि / 1दि बिल देय रिमाइंडर और उपयोग सीमा चेतावनी</string>
+    <string name="cc_locked_b3">बिल से पहले लिंक किए गए बैंक खाते में कम बैलेंस की चेतावनी</string>
+    <plurals name="debt_locked_saved_note">
+        <item quantity="one">%1$d ट्रैक किया गया ऋण ऑफ़लाइन सुरक्षित सहेजा गया है</item>
+        <item quantity="other">%1$d ट्रैक किए गए ऋण ऑफ़लाइन सुरक्षित सहेजे गए हैं</item>
+    </plurals>
+    <string name="debt_locked_b1">एवलॉन्च (कम ब्याज) बनाम स्नोबॉल ऋण-मुक्त तिथियों की तुलना</string>
+    <string name="debt_locked_b2">अतिरिक्त मासिक भुगतान बढ़ाकर ब्याज बचत का अनुकरण करें</string>
+    <string name="debt_locked_b3">क्रेडिट कार्ड बैलेंस को अपनी मासिक भुगतान योजना में सिंक करें</string>
+    <plurals name="ef_locked_saved_note">
+        <item quantity="one">%1$d आपातकालीन निधि स्थान ऑफ़लाइन सुरक्षित सहेजा गया है</item>
+        <item quantity="other">%1$d आपातकालीन निधि स्थान ऑफ़लाइन सुरक्षित सहेजे गए हैं</item>
+    </plurals>
+    <string name="ef_locked_b1">वास्तविक खर्च के आधार पर सुरक्षा अवधि (माह) की गणना</string>
+    <string name="ef_locked_b2">बैंक बचत, लिक्विड फंड, FD और नकदी ट्रैक करें</string>
+    <string name="ef_locked_b3">3-स्तरीय रणनीति से तुरंत तरलता और प्रतिफल संतुलित करें</string>
+    <string name="recurring_locked_saved_note">%1$d आवर्ती नियम और %2$d भुगतान रिमाइंडर ऑफ़लाइन सुरक्षित हैं</string>
+    <string name="recurring_locked_b1">किराया, वेतन, सदस्यताएँ और कार्ड EMI समय पर स्वतः दर्ज करें</string>
+    <string name="recurring_locked_b2">1-टैप भुगतान व स्नूज़ के साथ बिल देय रिमाइंडर पाएँ</string>
+    <string name="recurring_locked_b3">शेष EMI किश्तें और मासिक दायित्व एक साथ ट्रैक करें</string>
+    <string name="fw_locked_saved_note">आपका चुना हुआ बजट ढांचा और श्रेणी मैपिंग सुरक्षित हैं</string>
+    <string name="fw_locked_b1">वैदिक 5-स्तंभ, 50/30/20 और कस्टम बजट नियमों के बीच बदलें</string>
+    <string name="fw_locked_b2">मासिक आय आधार, नकदी सीमा और बिल कटौती समायोजित करें</string>
+    <string name="fw_locked_b3">Safe-to-Spend विवरण देखें और श्रेणी स्तंभ पुनः मैप करें</string>
 
     <!-- App Update, Review & Biometric Defaults -->
     <string name="update_downloaded_toast">अपडेट डाउनलोड हो गया! लागू करने के लिए ऐप पुनः शुरू करें।</string>
@@ -1679,4 +1742,127 @@
     <string name="cc_pay_breakdown_regular">नियमित खरीदारी: %1$s%2$s</string>
     <string name="cc_pay_breakdown_emis_header">EMI किस्तें शामिल करें:</string>
     <string name="cc_bill_quick_purchases_emi">खरीदारी + EMI</string>
+
+    <!-- Aura Mascot Companion -->
+    <string name="mascot_cd">Aura Money गिलहरी शुभंकर</string>
+    <string name="mascot_card_title">Aura साथी</string>
+    <string name="mascot_help_cd">Aura साथी और स्ट्रीक की जानकारी</string>
+    <string name="mascot_help_title">Aura साथी कैसे काम करता है</string>
+    <string name="mascot_help_body">• दैनिक स्ट्रीक और 7-दिन बिंदु: जिस दिन आप आय या खर्च दर्ज करते हैं (ट्रांसफ़र छोड़कर) या \"आज कोई खर्च नहीं\" चुनते हैं, वह सक्रिय हरा दिन गिना जाता है। रूपरेखा वाला बिंदु आज का है।\n\n• आज कोई खर्च नहीं: बिना नकली 0 प्रविष्टि जोड़े आज को शून्य-खर्च दिन चिह्नित करता है। गलती से दबने पर हटाने के लिए आज कभी भी दोबारा टैप करें (या बैनर पर पूर्ववत करें टैप करें)। आज खर्च जोड़ने पर यह स्वतः हट जाता है।\n\n• इंटरैक्टिव शुभंकर: सिक्का उछालने और सुझाव के लिए Aura पर टैप करें, या आंखें घुमाने के लिए स्वाइप करें। बैंक SMS समीक्षा प्रतीक्षारत होने पर Aura स्वतः लिखना शुरू कर देता है।</string>
+    <string name="mascot_help_note">सुझाव: इससे आपका खाता बैलेंस नहीं बदलता — स्ट्रीक केवल आपकी दैनिक ट्रैकिंग आदत दर्शाती है।</string>
+    <string name="mascot_hint_tap">स्ट्रीक बढ़ाने के लिए प्रविष्टि दर्ज करें या शून्य-खर्च दिन चुनें। Aura से बात करने के लिए टैप करें!</string>
+    <string name="mascot_hint_sms">आपके बहीखाते के लिए %1$d बैंक SMS की जाँच हो रही है।</string>
+    <string name="mascot_hint_checked_in">शून्य-खर्च दिन सहेजा गया! हटाने के लिए चिप पर फिर से टैप करें।</string>
+    <string name="mascot_hint_saving">बहुत बढ़िया अनुशासन! अपनी मासिक बचत बढ़ाते रहें।</string>
+    <string name="mascot_hint_today_logged">आज की गतिविधि दर्ज हो गई है। उत्साहवर्धन के लिए Aura को टैप करें!</string>
+    <string name="mascot_tap_tip_1">रोज़ के छोटे चेक-इन बड़े वित्तीय लक्ष्य आसान बनाते हैं!</string>
+    <string name="mascot_tap_tip_2">शून्य-खर्च दिन आपके Safe-to-Spend को सुरक्षित रखते हैं।</string>
+    <string name="mascot_tap_tip_3">हर दर्ज हिसाब आपके पैसे में स्पष्टता लाता है।</string>
+    <string name="mascot_action_review_sms">SMS जांचें (%1$d)</string>
+    <string name="mascot_action_log_entry">प्रविष्टि जोड़ें</string>
+
+    <!-- Subtract Credit Card Debt on Dashboard -->
+    <string name="dashboard_subtract_cc_chip_on">CC के बाद शुद्ध (-%1$s%2$s)</string>
+    <string name="dashboard_subtract_cc_chip_on_masked">CC के बाद शुद्ध</string>
+    <string name="dashboard_subtract_cc_chip_off">CC घटाएं (-%1$s%2$s)</string>
+    <string name="dashboard_subtract_cc_chip_off_masked">CC घटाएं</string>
+    <string name="dashboard_subtract_cc_breakdown">खाते %1$s%2$s − कार्ड %1$s%3$s</string>
+    <string name="dashboard_subtract_cc_breakdown_masked">खाते •••• − कार्ड ••••</string>
+    <string name="settings_subtract_cc_title">क्रेडिट कार्ड बकाया घटाएं</string>
+    <string name="settings_subtract_cc_sub">अतिरिक्त खर्च रोकने के लिए डैशबोर्ड बैलेंस से क्रेडिट कार्ड बकाया घटाएं</string>
+
+    <!-- UX Psychology Enhancements -->
+    <string name="momentum_streak_days">%1$d दिन स्ट्रीक</string>
+    <string name="momentum_streak_start">स्ट्रीक शुरू करें</string>
+    <string name="momentum_week_summary">इस सप्ताह %1$d/7 दिन</string>
+    <string name="momentum_no_spend_cta">आज कोई खर्च नहीं</string>
+    <string name="momentum_no_spend_checked_undo">आज कोई खर्च नहीं ✓</string>
+    <string name="momentum_no_spend_undo_cd">आज का नो-स्पेंड चेक-इन हटाएं</string>
+    <string name="momentum_expense_logged_today">आज खर्च दर्ज हुआ</string>
+    <string name="momentum_no_spend_peak_title">नो-स्पेंड दिन लॉक हुआ!</string>
+    <string name="momentum_no_spend_peak_sub">स्ट्रीक बढ़कर %1$d दिन हो गई। गति बनाए रखें!</string>
+    <string name="momentum_no_spend_undone_title">नो-स्पेंड चेक-इन हटाया गया</string>
+    <string name="momentum_no_spend_undone_sub">आज का शून्य-खर्च चिह्न साफ़ कर दिया गया।</string>
+    <string name="dashboard_show_more_updates">%1$d और अपडेट दिखाएं</string>
+    <string name="dashboard_hide_extra_updates">अतिरिक्त अपडेट छुपाएं</string>
+    <string name="dashboard_focus_today_badge">आज का फोकस</string>
+    <string name="peak_txn_saved_title">प्रविष्टि सहेजी गई!</string>
+    <string name="peak_txn_saved_safe_sub">आज का Safe-to-Spend शेष: %1$s%2$s</string>
+    <string name="peak_txn_saved_streak_sub">दिन %1$d ट्रैकिंग गति सक्रिय</string>
+    <string name="peak_reminder_paid_title">बिल भुगतान चिह्नित!</string>
+
+    <!-- Step 3: Category Picker, Filters & Goal Milestones -->
+    <string name="txn_category_quick_picks">त्वरित श्रेणियां</string>
+    <string name="txn_category_more_btn">सभी (%1$d)</string>
+    <string name="txn_category_picker_title">श्रेणी चुनें</string>
+    <string name="txn_category_search_hint">श्रेणियां खोजें…</string>
+    <string name="txn_category_other_group">अन्य श्रेणियां</string>
+    <string name="txn_category_no_matches">कोई मिलती श्रेणी नहीं</string>
+    <string name="txns_quick_this_month">इस माह</string>
+    <string name="txns_quick_cards">कार्ड</string>
+    <string name="txns_filter_tags">टैग</string>
+    <string name="txns_filter_all_tags">सभी टैग</string>
+    <string name="goals_milestone_almost_there">बस पहुंचने वाले हैं! पूरा होने में केवल %1$s%2$s शेष</string>
+    <string name="goals_milestone_next_step">%3$d%% पड़ाव से %1$s%2$s दूर</string>
+    <string name="goals_milestone_completed_banner">लक्ष्य पूरी तरह पूर्ण — शानदार अनुशासन!</string>
+    <string name="goals_quick_next_milestone">%1$d%% तक पहुंचें</string>
+    <string name="goals_quick_finish_goal">लक्ष्य पूरा करें</string>
+    <string name="goals_celebration_title">%1$s लक्ष्य पूरा हुआ!</string>
+    <string name="goals_celebration_sub">आपने निरंतरता बनाए रखी और बचत लक्ष्य का 100%% हासिल किया।</string>
+    <string name="goals_celebration_metric">%1$s%2$s बचत</string>
+    <string name="goals_milestone_toast_title">%1$d%% पड़ाव पूरा!</string>
+    <string name="goals_deposit_banner_title">%1$s में जोड़ा गया</string>
+    <string name="goals_deposit_banner_sub">%1$d%% पूर्ण • %2$s%3$s शेष</string>
+    <string name="ef_next_milestone_nudge">%3$d-माह सुरक्षा पड़ाव के लिए %1$s%2$s शेष</string>
+    <string name="ef_all_milestones_funded">पूर्ण आपातकालीन सुरक्षा कोष तैयार!</string>
+
+    <!-- Step 4: Onboarding, Wrapped, SMS & Debt UX -->
+    <string name="onboarding_step_progress">चरण %1$d / %2$d</string>
+    <string name="onboarding_recommended_badge">अनुशंसित</string>
+    <string name="onboarding_setup_title">Aura Money तैयार हो रहा है</string>
+    <string name="onboarding_setup_stage1">मुद्रा और बजट नियम लागू हो रहे हैं</string>
+    <string name="onboarding_setup_stage2">प्रारंभिक श्रेणियां तैयार हो रही हैं</string>
+    <string name="onboarding_setup_stage3">Safe-to-Spend इंजन शुरू हो रहा है</string>
+    <string name="onboarding_peak_title">आपका वित्तीय नियंत्रण केंद्र तैयार है!</string>
+    <string name="onboarding_peak_sub">सब कुछ आपके फ़ोन पर 100%% ऑफ़लाइन रहता है। क्या 30 सेकंड का त्वरित टूर देखें?</string>
+    <string name="wrapped_analyzing_title">आपका %1$s Wrapped तैयार हो रहा है</string>
+    <string name="wrapped_analyzing_stage1">मासिक नकदी प्रवाह का विश्लेषण</string>
+    <string name="wrapped_analyzing_stage2">श्रेणी आदतें और स्ट्रीक्स मापना</string>
+    <string name="wrapped_analyzing_stage3">आपकी मासिक शैली की पहचान</string>
+    <string name="sms_scan_progress_title">बैंक और UPI अलर्ट स्कैन हो रहे हैं</string>
+    <string name="sms_scan_stage_reading">हालिया SMS इनबॉक्स (%1$dd) पढ़ा जा रहा है</string>
+    <string name="sms_scan_stage_parsing">डेबिट, क्रेडिट और UPI अलर्ट पार्स हो रहे हैं</string>
+    <string name="sms_scan_stage_matching">खाते और क्रेडिट कार्ड अंक मिलाए जा रहे हैं</string>
+    <string name="sms_scan_stage_dedup">डुप्लीकेट जांच और कार्ड बिल जोड़े जा रहे हैं</string>
+    <string name="sms_inbox_zero_title">इनबॉक्स शून्य! सब सिंक हो गया</string>
+    <string name="sms_inbox_zero_sub">%1$d लेनदेन आपके बहीखाते में सहेजे गए।</string>
+    <string name="debt_recalculating_label">भुगतान योजना की गणना हो रही है…</string>
+    <string name="debt_optimal_badge">सबसे कम ब्याज</string>
+
+    <!-- Step 5: Categories, Settings & Framework UX -->
+    <string name="categories_search_placeholder">श्रेणियां खोजें…</string>
+    <string name="categories_filter_all">सभी</string>
+    <string name="categories_filter_unassigned">असंबद्ध</string>
+    <string name="categories_search_empty">कोई मिलती श्रेणी नहीं</string>
+    <string name="settings_search_hint">सेटिंग्स, बैकअप, SMS, मुद्रा खोजें…</string>
+    <string name="settings_tab_all">सभी</string>
+    <string name="settings_tab_general">सामान्य</string>
+    <string name="settings_tab_automation">SMS और कार्ड</string>
+    <string name="settings_tab_data">डेटा और लॉक</string>
+    <string name="settings_tab_about">सहायता और ऐप</string>
+    <string name="settings_search_empty">\"%1$s\" के लिए कोई सेटिंग नहीं मिली</string>
+    <string name="settings_restore_progress_title">बैकअप सत्यापन और पुनर्स्थापना</string>
+    <string name="settings_restore_stage1">बैकअप स्कीमा और अखंडता की जांच</string>
+    <string name="settings_restore_stage2">खातों, कार्ड और श्रेणियों का सत्यापन</string>
+    <string name="settings_restore_stage3">डेटाबेस सुरक्षित रूप से बहाल हो रहा है</string>
+    <string name="settings_restore_peak_title">बैकअप सुरक्षित रूप से बहाल हुआ</string>
+    <string name="settings_restore_peak_sub">आपके सभी खाते, कार्ड, बजट और लेनदेन तैयार हैं।</string>
+    <string name="settings_csv_peak_title">CSV आयात पूर्ण!</string>
+    <string name="settings_csv_peak_sub">%1$d लेनदेन आपके बहीखाते में जोड़े गए।</string>
+    <string name="fw_advanced_rules_toggle">गणना और इंजन नियम</string>
+    <string name="fw_recommended_badge">बेहतरीन विकल्प</string>
+    <string name="cc_detail_next_statement">अगला स्टेटमेंट</string>
+    <string name="cc_detail_monthly_emis">सक्रिय मासिक EMI</string>
+    <string name="cc_detail_est_cycle_bill">अनुमानित अगला चक्र बिल</string>
+    <string name="cc_detail_cycle_emi_note">कुल देय बिल आपका जारी स्टेटमेंट (SMS या संपादन से) दिखाता है। सक्रिय EMI वर्तमान चक्र के अनुमान में शामिल हैं और अपनी देय तिथि पर गतिविधि में जुड़ती हैं।</string>
 </resources>

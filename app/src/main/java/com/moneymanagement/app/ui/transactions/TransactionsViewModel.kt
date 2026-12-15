@@ -73,6 +73,7 @@ data class TransactionFilterOptions(
             timeRangePreset != TimeRangePreset.ALL_TIME,
             categoryId != null,
             accountId != null || creditCardId != null,
+            tagFilter != null,
             sortOption != TransactionSortOption.DATE_DESC,
         ).count { it }
 
@@ -133,6 +134,7 @@ data class TransactionsUiState(
     val frameworkSnapshot: FrameworkMonthlySnapshot? = null,
     val availableTags: List<String> = DEFAULT_TRANSACTION_TAGS,
     val recurringTransactions: List<RecurringTransaction> = emptyList(),
+    val recentCategoryIds: List<Long> = emptyList(),
 )
 
 class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel() {
@@ -190,6 +192,13 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
         )
         val filteredIncome = filtered.filter { it.txn.type == "income" }.sumOf { it.txn.amount }
         val filteredExpense = filtered.filter { it.txn.type == "expense" }.sumOf { it.txn.amount }
+        val recentCategoryIds = txns
+            .asSequence()
+            .filter { it.txn.type != "transfer" && it.txn.categoryId != null }
+            .mapNotNull { it.txn.categoryId }
+            .distinct()
+            .take(6)
+            .toList()
 
         TransactionsUiState(
             isLoading = false,
@@ -205,6 +214,7 @@ class TransactionsViewModel(private val repository: MoneyRepository) : ViewModel
             frameworkSnapshot = fwSnapshot,
             availableTags = Calculations.collectAvailableTags(txns),
             recurringTransactions = recurringTransactions,
+            recentCategoryIds = recentCategoryIds,
         )
     }
         .flowOn(Dispatchers.Default)

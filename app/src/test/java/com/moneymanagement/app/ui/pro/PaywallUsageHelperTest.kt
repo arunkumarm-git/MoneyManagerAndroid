@@ -44,17 +44,35 @@ class PaywallUsageHelperTest {
         assertEquals(UiText.Plural(R.plurals.paywall_usage_cards, 1, 1), highlights[1])
         assertEquals(UiText.Plural(R.plurals.paywall_usage_recurring, 4, 4), highlights[2])
         assertEquals(UiText.Res(R.string.paywall_usage_accounts, 3), highlights[3])
+
+        val plannerHighlights = buildPersonalizedUsageHighlights(
+            ProUsageSummary(
+                activeReminderCount = 2,
+                debtsCount = 1,
+                emergencyLocationsCount = 3,
+            )
+        )
+        assertEquals(
+            listOf(
+                UiText.Plural(R.plurals.paywall_usage_reminders, 2, 2),
+                UiText.Plural(R.plurals.paywall_usage_debts, 1, 1),
+                UiText.Plural(R.plurals.paywall_usage_ef, 3, 3),
+            ),
+            plannerHighlights,
+        )
     }
 
     @Test
     fun orderedPerksForFeatureBringsTriggeredFeatureFirstWithoutDroppingPerks() {
         val defaultPerks = orderedPerksForFeature(ProFeatureHighlight.GENERAL)
         val debtPerks = orderedPerksForFeature(ProFeatureHighlight.DEBT_PAYOFF)
+        val frameworkPerks = orderedPerksForFeature(ProFeatureHighlight.FRAMEWORK)
         val reportsPerks = orderedPerksForFeature(ProFeatureHighlight.REPORTS)
 
-        assertEquals(6, debtPerks.size)
+        assertEquals(7, debtPerks.size)
         assertEquals(defaultPerks.toSet(), debtPerks.toSet())
         assertEquals(UiText.Res(R.string.paywall_perk_debt), debtPerks.first())
+        assertEquals(UiText.Res(R.string.paywall_perk_frameworks), frameworkPerks.first())
         assertEquals(UiText.Res(R.string.paywall_perk_reports), reportsPerks.first())
     }
 

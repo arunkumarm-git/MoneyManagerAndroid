@@ -103,6 +103,7 @@ import com.moneymanagement.app.data.TransactionRow
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.settings.LocaleHelper
 import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProChipBadge
 import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.pro.ProPausedBanner
 import com.moneymanagement.app.ui.common.CategoryAvatar
@@ -844,6 +845,7 @@ fun ReportsScreen(
                     FrameworkMixComparisonCard(
                         mix = fwMix,
                         currencySymbol = currencySymbol,
+                        isProUnlocked = entitlement.hasProAccess,
                         onNavigateToFramework = onNavigateToFramework,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -934,7 +936,7 @@ fun ReportsScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .animateItemPlacement()
+                            .animateItem()
                             .semantics(mergeDescendants = true) {}
                             .padding(horizontal = 16.dp),
                         shape = MaterialTheme.shapes.large,
@@ -1423,6 +1425,7 @@ private fun BudgetHealthRow(
 private fun FrameworkMixComparisonCard(
     mix: FrameworkPeriodMix,
     currencySymbol: String,
+    isProUnlocked: Boolean,
     onNavigateToFramework: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -1455,7 +1458,15 @@ private fun FrameworkMixComparisonCard(
                 }
                 if (onNavigateToFramework != null) {
                     TextButton(onClick = soundClick(onNavigateToFramework)) {
-                        Text(stringResource(R.string.categories_planner_link))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(stringResource(R.string.categories_planner_link))
+                            if (!isProUnlocked) {
+                                ProChipBadge()
+                            }
+                        }
                     }
                 }
             }

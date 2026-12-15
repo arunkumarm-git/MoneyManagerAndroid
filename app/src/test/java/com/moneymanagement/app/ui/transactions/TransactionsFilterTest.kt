@@ -194,6 +194,7 @@ class TransactionsFilterTest {
         )
         assertEquals(listOf(2L), debtFiltered.map { it.txn.id })
         assertEquals(1, TransactionFilterOptions(tagFilter = "Debt").activeOptionCount)
+        assertEquals(1, TransactionFilterOptions(tagFilter = "Debt").sheetFilterCount)
         assertTrue(TransactionFilterOptions(tagFilter = "Debt").hasAnyActiveFilter)
 
         val searchedByTag = applyTransactionFilters(

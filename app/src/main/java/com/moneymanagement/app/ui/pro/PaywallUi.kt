@@ -10,13 +10,17 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -50,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -102,6 +107,10 @@ enum class ProFeatureHighlight(
     RECURRING(
         titleRes = R.string.paywall_feat_recurring_title,
         descriptionRes = R.string.paywall_feat_recurring_desc,
+    ),
+    FRAMEWORK(
+        titleRes = R.string.paywall_feat_framework_title,
+        descriptionRes = R.string.paywall_feat_framework_desc,
     ),
     EMERGENCY_FUND(
         titleRes = R.string.paywall_feat_ef_title,
@@ -182,6 +191,7 @@ private val DEFAULT_PERK_RES = listOf(
     R.string.paywall_perk_debt,
     R.string.paywall_perk_cc,
     R.string.paywall_perk_unlimited,
+    R.string.paywall_perk_frameworks,
     R.string.paywall_perk_reports,
 )
 
@@ -195,8 +205,9 @@ internal fun orderedPerksForFeature(feature: ProFeatureHighlight): List<UiText> 
         ProFeatureHighlight.ACCOUNTS,
         ProFeatureHighlight.GOALS,
         ProFeatureHighlight.RECURRING -> 4
+        ProFeatureHighlight.FRAMEWORK -> 5
         ProFeatureHighlight.REPORTS,
-        ProFeatureHighlight.BACKUP_RESTORE -> 5
+        ProFeatureHighlight.BACKUP_RESTORE -> 6
     }
     if (leadIndex == 0) return DEFAULT_PERK_RES.map { UiText.Res(it) }
     val reordered = mutableListOf(UiText.Res(DEFAULT_PERK_RES[leadIndex]))
@@ -222,6 +233,15 @@ internal fun buildPersonalizedUsageHighlights(summary: ProUsageSummary): List<Ui
     }
     if (summary.goalsCount > 1) {
         items += UiText.Res(R.string.paywall_usage_goals, summary.goalsCount)
+    }
+    if (summary.activeReminderCount > 0) {
+        items += UiText.Plural(R.plurals.paywall_usage_reminders, summary.activeReminderCount, summary.activeReminderCount)
+    }
+    if (summary.debtsCount > 0) {
+        items += UiText.Plural(R.plurals.paywall_usage_debts, summary.debtsCount, summary.debtsCount)
+    }
+    if (summary.emergencyLocationsCount > 0) {
+        items += UiText.Plural(R.plurals.paywall_usage_ef, summary.emergencyLocationsCount, summary.emergencyLocationsCount)
     }
     return items.take(4)
 }
@@ -1036,6 +1056,244 @@ fun ProPausedBanner(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
             ) {
                 Text(buttonLabel, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+fun ProChipBadge(
+    modifier: Modifier = Modifier,
+    label: String = stringResource(R.string.pro_badge_short),
+) {
+    Surface(
+        shape = MaterialTheme.shapes.extraSmall,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(10.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+/**
+ * Full-screen hard-gate preview shown in place of Pro-only screens once the 14-day trial expires.
+ */
+@Composable
+fun ProFeatureLockedScreen(
+    feature: ProFeatureHighlight,
+    icon: ImageVector,
+    bullets: List<String>,
+    onUnlockClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    savedDataNote: String? = null,
+) {
+    val annualOffer by EntitlementManager.annualOffer.collectAsStateWithLifecycle()
+    val lifetimeOffer by EntitlementManager.lifetimeOffer.collectAsStateWithLifecycle()
+    val appColors = LocalAppColors.current
+
+    LaunchedEffect(Unit) {
+        EntitlementManager.refreshProductDetailsIfNeeded()
+    }
+
+    val ctaLabel = annualOffer?.formattedPrice?.let { stringResource(R.string.pro_locked_cta_from_yr, it) }
+        ?: lifetimeOffer?.formattedPrice?.let { stringResource(R.string.pro_locked_cta_once, it) }
+        ?: stringResource(R.string.pro_locked_cta_default)
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = Color.Transparent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(appColors.proHeroStart, appColors.proHeroMid, appColors.proHeroEnd)
+                        )
+                    ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.16f),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = appColors.proHighlightTint,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.pro_locked_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = appColors.proHighlightTint,
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(feature.titleRes),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = stringResource(feature.descriptionRes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.88f),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+
+            if (!savedDataNote.isNullOrBlank()) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = accentColor.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Shield,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = savedDataNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.paywall_everything_included),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    bullets.forEach { line ->
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = IncomeGreen,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(18.dp),
+                            )
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = rememberHapticClick { onUnlockClick() },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Icon(Icons.Filled.WorkspacePremium, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = ctaLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.pro_locked_reassurance),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+
+            TextButton(onClick = soundClick { EntitlementManager.restorePurchases() }) {
+                Text(stringResource(R.string.paywall_restore_purchase))
             }
         }
     }

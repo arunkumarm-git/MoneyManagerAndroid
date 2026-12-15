@@ -48,6 +48,7 @@ object AppSettings {
     private const val KEY_APP_LANGUAGE = "app_language"
     private const val KEY_BIOMETRIC_LOCK = "biometric_lock"
     private const val KEY_PRIVACY_MODE = "privacy_mode"
+    private const val KEY_SUBTRACT_CC_ON_DASHBOARD = "subtract_cc_on_dashboard"
     private const val KEY_SMS_TRACKING = "sms_tracking"
     private const val KEY_AUTO_APPROVE_SMS = "auto_approve_sms"
     private const val KEY_EMERGENCY_TARGET_MONTHS = "emergency_target_months"
@@ -86,6 +87,7 @@ object AppSettings {
     private const val KEY_SEEN_TIP_GOALS = "seen_tip_goals"
     private const val KEY_SEEN_TIP_REPORTS = "seen_tip_reports"
     private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
+    private const val KEY_NO_SPEND_CHECKIN_DATES = "no_spend_checkin_dates"
 
     private lateinit var prefs: SharedPreferences
 
@@ -112,6 +114,10 @@ object AppSettings {
     // Privacy Mask Mode (masks dashboard balances)
     private val _privacyModeEnabled = MutableStateFlow(false)
     val privacyModeEnabled: StateFlow<Boolean> = _privacyModeEnabled
+
+    // Subtract Credit Card debt from Dashboard Total Balance
+    private val _subtractCreditCardOnDashboard = MutableStateFlow(false)
+    val subtractCreditCardOnDashboard: StateFlow<Boolean> = _subtractCreditCardOnDashboard
 
     // SMS Auto-Tracking
     private val _smsTrackingEnabled = MutableStateFlow(false)
@@ -209,6 +215,10 @@ object AppSettings {
     private val _shouldShowWhatsNew = MutableStateFlow(false)
     val shouldShowWhatsNew: StateFlow<Boolean> = _shouldShowWhatsNew
 
+    // Daily No-Spend Check-In dates (ISO yyyy-MM-dd) for Goal Gradient streaks
+    private val _noSpendCheckInDates = MutableStateFlow<Set<String>>(emptySet())
+    val noSpendCheckInDates: StateFlow<Set<String>> = _noSpendCheckInDates
+
     val supportedCurrencies = listOf("₹", "$", "€", "£", "¥")
 
     fun init(context: Context) {
@@ -221,6 +231,7 @@ object AppSettings {
         _appLanguage.value = AppLanguage.fromTag(prefs.getString(KEY_APP_LANGUAGE, AppLanguage.DEFAULT.tag)).tag
         _biometricLockEnabled.value = prefs.getBoolean(KEY_BIOMETRIC_LOCK, false)
         _privacyModeEnabled.value = prefs.getBoolean(KEY_PRIVACY_MODE, false)
+        _subtractCreditCardOnDashboard.value = prefs.getBoolean(KEY_SUBTRACT_CC_ON_DASHBOARD, false)
         _smsTrackingEnabled.value = prefs.getBoolean(KEY_SMS_TRACKING, false)
         _autoApproveSms.value = prefs.getBoolean(KEY_AUTO_APPROVE_SMS, false)
         _emergencyTargetMonths.value = prefs.getInt(KEY_EMERGENCY_TARGET_MONTHS, 6)
@@ -270,6 +281,7 @@ object AppSettings {
         if (!prefs.contains(KEY_FIRST_INSTALL_TIME)) {
             prefs.edit().putLong(KEY_FIRST_INSTALL_TIME, System.currentTimeMillis()).apply()
         }
+        _noSpendCheckInDates.value = prefs.getStringSet(KEY_NO_SPEND_CHECKIN_DATES, emptySet())?.toSet() ?: emptySet()
     }
 
     fun setSoundEnabled(value: Boolean) {
@@ -308,6 +320,11 @@ object AppSettings {
     fun setPrivacyModeEnabled(enabled: Boolean) {
         _privacyModeEnabled.value = enabled
         prefs.edit().putBoolean(KEY_PRIVACY_MODE, enabled).apply()
+    }
+
+    fun setSubtractCreditCardOnDashboard(enabled: Boolean) {
+        _subtractCreditCardOnDashboard.value = enabled
+        prefs.edit().putBoolean(KEY_SUBTRACT_CC_ON_DASHBOARD, enabled).apply()
     }
 
     fun setSmsTrackingEnabled(enabled: Boolean) {
@@ -529,6 +546,25 @@ object AppSettings {
         _seenGoalsTip.value = false
         _seenReportsTip.value = false
         _shouldShowWhatsNew.value = false
+        _noSpendCheckInDates.value = emptySet()
+    }
+
+    fun recordNoSpendCheckIn(date: java.time.LocalDate = java.time.LocalDate.now()) {
+        val cutoff = date.minusDays(120).toString()
+        val updated = (_noSpendCheckInDates.value.filter { it >= cutoff } + date.toString()).toSet()
+        _noSpendCheckInDates.value = updated
+        if (::prefs.isInitialized) {
+            prefs.edit().putStringSet(KEY_NO_SPEND_CHECKIN_DATES, HashSet(updated)).apply()
+        }
+    }
+
+    fun removeNoSpendCheckIn(date: java.time.LocalDate = java.time.LocalDate.now()) {
+        val target = date.toString()
+        val updated = (_noSpendCheckInDates.value - target).toSet()
+        _noSpendCheckInDates.value = updated
+        if (::prefs.isInitialized) {
+            prefs.edit().putStringSet(KEY_NO_SPEND_CHECKIN_DATES, HashSet(updated)).apply()
+        }
     }
 
     fun recordSession() {

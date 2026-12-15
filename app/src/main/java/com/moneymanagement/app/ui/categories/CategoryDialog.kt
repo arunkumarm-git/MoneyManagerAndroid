@@ -17,13 +17,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moneymanagement.app.R
+import com.moneymanagement.app.billing.EntitlementManager
 import com.moneymanagement.app.data.Category
 import com.moneymanagement.app.data.FrameworkBucket
 import com.moneymanagement.app.data.FrameworkEngine
+import com.moneymanagement.app.ui.pro.LocalPaywallLauncher
+import com.moneymanagement.app.ui.pro.ProChipBadge
+import com.moneymanagement.app.ui.pro.ProFeatureHighlight
 import com.moneymanagement.app.ui.common.AmountField
 import com.moneymanagement.app.ui.common.EditSheet
 import com.moneymanagement.app.ui.common.TypeSegmentedControl
@@ -65,6 +71,8 @@ fun CategoryDialog(
     }
     var nameError by remember { mutableStateOf<String?>(null) }
     var budgetError by remember { mutableStateOf<String?>(null) }
+    val entitlement by EntitlementManager.status.collectAsStateWithLifecycle()
+    val launchPaywall = LocalPaywallLauncher.current
     val errNameMsg = stringResource(R.string.categories_error_name)
     val errBudgetMsg = stringResource(R.string.categories_error_budget)
 
@@ -114,11 +122,19 @@ fun CategoryDialog(
 
         if (type == "expense" && frameworkBuckets.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.categories_field_pillar),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.categories_field_pillar),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!entitlement.hasProAccess) {
+                        ProChipBadge()
+                    }
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -127,12 +143,23 @@ fun CategoryDialog(
                         FilterChip(
                             selected = selectedBucketId == bucket.id,
                             onClick = soundClick {
-                                selectedBucketId = bucket.id
-                                hasManuallyPickedBucket = true
+                                if (entitlement.hasProAccess) {
+                                    selectedBucketId = bucket.id
+                                    hasManuallyPickedBucket = true
+                                } else {
+                                    launchPaywall(ProFeatureHighlight.FRAMEWORK)
+                                }
                             },
                             label = { Text(localizedBucketName(bucket)) },
                         )
                     }
+                }
+                if (!entitlement.hasProAccess) {
+                    Text(
+                        text = stringResource(R.string.categories_pillar_pro_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

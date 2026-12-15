@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -56,7 +58,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -81,12 +86,18 @@ import com.moneymanagement.app.data.FrameworkEngine
 import com.moneymanagement.app.settings.AppLanguage
 import com.moneymanagement.app.settings.AppSettings
 import com.moneymanagement.app.settings.LocaleHelper
+import com.moneymanagement.app.ui.common.AuraMascot
+import com.moneymanagement.app.ui.common.ProgressStage
+import com.moneymanagement.app.ui.common.StageStatus
+import com.moneymanagement.app.ui.common.StagedProgressCard
 import com.moneymanagement.app.ui.common.soundClick
 import com.moneymanagement.app.ui.theme.AmberWarning
+import com.moneymanagement.app.ui.theme.AppMotion
 import com.moneymanagement.app.ui.theme.EmergencyCyan
 import com.moneymanagement.app.ui.theme.ExpenseRed
 import com.moneymanagement.app.ui.theme.IncomeGreen
 import com.moneymanagement.app.ui.theme.LocalReducedMotion
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class OnboardingStep {
@@ -120,6 +131,8 @@ fun OnboardingScreen(
     val currentSavedFramework by AppSettings.activeFrameworkId.collectAsStateWithLifecycle()
     var selectedCurrency by rememberSaveable { mutableStateOf(currentSavedCurrency) }
     var selectedFrameworkId by rememberSaveable { mutableStateOf(currentSavedFramework) }
+    var celebrateNonce by remember { mutableIntStateOf(0) }
+    var setupStageIndex by remember { mutableIntStateOf(-1) } // -1 = pager, 0..2 = Labor Illusion, 3 = Peak-End
 
     val langBadge = stringResource(R.string.onboarding_lang_badge)
     val langTitle = stringResource(R.string.onboarding_lang_title)
@@ -199,6 +212,27 @@ fun OnboardingScreen(
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val lastPageIndex = pages.lastIndex
 
+    LaunchedEffect(setupStageIndex, reducedMotion) {
+        if (setupStageIndex in 0..2) {
+            if (!reducedMotion) delay(320L)
+            setupStageIndex++
+        }
+    }
+
+    val completeOnboarding: (startTour: Boolean) -> Unit = { startTour ->
+        if (!isReplayMode) {
+            LocaleHelper.selectLanguage(context, currentSavedLanguage)
+        }
+        AppSettings.setCurrencySymbol(selectedCurrency)
+        if (!isReplayMode) {
+            AppSettings.setActiveFrameworkId(selectedFrameworkId, markConfigured = true)
+            onFrameworkConfirmed?.invoke(selectedFrameworkId)
+            if (startTour) AppSettings.startInteractiveWalkthrough() else AppSettings.skipAllWalkthrough()
+        }
+        AppSettings.setHasCompletedOnboarding(true)
+        onFinish()
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -254,7 +288,7 @@ fun OnboardingScreen(
                         }
                     } else {
                         AnimatedVisibility(
-                            visible = pagerState.currentPage < lastPageIndex,
+                            visible = pagerState.currentPage < lastPageIndex && setupStageIndex < 0,
                             enter = if (reducedMotion) EnterTransition.None else fadeIn(),
                             exit = if (reducedMotion) ExitTransition.None else fadeOut(),
                         ) {
@@ -279,6 +313,120 @@ fun OnboardingScreen(
                     }
                 }
 
+                // Goal Gradient endowed top progress bar
+                if (setupStageIndex < 0) {
+                    val targetProgress = ((pagerState.currentPage + 1).toFloat() / pages.size.toFloat()).coerceIn(0f, 1f)
+                    val animatedProgress by animateFloatAsState(
+                        targetValue = targetProgress,
+                        animationSpec = if (reducedMotion) snap() else tween(AppMotion.MEDIUM_2, easing = AppMotion.EmphasizedEasing),
+                        label = "onboarding_progress",
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { animatedProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(CircleShape),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            strokeCap = StrokeCap.Round,
+                        )
+                        Text(
+                            text = stringResource(R.string.onboarding_step_progress, pagerState.currentPage + 1, pages.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.End),
+                        )
+                    }
+                }
+
+                if (setupStageIndex >= 0) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        if (setupStageIndex <= 2) {
+                            val stageLabels = listOf(
+                                stringResource(R.string.onboarding_setup_stage1),
+                                stringResource(R.string.onboarding_setup_stage2),
+                                stringResource(R.string.onboarding_setup_stage3),
+                            )
+                            val stages = stageLabels.mapIndexed { idx, label ->
+                                ProgressStage(
+                                    label = label,
+                                    status = when {
+                                        idx < setupStageIndex -> StageStatus.DONE
+                                        idx == setupStageIndex -> StageStatus.ACTIVE
+                                        else -> StageStatus.PENDING
+                                    },
+                                )
+                            }
+                            AuraMascot(
+                                isWriting = true,
+                                modifier = Modifier
+                                    .size(120.dp)
+                                    .padding(bottom = 12.dp),
+                            )
+                            StagedProgressCard(
+                                title = stringResource(R.string.onboarding_setup_title),
+                                stages = stages,
+                            )
+                        } else {
+                            AuraMascot(
+                                celebrateNonce = 1,
+                                modifier = Modifier
+                                    .size(148.dp)
+                                    .padding(bottom = 12.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.onboarding_peak_title),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.onboarding_peak_sub),
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(24.dp))
+                            Button(
+                                onClick = soundClick { completeOnboarding(true) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp),
+                                shape = MaterialTheme.shapes.medium,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.onboarding_start_guided_tour),
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(
+                                onClick = soundClick { completeOnboarding(false) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.onboarding_skip_tour_explore))
+                            }
+                        }
+                    }
+                    return@Column
+                }
+
                 // Pager for slides
                 HorizontalPager(
                     state = pagerState,
@@ -295,6 +443,15 @@ fun OnboardingScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
+                        AuraMascot(
+                            isWriting = page.step == OnboardingStep.CASH_FLOW || page.step == OnboardingStep.PERSONALIZATION,
+                            celebrateNonce = celebrateNonce,
+                            onMascotTap = { celebrateNonce++ },
+                            modifier = Modifier
+                                .size(124.dp)
+                                .padding(bottom = 6.dp),
+                        )
+
                         Surface(
                             shape = MaterialTheme.shapes.medium,
                             color = page.accentColor.copy(alpha = 0.12f),
@@ -345,13 +502,22 @@ fun OnboardingScreen(
                                 selectedLanguageTag = currentSavedLanguage,
                                 onSelectLanguage = { tag -> LocaleHelper.selectLanguage(context, tag) },
                             )
-                            OnboardingStep.CASH_FLOW -> SlideCashFlowPreview(selectedCurrency)
+                            OnboardingStep.CASH_FLOW -> SlideCashFlowPreview(
+                                currency = selectedCurrency,
+                                onSimulateExpense = { celebrateNonce++ },
+                            )
                             OnboardingStep.PRIVACY_AUTOMATION -> SlideAutomationSafetyPreview(selectedCurrency)
                             OnboardingStep.PERSONALIZATION -> SlideCurrencyPicker(
                                 selectedCurrency = selectedCurrency,
-                                onSelectCurrency = { selectedCurrency = it },
+                                onSelectCurrency = {
+                                    selectedCurrency = it
+                                    celebrateNonce++
+                                },
                                 selectedFrameworkId = selectedFrameworkId,
-                                onSelectFramework = { selectedFrameworkId = it },
+                                onSelectFramework = {
+                                    selectedFrameworkId = it
+                                    celebrateNonce++
+                                },
                             )
                         }
                     }
@@ -438,16 +604,12 @@ fun OnboardingScreen(
                                     }
                                 } else {
                                     if (!isReplayMode) {
-                                        LocaleHelper.selectLanguage(context, currentSavedLanguage)
+                                        setupStageIndex = if (reducedMotion) 3 else 0
+                                    } else {
+                                        AppSettings.setCurrencySymbol(selectedCurrency)
+                                        AppSettings.setHasCompletedOnboarding(true)
+                                        onFinish()
                                     }
-                                    AppSettings.setCurrencySymbol(selectedCurrency)
-                                    if (!isReplayMode) {
-                                        AppSettings.setActiveFrameworkId(selectedFrameworkId, markConfigured = true)
-                                        onFrameworkConfirmed?.invoke(selectedFrameworkId)
-                                        AppSettings.startInteractiveWalkthrough()
-                                    }
-                                    AppSettings.setHasCompletedOnboarding(true)
-                                    onFinish()
                                 }
                             },
                             modifier = Modifier
@@ -585,7 +747,10 @@ private fun SlideLanguagePicker(
 // Slide 1 Graphic: Interactive Cash Flow & Safe-to-Spend Demo
 // ──────────────────────────────────────────────────────────────
 @Composable
-private fun SlideCashFlowPreview(currency: String) {
+private fun SlideCashFlowPreview(
+    currency: String,
+    onSimulateExpense: () -> Unit = {},
+) {
     var simulatedCoffeeLogged by remember { mutableStateOf(false) }
     val expenseLabel = if (simulatedCoffeeLogged) "-$currency 25,250" else "-$currency 24,800"
     val safePerDayText = if (simulatedCoffeeLogged) {
@@ -689,7 +854,10 @@ private fun SlideCashFlowPreview(currency: String) {
 
             FilterChip(
                 selected = simulatedCoffeeLogged,
-                onClick = soundClick { simulatedCoffeeLogged = !simulatedCoffeeLogged },
+                onClick = soundClick {
+                    simulatedCoffeeLogged = !simulatedCoffeeLogged
+                    onSimulateExpense()
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = if (simulatedCoffeeLogged) Icons.Filled.CheckCircle else Icons.Filled.TouchApp,
@@ -956,11 +1124,30 @@ private fun SlideCurrencyPicker(
                                 modifier = Modifier.size(20.dp),
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    if (id == FrameworkEngine.FRAMEWORK_VEDIC_ID) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.onboarding_recommended_badge),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
                                     text = breakdown,
                                     style = MaterialTheme.typography.bodySmall,

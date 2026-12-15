@@ -286,8 +286,8 @@
     <string name="settings_trial_subtitle_base">14-நாள் சோதனையில் அனைத்து Pro வசதிகளும் திறக்கப்பட்டுள்ளன.</string>
     <string name="settings_trial_subtitle_with_price">14-நாள் சோதனையில் அனைத்து Pro வசதிகளும் திறக்கப்பட்டுள்ளன. திட்டங்கள் %1$s முதல்.</string>
     <string name="settings_free_title">Aura இலவசத் திட்டம்</string>
-    <string name="settings_free_subtitle_with_price">தானியங்கி SMS, செல்வத் திட்டமிடல் &amp; 6-மாத போக்குகளை %1$s-இல் திறக்கவும்.</string>
-    <string name="settings_free_subtitle_default">வருடாந்திர அல்லது வாழ்நாள் Pro மூலம் தானியங்கி SMS, செல்வத் திட்டமிடல் &amp; 6-மாத போக்குகளைப் பெறுங்கள்.</string>
+    <string name="settings_free_subtitle_with_price">தானியங்கி SMS, கிரெடிட் கார்டு, தொடர் EMI &amp; நினைவூட்டல்கள், பட்ஜெட் கட்டமைப்பு &amp; 6-மாத போக்குகளை %1$s-இல் திறக்கவும்.</string>
+    <string name="settings_free_subtitle_default">Pro மூலம் தானியங்கி SMS, கிரெடிட் கார்டு, தொடர் EMI &amp; நினைவூட்டல்கள், பட்ஜெட் கட்டமைப்பு &amp; 6-மாத போக்குகளைத் திறக்கவும்.</string>
     <string name="settings_upgrade_price">மேம்படுத்து · %1$s</string>
     <string name="settings_upgrade_lifetime">வாழ்நாள் திட்டத்திற்கு மேம்படுத்து</string>
     <string name="settings_manage_plan">திட்டத்தை நிர்வகி</string>
@@ -1078,20 +1078,33 @@
     <string name="paywall_perk_sms">தானியங்கி உள்ளூர் வங்கி &amp; UPI SMS கண்காணிப்பு</string>
     <string name="paywall_perk_ef">அவசரகாலப் பாதுகாப்பு நிதி &amp; 3-தொகுப்பு திட்டமிடல்</string>
     <string name="paywall_perk_debt">கடன் அடைப்பு (ஸ்னோபால் &amp; அவலாஞ்ச்) கணிப்பான்</string>
-    <string name="paywall_perk_cc">கிரெடிட் கார்டு பில் கெடு &amp; குறைந்த இருப்பு எச்சரிக்கைகள்</string>
-    <string name="paywall_perk_unlimited">வரம்பற்ற கணக்குகள், இலக்குகள் &amp; தொடர் பதிவுகள்</string>
+    <string name="paywall_perk_cc">கிரெடிட் கார்டு மேலாளர், பில் கெடு &amp; குறைந்த இருப்பு எச்சரிக்கைகள்</string>
+    <string name="paywall_perk_unlimited">வரம்பற்ற கணக்குகள், இலக்குகள், தொடர் EMI &amp; நினைவூட்டல்கள்</string>
+    <string name="paywall_perk_frameworks">50/30/20, வேத &amp; தனிப்பயன் பட்ஜெட் கட்டமைப்புகள்</string>
     <string name="paywall_perk_reports">6-மாத போக்கு, தனிப்பயன் தேதி &amp; JSON/CSV மீட்டெடுப்பு</string>
     <plurals name="paywall_usage_sms">
         <item quantity="one">%1$d வங்கி &amp; UPI எச்சரிக்கை தானாகக் கண்டறியப்பட்டது</item>
         <item quantity="other">%1$d வங்கி &amp; UPI எச்சரிக்கைகள் தானாகக் கண்டறியப்பட்டன</item>
     </plurals>
     <plurals name="paywall_usage_cards">
-        <item quantity="one">%1$d கிரெடிட் கார்டு பில் &amp; வரம்பிற்குக் கண்காணிக்கப்படுகிறது</item>
-        <item quantity="other">%1$d கிரெடிட் கார்டுகள் பில் &amp; வரம்பிற்குக் கண்காணிக்கப்படுகின்றன</item>
+        <item quantity="one">பில் &amp; வரம்பிற்கு %1$d கிரெடிட் கார்டு கண்காணிக்கப்படுகிறது</item>
+        <item quantity="other">பில் &amp; வரம்பிற்கு %1$d கிரெடிட் கார்டுகள் கண்காணிக்கப்படுகின்றன</item>
     </plurals>
     <plurals name="paywall_usage_recurring">
         <item quantity="one">%1$d தொடர் பில் திட்டமிடப்பட்டுள்ளது</item>
         <item quantity="other">%1$d தொடர் பில்கள் திட்டமிடப்பட்டுள்ளன</item>
+    </plurals>
+    <plurals name="paywall_usage_reminders">
+        <item quantity="one">%1$d கட்டண நினைவூட்டல் அமைக்கப்பட்டது</item>
+        <item quantity="other">%1$d கட்டண நினைவூட்டல்கள் அமைக்கப்பட்டன</item>
+    </plurals>
+    <plurals name="paywall_usage_debts">
+        <item quantity="one">கடன் திட்டத்தில் %1$d கடன் கண்காணிக்கப்படுகிறது</item>
+        <item quantity="other">கடன் திட்டத்தில் %1$d கடன்கள் கண்காணிக்கப்படுகின்றன</item>
+    </plurals>
+    <plurals name="paywall_usage_ef">
+        <item quantity="one">%1$d அவசரகால நிதி இடம் சேமிக்கப்பட்டது</item>
+        <item quantity="other">%1$d அவசரகால நிதி இடங்கள் சேமிக்கப்பட்டன</item>
     </plurals>
     <string name="paywall_usage_accounts">%1$d கணக்குகள் கண்காணிக்கப்படுகின்றன (இலவச வரம்பு 2)</string>
     <string name="paywall_usage_goals">%1$d சேமிப்பு இலக்குகள் செயலில் (இலவச வரம்பு 1)</string>
@@ -1145,13 +1158,13 @@
     <string name="paywall_trial_ended_tampered">Pro சோதனை முடிந்தது</string>
     <string name="paywall_trial_ended_14d">உங்கள் 14-நாள் Pro சோதனை முடிந்தது</string>
     <string name="paywall_data_safe">உங்கள் தரவு அனைத்தும் பாதுகாப்பாக உள்ளன (%1$d பரிவர்த்தனைகள், %2$d கணக்குகள், %3$d இலக்குகள்).</string>
-    <string name="paywall_free_plan_summary">Aura இலவசத் திட்டத்திற்கு மாறியுள்ளது: வரம்பற்ற தினசரி பதிவு, பட்ஜெட்கள், பயோமெட்ரிக் பூட்டு மற்றும் CSV ஏற்றுமதி எப்போதும் இலவசம்.</string>
+    <string name="paywall_free_plan_summary">Aura இலவசத் திட்டத்திற்கு மாறியுள்ளது: கையேடு தினசரி பதிவு, வகைகள், 2 கணக்குகள், 1 சேமிப்பு இலக்கு, பயோமெட்ரிக் பூட்டு மற்றும் CSV ஏற்றுமதி எப்போதும் இலவசம்.</string>
     <string name="paywall_during_trial">சோதனையின் போது: %1$s.</string>
     <string name="paywall_option_both">வருடாந்திர Pro (%1$s/ஆண்டு) அல்லது ஒருமுறை வாழ்நாள் திறப்பு (%2$s)</string>
     <string name="paywall_option_lifetime">ஒருமுறை வாழ்நாள் திறப்பு (%1$s) அல்லது வருடாந்திர Pro</string>
     <string name="paywall_option_annual">வருடாந்திர Pro (%1$s/ஆண்டு) அல்லது ஒருமுறை வாழ்நாள் திறப்பு</string>
     <string name="paywall_option_default">வருடாந்திர Pro அல்லது ஒருமுறை வாழ்நாள் திறப்பு</string>
-    <string name="paywall_keep_pro_body">%1$s உடன் தானியங்கி SMS, அவசர நிதி திருத்தம், கடன் அடைப்பு, கார்டு எச்சரிக்கைகள் &amp; 6-மாத போக்குகளைத் தொடருங்கள் — முதல் முறை கார்டு தாமதக் கட்டணத்தைத் தவிர்க்கும்போதே பலன் தரும்.</string>
+    <string name="paywall_keep_pro_body">%1$s உடன் தானியங்கி SMS, கிரெடிட் கார்டுகள், தொடர் EMI &amp; நினைவூட்டல்கள், பட்ஜெட் கட்டமைப்புகள், அவசர நிதி, கடன் அடைப்பு &amp; 6-மாத போக்குகளைத் திறக்கவும் — முதல் முறை தாமதக் கட்டணத்தைத் தவிர்க்கும்போதே பலன் தரும்.</string>
     <string name="paywall_choose_plan_cta">திட்டத்தைத் தேர்ந்தெடு</string>
     <string name="paywall_trial_last_day">உங்கள் Aura Pro சோதனையின் கடைசி நாள்</string>
     <plurals name="paywall_trial_days_left">
@@ -1171,23 +1184,73 @@
     <string name="paywall_feat_general_title">Aura Pro-வைத் திறக்கவும்</string>
     <string name="paywall_feat_general_desc" formatted="false">நெகிழ்வான வருடாந்திர அணுகல் அல்லது ஒருமுறை செலுத்தி வாழ்நாள் உரிமையைத் தேர்ந்தெடுக்கவும் — விளம்பரங்கள் இல்லை, 100% ஆஃப்லைன்.</string>
     <string name="paywall_feat_sms_title">தானியங்கி வங்கி &amp; UPI SMS கண்காணிப்பு</string>
-    <string name="paywall_feat_sms_desc">தரவு தொலைபேசியை விட்டு வெளியேறாமல் உள்ளூரிலேயே பற்று/வரவு SMS-களைத் தானாகக் கண்டறியவும்.</string>
+    <string name="paywall_feat_sms_desc">தரவு வெளியேறாமல் உள்ளூரிலேயே பற்று/வரவு SMS-களைக் கண்டறியவும், 90 நாட்கள் வரை ஸ்கேன் செய்து வரைவுகளை ஏற்கவும்.</string>
     <string name="paywall_feat_accounts_title">வரம்பற்ற கணக்குகள்</string>
     <string name="paywall_feat_accounts_desc">இலவசத் திட்டம் 2 கணக்குகளை மட்டுமே அனுமதிக்கும். வரம்பற்ற வங்கி, கார்டு &amp; வாலெட்களைச் சேர்க்க மேம்படுத்தவும்.</string>
     <string name="paywall_feat_goals_title">வரம்பற்ற சேமிப்பு இலக்குகள்</string>
     <string name="paywall_feat_goals_desc">இலவசத் திட்டம் 1 இலக்கை மட்டுமே அனுமதிக்கும். வரம்பற்ற இலக்குகளை உருவாக்க மேம்படுத்தவும்.</string>
-    <string name="paywall_feat_recurring_title">தானியங்கி தொடர் பில்கள்</string>
-    <string name="paywall_feat_recurring_desc">வாடகை, சம்பளம் மற்றும் சந்தாக்களைக் குறித்த நேரத்தில் தானாகப் பதிவு செய்க.</string>
+    <string name="paywall_feat_recurring_title">தொடர் பில்கள், EMI &amp; நினைவூட்டல்கள்</string>
+    <string name="paywall_feat_recurring_desc">வாடகை, சம்பளம், கார்டு EMI &amp; சந்தாக்களைக் குறித்த நேரத்தில் தானாகப் பதிவு செய்து நினைவூட்டல்களைப் பெறுங்கள்.</string>
+    <string name="paywall_feat_framework_title">பட்ஜெட் கட்டமைப்புகள் &amp; Safe-to-Spend</string>
+    <string name="paywall_feat_framework_desc">50/30/20, வேத 5-தூண் அல்லது தனிப்பயன் பட்ஜெட் விதிகள், வருமான அடிப்படை &amp; தினசரி Safe-to-Spend வரம்புகளைத் தனிப்பயனாக்கவும்.</string>
     <string name="paywall_feat_ef_title">அவசரகாலப் பாதுகாப்பு நிதி திட்டமிடல்</string>
     <string name="paywall_feat_ef_desc">பல இட இருப்புகளைத் திருத்தவும், இலக்கு மாதங்களை அமைக்கவும், 3-தொகுப்புகளைச் சமநிலைப்படுத்தவும்.</string>
     <string name="paywall_feat_debt_title">கடன் அடைப்பு வழிகாட்டி</string>
     <string name="paywall_feat_debt_desc">ஸ்னோபால் vs அவலாஞ்ச் முறைகளை ஒப்பிட்டு, கார்டுகளை ஒத்திசைத்து கடனில்லா தேதியைக் கண்காணிக்கவும்.</string>
-    <string name="paywall_feat_cc_title">ஸ்மார்ட் கிரெடிட் கார்டு எச்சரிக்கைகள்</string>
-    <string name="paywall_feat_cc_desc">வரம்பற்ற கார்டுகளைச் சேர்த்து 7நா/3நா/1நா பில் நினைவூட்டல்கள் &amp; பற்றாக்குறை எச்சரிக்கைகளைப் பெறுங்கள்.</string>
+    <string name="paywall_feat_cc_title">ஸ்மார்ட் கிரெடிட் கார்டு மேலாளர்</string>
+    <string name="paywall_feat_cc_desc">வரம்பற்ற கார்டுகளைச் சேர்த்து, EMI கண்காணித்து 7நா/3நா/1நா பில் நினைவூட்டல்கள் &amp; பற்றாக்குறை எச்சரிக்கைகளைப் பெறுங்கள்.</string>
     <string name="paywall_feat_reports_title">6-மாத போக்கு &amp; தனிப்பயன் பகுப்பாய்வு</string>
     <string name="paywall_feat_reports_desc">பல மாத பணப்புழக்கப் போக்கு, பழைய மாதங்கள் &amp; தனிப்பயன் தேதி வடிகட்டிகளை ஆராயுங்கள்.</string>
     <string name="paywall_feat_backup_title">முழு JSON மீட்டெடுப்பு &amp; CSV இறக்குமதி</string>
     <string name="paywall_feat_backup_desc">வங்கி CSV அறிக்கைகளை இறக்குமதி செய்து எப்போது வேண்டுமானாலும் முழு JSON காப்புப்பிரதியை மீட்டெடுக்கவும்.</string>
+
+    <!-- Pro Hard-Gate Locked Screens -->
+    <string name="pro_badge_short">PRO</string>
+    <string name="pro_locked_badge">AURA PRO அம்சம்</string>
+    <string name="pro_locked_cta_from_yr">Aura Pro திறக்கவும் — %1$s/ஆண்டு முதல்</string>
+    <string name="pro_locked_cta_once">Aura Pro திறக்கவும் — ஒருமுறை %1$s</string>
+    <string name="pro_locked_cta_default">Aura Pro திட்டங்களைப் பார்</string>
+    <string name="pro_locked_reassurance">உங்கள் தரவு அனைத்தும் ஆஃப்லைனில் பாதுகாப்பாக உள்ளது; மேம்படுத்தியவுடன் உடனடியாகத் திறக்கும்.</string>
+    <string name="dashboard_fw_customize_pro">பட்ஜெட் கட்டமைப்பு · Pro →</string>
+    <string name="categories_pillar_pro_hint">பட்ஜெட் தூண் ஒதுக்கீட்டை மாற்றுவது Aura Pro-வில் உள்ளது.</string>
+    <string name="txn_cc_mode_emi_pro">EMI · Pro</string>
+    <string name="txn_cc_mode_monthly_pro">மாதாந்திரம் · Pro</string>
+    <plurals name="sms_locked_pending_note">
+        <item quantity="one">உங்கள் இன்பாக்ஸில் %1$d கண்டறியப்பட்ட SMS வரைவு காத்திருக்கிறது</item>
+        <item quantity="other">உங்கள் இன்பாக்ஸில் %1$d கண்டறியப்பட்ட SMS வரைவுகள் காத்திருக்கின்றன</item>
+    </plurals>
+    <string name="sms_locked_b1">வங்கி, UPI &amp; கார்டு பில் SMS-களுக்கான உள்ளூர் தானியங்கி கண்டறிதல்</string>
+    <string name="sms_locked_b2">நகல் நீக்கத்துடன் 90 நாட்கள் வரை பழைய SMS-களை ஸ்கேன் செய்க</string>
+    <string name="sms_locked_b3">1-தட்டலில் ஏற்கவும், திருத்தவும் அல்லது தானியங்கி சேர்ப்பை இயக்கவும்</string>
+    <plurals name="cc_locked_saved_note">
+        <item quantity="one">%1$d கிரெடிட் கார்டு ஆஃப்லைனில் பாதுகாப்பாக உள்ளது</item>
+        <item quantity="other">%1$d கிரெடிட் கார்டுகள் ஆஃப்லைனில் பாதுகாப்பாக உள்ளன</item>
+    </plurals>
+    <string name="cc_locked_b1">வரம்பற்ற கார்டுகள், பில் சுழற்சிகள் &amp; கார்டு செலவுகளை நிர்வகிக்கவும்</string>
+    <string name="cc_locked_b2">7நா / 3நா / 1நா பில் கெடு நினைவூட்டல்கள் &amp; வரம்பு எச்சரிக்கைகள்</string>
+    <string name="cc_locked_b3">கெடுவுக்கு முன் இணைக்கப்பட்ட வங்கியில் குறைந்த இருப்பு எச்சரிக்கை</string>
+    <plurals name="debt_locked_saved_note">
+        <item quantity="one">%1$d கடன் ஆஃப்லைனில் பாதுகாப்பாகச் சேமிக்கப்பட்டுள்ளது</item>
+        <item quantity="other">%1$d கடன்கள் ஆஃப்லைனில் பாதுகாப்பாகச் சேமிக்கப்பட்டுள்ளன</item>
+    </plurals>
+    <string name="debt_locked_b1">அவலாஞ்ச் (குறைந்த வட்டி) vs ஸ்னோபால் கடன் அடைப்பு ஒப்பீடு</string>
+    <string name="debt_locked_b2">கூடுதல் மாதாந்திர தொகையை மாற்றி வட்டி சேமிப்பைக் கணக்கிடுங்கள்</string>
+    <string name="debt_locked_b3">கிரெடிட் கார்டு நிலுவைகளை மாதாந்திரத் திட்டத்துடன் ஒத்திசைக்கவும்</string>
+    <plurals name="ef_locked_saved_note">
+        <item quantity="one">%1$d அவசரகால நிதி இடம் ஆஃப்லைனில் பாதுகாப்பாக உள்ளது</item>
+        <item quantity="other">%1$d அவசரகால நிதி இடங்கள் ஆஃப்லைனில் பாதுகாப்பாக உள்ளன</item>
+    </plurals>
+    <string name="ef_locked_b1">உண்மையான செலவுகளின் அடிப்படையில் பாதுகாப்பு மாதங்களைக் கணக்கிடுங்கள்</string>
+    <string name="ef_locked_b2">வங்கி சேமிப்பு, லிக்விட் ஃபண்ட், FD &amp; ரொக்கத்தைக் கண்காணிக்கவும்</string>
+    <string name="ef_locked_b3">3-தொகுப்பு முறை மூலம் உடனடி பணப்புழக்கத்தைச் சமநிலைப்படுத்துங்கள்</string>
+    <string name="recurring_locked_saved_note">%1$d தொடர் விதி(கள்) &amp; %2$d கட்டண நினைவூட்டல்(கள்) பாதுகாப்பாக உள்ளன</string>
+    <string name="recurring_locked_b1">வாடகை, சம்பளம், சந்தாக்கள் &amp; கார்டு EMI-களைத் தானாகப் பதிவு செய்க</string>
+    <string name="recurring_locked_b2">1-தட்டல் பணம் செலுத்தல் &amp; ஒத்திவைப்புடன் பில் நினைவூட்டல்கள்</string>
+    <string name="recurring_locked_b3">மீதமுள்ள EMI தவணைகள் &amp; மாதாந்திரப் பொறுப்புகளைக் கண்காணிக்கவும்</string>
+    <string name="fw_locked_saved_note">உங்கள் பட்ஜெட் கட்டமைப்பு &amp; வகை ஒதுக்கீடுகள் பாதுகாப்பாக உள்ளன</string>
+    <string name="fw_locked_b1">வேத 5-தூண், 50/30/20 &amp; தனிப்பயன் விதிகளுக்கு இடையே மாறவும்</string>
+    <string name="fw_locked_b2">மாதாந்திர வருமானம், ரொக்க வரம்பு &amp; பில் கழிவுகளை மாற்றவும்</string>
+    <string name="fw_locked_b3">Safe-to-Spend கணக்கீடு பார்த்து வகை தூண்களை ஒதுக்கவும்</string>
 
     <!-- App Update, Review & Biometric Defaults -->
     <string name="update_downloaded_toast">புதுப்பிப்பு பதிவிறக்கம் செய்யப்பட்டது! நிறுவ மீண்டும் தொடங்கவும்.</string>
@@ -1678,4 +1741,127 @@
     <string name="cc_pay_breakdown_regular">வழக்கமான செலவு: %1$s%2$s</string>
     <string name="cc_pay_breakdown_emis_header">EMI தவணைகளைச் சேர்:</string>
     <string name="cc_bill_quick_purchases_emi">செலவு + EMI</string>
+
+    <!-- Aura Mascot Companion -->
+    <string name="mascot_cd">Aura Money அணில் சின்னம்</string>
+    <string name="mascot_card_title">Aura துணை</string>
+    <string name="mascot_help_cd">Aura துணை மற்றும் தொடர் குறித்த விளக்கம்</string>
+    <string name="mascot_help_title">Aura துணை எவ்வாறு செயல்படுகிறது</string>
+    <string name="mascot_help_body">• தினசரி தொடர் &amp; 7-நாள் புள்ளிகள்: நீங்கள் வரவு அல்லது செலவைப் பதிவு செய்யும் எந்த நாளும் (பரிமாற்றங்கள் தவிர), அல்லது \"இன்று செலவில்லை\" எனக் குறிக்கும் நாளும் பச்சை நாளாகக் கணக்கிடப்படும். எல்லைக்கோடு கொண்ட புள்ளி இன்றைய நாள்.\n\n• இன்று செலவில்லை: போலி 0 பதிவுகள் இல்லாமல் இன்றைய நாளை செலவில்லா நாளாகக் குறிக்கும். தவறாகத் தட்டியிருந்தால் இன்று எப்போது வேண்டுமானாலும் மீண்டும் தட்டி செயல்தவிர்க்கலாம் (அல்லது பேனரில் உள்ள செயல்தவிர் பொத்தானை அழுத்தலாம்). இன்று செலவு சேர்த்தால் இது தானாக மாறிவிடும்.\n\n• ஊடாடும் சின்னம்: நாணயம் சுண்டவும் குறிப்பு பெறவும் Aura-வைத் தட்டவும், அல்லது விரலை நகர்த்தி அதன் பார்வையை இயக்கவும். வங்கி SMS மதிப்பாய்வு நிலுவையில் இருக்கும்போது Aura தானாக எழுதும் நிலையில் இருக்கும்.</string>
+    <string name="mascot_help_note">குறிப்பு: இது உங்கள் கணக்கு இருப்பை மாற்றாது — தினசரி கண்காணிப்பு ஒழுக்கத்தை மட்டுமே காட்டும்.</string>
+    <string name="mascot_hint_tap">தொடரை வளர்க்க பதிவைச் சேர்க்கவும் அல்லது செலவில்லா நாளைக் குறிக்கவும். Aura-வைத் தட்டிப் பாருங்கள்!</string>
+    <string name="mascot_hint_sms">உங்கள் கணக்குக்காக %1$d வங்கி SMS-களை ஆராய்கிறது.</string>
+    <string name="mascot_hint_checked_in">செலவில்லா நாள் குறிக்கப்பட்டது! செயல்தவிர்க்க மீண்டும் தட்டவும்.</string>
+    <string name="mascot_hint_saving">நல்ல ஒழுக்கம்! மாதச் சேமிப்பைத் தொடருங்கள்.</string>
+    <string name="mascot_hint_today_logged">இன்றைய செயல்பாடு பதிவானது. வாழ்த்துக்கு Aura-வைத் தட்டவும்!</string>
+    <string name="mascot_tap_tip_1">தினசரி சிறு பதிவுகள் பெரிய நிதி இலக்குகளை எளிதாக்கும்!</string>
+    <string name="mascot_tap_tip_2">செலவில்லா நாட்கள் உங்கள் Safe-to-Spend பாதுகாப்பை உயர்த்தும்.</string>
+    <string name="mascot_tap_tip_3">ஒவ்வொரு பதிவும் உங்கள் நிதித் தெளிவை அதிகரிக்கும்.</string>
+    <string name="mascot_action_review_sms">SMS பார் (%1$d)</string>
+    <string name="mascot_action_log_entry">பதிவு சேர்</string>
+
+    <!-- Subtract Credit Card Debt on Dashboard -->
+    <string name="dashboard_subtract_cc_chip_on">CC கழித்த நிகரம் (-%1$s%2$s)</string>
+    <string name="dashboard_subtract_cc_chip_on_masked">CC கழித்த நிகரம்</string>
+    <string name="dashboard_subtract_cc_chip_off">CC கழிக்கவும் (-%1$s%2$s)</string>
+    <string name="dashboard_subtract_cc_chip_off_masked">CC கழிக்கவும்</string>
+    <string name="dashboard_subtract_cc_breakdown">கணக்குகள் %1$s%2$s − கார்டுகள் %1$s%3$s</string>
+    <string name="dashboard_subtract_cc_breakdown_masked">கணக்குகள் •••• − கார்டுகள் ••••</string>
+    <string name="settings_subtract_cc_title">கிரெடிட் கார்டு கடனைக் கழிக்கவும்</string>
+    <string name="settings_subtract_cc_sub">அதிக செலவைத் தவிர்க்க முகப்பு இருப்பில் இருந்து கிரெடிட் கார்டு நிலுவையைக் கழிக்கவும்</string>
+
+    <!-- UX Psychology Enhancements -->
+    <string name="momentum_streak_days">%1$dநாள் தொடர்</string>
+    <string name="momentum_streak_start">தொடரைத் தொடங்கு</string>
+    <string name="momentum_week_summary">இந்த வாரம் %1$d/7 நாட்கள்</string>
+    <string name="momentum_no_spend_cta">இன்று செலவில்லை</string>
+    <string name="momentum_no_spend_checked_undo">இன்று செலவில்லை ✓</string>
+    <string name="momentum_no_spend_undo_cd">இன்றைய செலவில்லா பதிவை நீக்கு</string>
+    <string name="momentum_expense_logged_today">இன்று செலவு பதிவானது</string>
+    <string name="momentum_no_spend_peak_title">செலவில்லாத நாள் பதிவு!</string>
+    <string name="momentum_no_spend_peak_sub">தொடர் %1$d நாளாக உயர்ந்தது. தொடருங்கள்!</string>
+    <string name="momentum_no_spend_undone_title">செலவில்லா பதிவு நீக்கப்பட்டது</string>
+    <string name="momentum_no_spend_undone_sub">இன்றைய செலவில்லா குறிப்பு அகற்றப்பட்டது.</string>
+    <string name="dashboard_show_more_updates">மேலும் %1$d அறிவிப்புகள்</string>
+    <string name="dashboard_hide_extra_updates">கூடுதல் அறிவிப்புகளை மறை</string>
+    <string name="dashboard_focus_today_badge">இன்றைய கவனம்</string>
+    <string name="peak_txn_saved_title">பதிவு சேமிக்கப்பட்டது!</string>
+    <string name="peak_txn_saved_safe_sub">இன்று செலவழிக்க மீதம்: %1$s%2$s</string>
+    <string name="peak_txn_saved_streak_sub">நாள் %1$d கண்காணிப்பு தொடர்கிறது</string>
+    <string name="peak_reminder_paid_title">பில் செலுத்தப்பட்டதாகக் குறிக்கப்பட்டது!</string>
+
+    <!-- Step 3: Category Picker, Filters & Goal Milestones -->
+    <string name="txn_category_quick_picks">விரைவுப் பிரிவுகள்</string>
+    <string name="txn_category_more_btn">அனைத்தும் (%1$d)</string>
+    <string name="txn_category_picker_title">பிரிவைத் தேர்ந்தெடுக்கவும்</string>
+    <string name="txn_category_search_hint">பிரிவுகளைத் தேடு…</string>
+    <string name="txn_category_other_group">மற்ற பிரிவுகள்</string>
+    <string name="txn_category_no_matches">பொருந்தும் பிரிவுகள் இல்லை</string>
+    <string name="txns_quick_this_month">இந்த மாதம்</string>
+    <string name="txns_quick_cards">கார்டுகள்</string>
+    <string name="txns_filter_tags">குறிச்சொற்கள்</string>
+    <string name="txns_filter_all_tags">அனைத்து குறிச்சொற்கள்</string>
+    <string name="goals_milestone_almost_there">நெருங்கிவிட்டீர்கள்! முடிய இன்னும் %1$s%2$s மட்டுமே</string>
+    <string name="goals_milestone_next_step">%3$d%% இலக்கை அடைய இன்னும் %1$s%2$s</string>
+    <string name="goals_milestone_completed_banner">இலக்கு முழுமையாக எட்டப்பட்டது — வாழ்த்துகள்!</string>
+    <string name="goals_quick_next_milestone">%1$d%% எட்டு</string>
+    <string name="goals_quick_finish_goal">இலக்கை முடி</string>
+    <string name="goals_celebration_title">%1$s இலக்கு எட்டப்பட்டது!</string>
+    <string name="goals_celebration_sub">உங்கள் சேமிப்பு இலக்கின் 100%% ஐ வெற்றிகரமாக எட்டியுள்ளீர்கள்.</string>
+    <string name="goals_celebration_metric">%1$s%2$s சேமிக்கப்பட்டது</string>
+    <string name="goals_milestone_toast_title">%1$d%% மைல்கல் எட்டப்பட்டது!</string>
+    <string name="goals_deposit_banner_title">%1$s இலக்கில் சேர்க்கப்பட்டது</string>
+    <string name="goals_deposit_banner_sub">%1$d%% நிறைவு • மீதம் %2$s%3$s</string>
+    <string name="ef_next_milestone_nudge">%3$d-மாத பாதுகாப்பு மைல்கல்லுக்கு இன்னும் %1$s%2$s</string>
+    <string name="ef_all_milestones_funded">முழு இலக்கு அவசர நிதி தயார்!</string>
+
+    <!-- Step 4: Onboarding, Wrapped, SMS & Debt UX -->
+    <string name="onboarding_step_progress">படி %1$d / %2$d</string>
+    <string name="onboarding_recommended_badge">பரிந்துரைக்கப்பட்டது</string>
+    <string name="onboarding_setup_title">Aura Money அமைக்கப்படுகிறது</string>
+    <string name="onboarding_setup_stage1">நாணயம் &amp; பட்ஜெட் விதிகள் அமைக்கப்படுகிறது</string>
+    <string name="onboarding_setup_stage2">தொடக்கப் பிரிவுகள் தயாராகின்றன</string>
+    <string name="onboarding_setup_stage3">Safe-to-Spend கணக்கீடு தொடங்குகிறது</string>
+    <string name="onboarding_peak_title">உங்கள் நிதி கட்டுப்பாட்டு மையம் தயார்!</string>
+    <string name="onboarding_peak_sub">அனைத்தும் உங்கள் சாதனத்தில் 100%% ஆஃப்லைனில் பாதுகாப்பாக இருக்கும். 30-விநாடி வழிகாட்டியைப் பார்க்கலாமா?</string>
+    <string name="wrapped_analyzing_title">உங்கள் %1$s Wrapped தயாராகிறது</string>
+    <string name="wrapped_analyzing_stage1">மாதாந்திர பண ஓட்டம் கணக்கிடப்படுகிறது</string>
+    <string name="wrapped_analyzing_stage2">செலவு பழக்கங்கள் &amp; தொடர்கள் அளவிடப்படுகிறது</string>
+    <string name="wrapped_analyzing_stage3">உங்கள் மாதாந்திர பாணி கண்டறியப்படுகிறது</string>
+    <string name="sms_scan_progress_title">வங்கி &amp; UPI SMS-கள் ஆராயப்படுகிறது</string>
+    <string name="sms_scan_stage_reading">சமீபத்திய SMS (%1$dd) படிக்கப்படுகிறது</string>
+    <string name="sms_scan_stage_parsing">வரவு, செலவு &amp; UPI தகவல்கள் பிரித்தெடுக்கப்படுகிறது</string>
+    <string name="sms_scan_stage_matching">கணக்குகள் &amp; கார்டு எண்கள் பொருத்தப்படுகிறது</string>
+    <string name="sms_scan_stage_dedup">நகல்கள் சரிபார்த்து கார்டு பில்கள் இணைக்கப்படுகிறது</string>
+    <string name="sms_inbox_zero_title">இன்பாக்ஸ் பூஜ்யம்! அனைத்தும் பதிவானது</string>
+    <string name="sms_inbox_zero_sub">%1$d பரிவர்த்தனை(கள்) உங்கள் கணக்கில் சேர்க்கப்பட்டன.</string>
+    <string name="debt_recalculating_label">கடன் அடைப்புத் திட்டம் கணக்கிடப்படுகிறது…</string>
+    <string name="debt_optimal_badge">குறைந்த வட்டி</string>
+
+    <!-- Step 5: Categories, Settings & Framework UX -->
+    <string name="categories_search_placeholder">பிரிவுகளைத் தேடு…</string>
+    <string name="categories_filter_all">அனைத்தும்</string>
+    <string name="categories_filter_unassigned">ஒதுக்கப்படாதவை</string>
+    <string name="categories_search_empty">பொருந்தும் பிரிவுகள் இல்லை</string>
+    <string name="settings_search_hint">அமைப்புகள், காப்புப்பிரதி, SMS, நாணயம் தேடு…</string>
+    <string name="settings_tab_all">அனைத்தும்</string>
+    <string name="settings_tab_general">பொது</string>
+    <string name="settings_tab_automation">SMS &amp; கார்டுகள்</string>
+    <string name="settings_tab_data">தரவு &amp; பூட்டு</string>
+    <string name="settings_tab_about">உதவி &amp; ஆப்</string>
+    <string name="settings_search_empty">\"%1$s\" க்கு அமைப்புகள் இல்லை</string>
+    <string name="settings_restore_progress_title">காப்புப்பிரதி சரிபார்த்து மீட்டெடுக்கிறது</string>
+    <string name="settings_restore_stage1">காப்புப்பிரதி அமைப்பு சரிபார்க்கப்படுகிறது</string>
+    <string name="settings_restore_stage2">கணக்குகள், கார்டுகள் &amp; பிரிவுகள் சரிபார்க்கப்படுகிறது</string>
+    <string name="settings_restore_stage3">தரவுத்தளம் பாதுகாப்பாக மீட்டெடுக்கப்படுகிறது</string>
+    <string name="settings_restore_peak_title">காப்புப்பிரதி பாதுகாப்பாக மீட்டெடுக்கப்பட்டது</string>
+    <string name="settings_restore_peak_sub">உங்கள் கணக்குகள், கார்டுகள், பட்ஜெட்கள் மற்றும் பரிவர்த்தனைகள் தயார்.</string>
+    <string name="settings_csv_peak_title">CSV இறக்குமதி முடிந்தது!</string>
+    <string name="settings_csv_peak_sub">%1$d பரிவர்த்தனை(கள்) உங்கள் கணக்கில் சேர்க்கப்பட்டன.</string>
+    <string name="fw_advanced_rules_toggle">கணக்கீடு &amp; என்ஜின் விதிகள்</string>
+    <string name="fw_recommended_badge">சிறந்த தேர்வு</string>
+    <string name="cc_detail_next_statement">அடுத்த ஸ்டேட்மென்ட்</string>
+    <string name="cc_detail_monthly_emis">செயலில் உள்ள மாதாந்திர EMI</string>
+    <string name="cc_detail_est_cycle_bill">அடுத்த சுழற்சி மதிப்பீடு</string>
+    <string name="cc_detail_cycle_emi_note">மொத்த பில் நிலுவை உங்கள் வெளியான ஸ்டேட்மென்ட்டை (SMS அல்லது திருத்தம்) காட்டுகிறது. செயலில் உள்ள EMI-கள் இந்த சுழற்சி மதிப்பீட்டில் சேர்க்கப்பட்டு, அவற்றின் தவணை நாளில் செயல்பாட்டில் பதியும்.</string>
 </resources>

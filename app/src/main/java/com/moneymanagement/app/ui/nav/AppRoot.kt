@@ -147,6 +147,9 @@ fun AppRoot(
     val detectedSmsCount by repository.detectedSmsCount.collectAsStateWithLifecycle(initialValue = 0)
     val recurringList by repository.recurringTransactions.collectAsStateWithLifecycle(initialValue = emptyList())
     val creditCards by repository.creditCards.collectAsStateWithLifecycle(initialValue = emptyList())
+    val paymentReminders by repository.paymentReminders.collectAsStateWithLifecycle(initialValue = emptyList())
+    val debts by repository.debts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val emergencyFunds by repository.emergencyFunds.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val usageSummary = remember(
         detectedSmsCount,
@@ -155,6 +158,9 @@ fun AppRoot(
         recurringList,
         creditCards.size,
         txns.size,
+        paymentReminders,
+        debts.size,
+        emergencyFunds.size,
     ) {
         ProUsageSummary(
             detectedSmsCount = detectedSmsCount,
@@ -163,6 +169,9 @@ fun AppRoot(
             activeRecurringCount = recurringList.count { it.isActive },
             creditCardsCount = creditCards.size,
             transactionCount = txns.size,
+            activeReminderCount = paymentReminders.count { it.isActive },
+            debtsCount = debts.size,
+            emergencyLocationsCount = emergencyFunds.size,
         )
     }
 
